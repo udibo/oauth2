@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
 ## [0.133.1](https://github.com/udibo/oauth2/compare/0.133.0...0.133.1) (2026-12-26)
 
 ### Bug Fixes

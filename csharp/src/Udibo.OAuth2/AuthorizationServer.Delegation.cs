@@ -134,32 +134,32 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         var audience = Target("audience");
         if (resource != null && audience != null && resource != audience) throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "resource and audience disagree" });
         resource ??= audience;
-        async Task<Token<TClient, TUser>> ActiveAsync(string value, string parameter)
+        async Task<Token<TClient, TUser>> ActiveAsync(string value)
         {
             var token = value == Secret.Placeholder ? null : await services.Tokens.GetTokenAsync(value, cancellationToken).ConfigureAwait(false);
-            if (token == null || !token.AccessToken.MatchesPresented(value) || Expiry.IsExpired(options.Clock, token.AccessTokenExpiresAt)) throw InvalidGrant(parameter + " is not active");
+            if (token == null || !token.AccessToken.MatchesPresented(value) || Expiry.IsExpired(options.Clock, token.AccessTokenExpiresAt)) throw Invalid("invalid token exchange");
             return token;
         }
-        void Proof(Token<TClient, TUser> token, string parameter)
+        void Proof(Token<TClient, TUser> token)
         {
-            if (token.Confirmation != null && token.Confirmation != binding) throw InvalidGrant(parameter + " is bound to another DPoP key");
+            if (token.Confirmation != null && token.Confirmation != binding) throw Invalid("invalid token exchange");
         }
-        var subject = await ActiveAsync(raw, "subject_token").ConfigureAwait(false);
+        var subject = await ActiveAsync(raw).ConfigureAwait(false);
         entry.SubjectClientId = subject.Client.Id;
         entry.ExchangedFrom = Digest(raw);
-        entry.User = subject.User ?? throw InvalidGrant("subject_token has no user");
-        Proof(subject, "subject_token");
+        entry.User = subject.User ?? throw Invalid("invalid token exchange");
+        Proof(subject);
         Token<TClient, TUser>? other = null;
         if (second != null)
         {
-            other = await ActiveAsync(second, "actor_token").ConfigureAwait(false);
-            if (other.Client.Id != client.Id) throw InvalidGrant("actor_token was not issued to this client");
-            if (other.Actor != null || other.ExchangedFrom != null) throw InvalidGrant("actor_token was issued by token exchange");
-            Proof(other, "actor_token");
+            other = await ActiveAsync(second).ConfigureAwait(false);
+            if (other.Client.Id != client.Id) throw Invalid("invalid token exchange");
+            if (other.Actor != null || other.ExchangedFrom != null) throw Invalid("invalid token exchange");
+            Proof(other);
         }
         var depth = 1;
         for (var link = subject.Actor; link != null; link = link.Act)
-            if (++depth > grant.MaxActorDepth) throw InvalidGrant("delegation chain too deep");
+            if (++depth > grant.MaxActorDepth) throw Invalid("invalid token exchange");
         var actor = new ActorClaim(other == null ? client.Id : Subjects.Resolve(other.Client, other.User), client.Id, subject.Actor);
         entry.Actor = actor;
         void Constrain(Scope? value)
@@ -182,7 +182,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         entry.Resource = resource ?? subject.Resource;
         var context = new TokenExchangeContext<TClient, TUser> { Client = client, Subject = subject, ActorToken = other, Actor = actor, Scope = scope, Resource = entry.Resource };
         CheckMayAct(services, subject, raw, actor);
-        if (grant.MayActAsync != null && !await grant.MayActAsync(context, cancellationToken).ConfigureAwait(false)) throw InvalidGrant("actor may not act for the subject");
+        if (grant.MayActAsync != null && !await grant.MayActAsync(context, cancellationToken).ConfigureAwait(false)) throw Invalid("invalid token exchange");
         if (grant.ImpersonationAsync != null && await grant.ImpersonationAsync(context, cancellationToken).ConfigureAwait(false)) entry.Actor = subject.Actor;
         var expiry = subject.AccessTokenExpiresAt;
         if (other?.AccessTokenExpiresAt is { } limit && (expiry == null || limit < expiry)) expiry = limit;
@@ -213,15 +213,15 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                 claims = JsonNode.Parse(payload.GetRawText())!.AsObject();
                 break;
             }
-            if (claims == null) throw InvalidGrant("subject_token is not active");
+            if (claims == null) throw Invalid("invalid token exchange");
         }
         if (claims == null || !claims.TryGetPropertyValue("may_act", out var constraint)) return;
-        if (constraint is not JsonObject required) throw InvalidGrant("actor may not act for the subject");
+        if (constraint is not JsonObject required) throw Invalid("invalid token exchange");
         foreach (var pair in required)
         {
             var expected = pair.Key switch { "sub" => actor.Sub, "client_id" => actor.ClientId, "iss" => services.Issuer?.OriginalString, _ => null };
             if (expected == null || pair.Value is not JsonValue value || !value.TryGetValue<string>(out var actual) || actual != expected)
-                throw InvalidGrant("actor may not act for the subject");
+                throw Invalid("invalid token exchange");
         }
     }
 }

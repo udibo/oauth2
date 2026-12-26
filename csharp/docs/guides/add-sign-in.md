@@ -43,6 +43,150 @@ share the pending store, refresh leases and binding secret. A successful
 refresh can replace the cookie even if the API later refuses access.
 See [Use Udibo](use-udibo.md) for a complete DirectClient round trip.
 
+## Try ASP.NET Core on loopback
+
+Use one process and in-memory sessions for this test. Start in an empty
+directory. For the [local provider](../../../python/docs/guides/run-a-local-identity-provider.md),
+use Python 3.11 or later in a fresh virtual environment and run
+`python -m pip install udibo-oauth2`. Save this as `idp.json`.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ]
+}
+```
+
+Run `udibo-oauth2 idp dev --config idp.json`. Keep both terminals open while
+you test. In a second terminal, use the same directory.
+
+With .NET 10, create the project and install the adapter.
+
+```sh
+dotnet new web -o Browser
+cd Browser
+dotnet add package Udibo.OAuth2.AspNetCore
+```
+
+Replace `Program.cs` with the following. A link sends GET to login.
+The orders route passes the cookie and CSRF header to `ProtectAsync`
+and copies each session cookie back even when the API refuses access.
+Use the dedicated client only with the fixed test issuer. It disables
+redirects and cookie storage.
+
+```csharp
+using Udibo.OAuth2;
+using Udibo.OAuth2.AspNetCore;
+
+var builder = WebApplication.CreateBuilder();
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+const string origin = "http://127.0.0.1:3100";
+var issuer = new Uri("http://127.0.0.1:9000");
+using var http = new HttpClient(new SocketsHttpHandler
+{
+    UseCookies = false, AllowAutoRedirect = false, UseProxy = false
+});
+var backend = new Bff(new()
+{
+    Origin = new(origin), Issuer = issuer, ClientId = "web-app", ClientSecret = new Secret("dev-secret"),
+    Cookie = new() { Secure = false }, AllowInsecureEndpoints = true, TrustedHttpClient = http,
+    Scope = Scope.Parse("openid profile orders:read"),
+    Sessions = new MemorySessionStore(), Pending = new MemoryAuthRequestStorage(shared: true)
+});
+var reader = new JwksTokenReader<Caller, Person>(new()
+{
+    Issuer = issuer, Audience = "https://api.example.com",
+    Jwks = new(issuer, "/jwks"), TrustedHttpClient = http
+}, new()
+{
+    GetClientAsync = (claims, _) =>
+        Task.FromResult<Caller?>(new(claims.GetProperty("client_id").GetString()!)),
+    GetUserAsync = (claims, _) =>
+        Task.FromResult<Person?>(new(claims.GetProperty("sub").GetString()!))
+});
+var api = new ResourceServer<Caller, Person>(reader);
+builder.Services.AddUdiboOAuth2Bff(backend);
+await using var app = builder.Build();
+app.MapUdiboOAuth2Bff();
+app.MapGet("/api/orders", Orders);
+async Task Orders(HttpContext ctx)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Get, origin + "/api/orders");
+    foreach (var name in new[] { "Cookie", "X-CSRF" })
+        request.Headers.TryAddWithoutValidation(name, ctx.Request.Headers[name].ToArray());
+    using var result = await backend.ProtectAsync(request, api, (auth, _) =>
+        Task.FromResult(new HttpResponseMessage { Content = new StringContent(auth.Token.User!.Id) }),
+        new RequireConditions { Scope = Scope.Parse("orders:read") }, ctx.RequestAborted);
+    ctx.Response.StatusCode = (int)result.StatusCode;
+    if (result.Headers.TryGetValues("Set-Cookie", out var cookies))
+        foreach (var cookie in cookies) ctx.Response.Headers.Append("Set-Cookie", cookie);
+    await result.Content.CopyToAsync(ctx.Response.Body);
+}
+app.MapGet("/", () => Results.Content("""
+<a href="/auth/login">Sign in</a>
+<button id="orders">Orders</button> <button id="logout">Sign out</button>
+<output></output>
+<script>
+  const headers = {"X-CSRF": "1"};
+  document.querySelector("#orders").onclick = async () => {
+    const r = await fetch("/api/orders", {headers});
+    document.querySelector("output").textContent = r.status + " " + await r.text();
+  };
+  document.querySelector("#logout").onclick = async () => {
+    const r = await fetch("/auth/logout", {method: "POST", headers});
+    if (r.ok) location.replace("/");
+  };
+</script>
+""", "text/html"));
+if (Environment.GetEnvironmentVariable("RUN_BROWSER") == "1") await app.RunAsync(origin);
+
+// Supporting types
+internal sealed record Caller(string Id) : IClient;
+internal sealed record Person(string Id) : IUser;
+```
+
+Set `RUN_BROWSER=1` to start the listener. Without it the example only
+builds the application so it can run in documentation tests.
+
+```sh
+RUN_BROWSER=1 dotnet run --no-launch-profile
+```
+
+Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
+`alice@example.com` and `password`. **Orders** should show 200 and
+`user-alice`. Choose **Sign out**, then **Orders** again and expect 401.
+This ends the app session. The provider can still remember the user.
+Use the demo credentials and HTTP settings only on loopback.
+
 ## Test server-side PKCE
 
 `Udibo.OAuth2` supports the OAuth 2.0 authorization code flow with S256

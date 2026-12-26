@@ -568,7 +568,7 @@ class TestTokenExchange:
         for key in (None, generate_proof_key()):
             response = await s.post(fields, APP, key)
             assert response.status == 400
-            assert response.body["error"] == "invalid_grant"
+            assert response.body["error"] == "invalid_request"
 
     async def test_binds_the_exchanged_token_to_the_requests_proof_key(self) -> None:
         s, subject_key, subject_token = await self.exchange_setup()
@@ -599,7 +599,7 @@ class TestTokenExchange:
             "actor_token_type": ACCESS_TOKEN_TYPE,
         }
         refused = await s.post(fields, APP, generate_proof_key())
-        assert refused.body["error"] == "invalid_grant"
+        assert refused.body["error"] == "invalid_request"
         accepted = await s.post(fields, APP, actor_key)
         assert accepted.status == 200, accepted.body
 

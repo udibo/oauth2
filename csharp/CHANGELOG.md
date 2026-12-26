@@ -1,5 +1,9 @@
 # Changes
 
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
 ## 0.3.1
 
 - fix: return invalid_grant when a replay revokes a token before its read-back (#1721)

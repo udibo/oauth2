@@ -54,17 +54,17 @@ func exchangeTarget(f url.Values) (string, error) {
 
 func exchangeInput(ctx context.Context, s ServerServices, value string, binding *Confirmation) (*Token, error) {
 	if IsSecretPlaceholder(value) {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	t, err := s.Tokens.GetToken(ctx, value)
 	if err != nil {
 		return nil, err
 	}
 	if t == nil || t.Client == nil || StoredExpired(s.Clock(), t.ExpiresAt, 0) || t.Confirmation != nil && (binding == nil || binding.Thumbprint == "" || *binding != *t.Confirmation) {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	if _, err := t.Subject(); err != nil {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	return t, nil
 }
@@ -101,12 +101,12 @@ func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Act
 		return nil
 	}
 	if s.signingKeys == nil {
-		return oauthFailure("invalid_grant")
+		return oauthFailure("invalid_request")
 	}
 	header := compactHeader(raw)
 	typ, kid, alg := memberString(header, "typ"), memberString(header, "kid"), memberString(header, "alg")
 	if normalizeJWTType(typ) != "at+jwt" || kid == "" {
-		return oauthFailure("invalid_grant")
+		return oauthFailure("invalid_request")
 	}
 	for _, key := range s.signingKeys.verification.Keys {
 		if key.KeyID != kid || key.Algorithm != alg {
@@ -121,7 +121,7 @@ func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Act
 		}
 		return nil
 	}
-	return oauthFailure("invalid_grant")
+	return oauthFailure("invalid_request")
 }
 
 // Exchange trades a subject token, and optionally an actor token, for a new
@@ -173,7 +173,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	}
 	event.User, event.SubjectClientID, event.ExchangedFrom = subject.User, subject.Client.ClientID(), digest(value)
 	if subject.User == nil {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	id := c.Registration.Client.ClientID()
 	actor := &Actor{Subject: id, ClientID: id, Actor: subject.Actor}
@@ -181,7 +181,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	for a := actor; a != nil; a = a.Actor {
 		depth++
 		if depth > maxDepth || a.Subject == "" || a.ClientID == "" {
-			return nil, oauthFailure("invalid_grant")
+			return nil, oauthFailure("invalid_request")
 		}
 	}
 	var actorToken *Token
@@ -191,7 +191,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 			return nil, err
 		}
 		if actorToken.Client.ClientID() != id || actorToken.Actor != nil || actorToken.ExchangedFrom != "" {
-			return nil, oauthFailure("invalid_grant")
+			return nil, oauthFailure("invalid_request")
 		}
 		actor.Subject, err = actorToken.Subject()
 		if err != nil {
@@ -207,7 +207,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 		}
 	}
 	if !allowsActor(subject.Claims["may_act"], actor, s.issuer) {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	if err := validateSubjectJWT(s, value, subject, actor); err != nil {
 		return nil, err
@@ -245,7 +245,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 		}
 	}
 	if g.MayAct == nil {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	// Callbacks can inspect a detached snapshot. Changes must never alter
 	// the stored subject, the derived actor, or either expiry ceiling.
@@ -275,7 +275,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 		return nil, err
 	}
 	if !allowed {
-		return nil, oauthFailure("invalid_grant")
+		return nil, oauthFailure("invalid_request")
 	}
 	if g.Impersonate != nil {
 		input, err := snapshot()

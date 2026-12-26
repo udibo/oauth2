@@ -600,9 +600,10 @@ final class ServerAdapterTest extends TestCase
         }
         self::assertSame(20, $body->expires_in);
         self::assertNotNull($users->getToken($body->access_token)->authenticationContext);
-        self::assertSame([['app',ErrorCode::InvalidGrant],['app',ErrorCode::InvalidGrant],[null,null]], $audit);
+        self::assertSame([['app',ErrorCode::InvalidRequest],['app',ErrorCode::InvalidRequest],[null,null]], $audit);
         $deny = $this->services(tokenExchange: new TokenExchangeGrant(mayAct: static fn() => false));
-        self::assertSame(400, $this->post($deny, $fields)[0]);
+        [$status,$body] = $this->post($deny, $fields);
+        self::assertSame([400,'invalid_request'], [$status,$body->error]);
     }
 
     public function testReplayDuringActorReadbackIsAnInvalidGrant(): void

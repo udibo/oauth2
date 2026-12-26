@@ -145,7 +145,7 @@ export interface TokenExchangeGrantOptions<
   resourceIndicators?: ResourcePolicy<App>;
   /**
    * The most `act` levels an issued token may carry, from 1 to 8. Defaults
-   * to 4. An exchange that would exceed it is refused with `invalid_grant`.
+   * to 4. An exchange that would exceed it is refused with `invalid_request`.
    */
   maxActorDepth?: number;
   /**
@@ -155,7 +155,7 @@ export interface TokenExchangeGrantOptions<
   issuer?: string;
   /**
    * Additional delegation policy. Only `true` lets the exchange proceed;
-   * anything else is `invalid_grant`. A subject token's `may_act` is checked
+   * anything else is `invalid_request`. A subject token's `may_act` is checked
    * first and cannot be overridden here.
    */
   mayAct?: (context: TokenExchangeContext<App>) => boolean | Promise<boolean>;
@@ -305,10 +305,10 @@ class TokenExchangeGrantClass<
    * Exchanges a subject token for a new access token.
    *
    * @throws {InvalidRequestError} For a missing or unsupported parameter or
-   * token type.
-   * @throws {InvalidGrantError} When the subject or actor token is not active,
+   * token type, or when the subject or actor token is not active,
    * the actor token was issued to another client, `may_act` or `mayAct`
    * refuses the actor, or the `act` chain would be too deep.
+   * @throws {InvalidGrantError} When the issued token was revoked before read-back.
    * @throws {InvalidScopeError} When the scope exceeds the subject's or
    * actor's.
    * @throws {InvalidTargetError} For a malformed, conflicting or refused
@@ -398,15 +398,15 @@ class TokenExchangeGrantClass<
       ? undefined
       : await tokenService.getToken(subjectToken);
     if (!isActive(subject, this.clock.now())) {
-      throw new InvalidGrantError("subject_token is not active");
+      throw new InvalidRequestError("invalid token exchange");
     }
     record.subjectClientId = subject.client.id;
     record.exchangedFrom = await sha256Hash(subjectToken);
     if (subject.user !== undefined) record.user = subject.user;
     if (subject.user === undefined) {
-      throw new InvalidGrantError("subject_token has no user");
+      throw new InvalidRequestError("invalid token exchange");
     }
-    assertProofHolder(subject, binding, "subject_token");
+    assertProofHolder(subject, binding);
 
     let actorToken: Token<App> | undefined;
     let actor: ActorClaim;
@@ -415,20 +415,18 @@ class TokenExchangeGrantClass<
         ? undefined
         : await tokenService.getToken(actorTokenValue);
       if (!isActive(resolved, this.clock.now())) {
-        throw new InvalidGrantError("actor_token is not active");
+        throw new InvalidRequestError("invalid token exchange");
       }
       if (resolved.client.id !== client.id) {
-        throw new InvalidGrantError(
-          "actor_token was not issued to this client",
-        );
+        throw new InvalidRequestError("invalid token exchange");
       }
       if (
         resolved.actor !== undefined ||
         resolved.exchangedFrom !== undefined
       ) {
-        throw new InvalidGrantError("actor_token was issued by token exchange");
+        throw new InvalidRequestError("invalid token exchange");
       }
-      assertProofHolder(resolved, binding, "actor_token");
+      assertProofHolder(resolved, binding);
       actorToken = resolved;
       actor = { sub: this.#subjectOf(resolved), client_id: client.id };
     } else {
@@ -437,7 +435,7 @@ class TokenExchangeGrantClass<
     if (subject.actor) actor.act = subject.actor;
     record.actor = actor;
     if (actorDepth(actor) > this.maxActorDepth) {
-      throw new InvalidGrantError("delegation chain too deep");
+      throw new InvalidRequestError("invalid token exchange");
     }
 
     const scope = await this.#attenuatedScope(
@@ -483,7 +481,7 @@ class TokenExchangeGrantClass<
       this.#options.mayAct &&
       (await this.#options.mayAct(context)) !== true
     ) {
-      throw new InvalidGrantError("actor may not act for the subject");
+      throw new InvalidRequestError("invalid token exchange");
     }
     const impersonate = (await this.#options.impersonation?.(context)) === true;
     const issuedActor = impersonate ? subject.actor : actor;
@@ -583,7 +581,7 @@ class TokenExchangeGrantClass<
       const claims = await verifyJwt(subjectToken, key, { clock: this.clock });
       if (claims) return claims;
     }
-    throw new InvalidGrantError("subject_token is not active");
+    throw new InvalidRequestError("invalid token exchange");
   }
 
   async #assertMayAct(
@@ -595,7 +593,7 @@ class TokenExchangeGrantClass<
     const mayAct = claims?.may_act;
     if (mayAct === undefined) return;
     if (typeof mayAct !== "object" || mayAct === null) {
-      throw new InvalidGrantError("actor may not act for the subject");
+      throw new InvalidRequestError("invalid token exchange");
     }
     for (const [name, value] of Object.entries(mayAct)) {
       const matches =
@@ -608,7 +606,7 @@ class TokenExchangeGrantClass<
                 value === this.#options.issuer
               : false;
       if (!matches) {
-        throw new InvalidGrantError("actor may not act for the subject");
+        throw new InvalidRequestError("invalid token exchange");
       }
     }
   }
@@ -734,12 +732,11 @@ export type TokenExchangeGrant<
 function assertProofHolder(
   token: Token<{ client: Client; user: unknown }>,
   binding: TokenRequestBinding | undefined,
-  parameter: string,
 ): void {
   if (
     token.confirmation &&
     binding?.confirmation?.jkt !== token.confirmation.jkt
   ) {
-    throw new InvalidGrantError(`${parameter} is bound to another DPoP key`);
+    throw new InvalidRequestError("invalid token exchange");
   }
 }

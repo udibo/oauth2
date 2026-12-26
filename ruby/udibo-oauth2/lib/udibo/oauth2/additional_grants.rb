@@ -61,19 +61,19 @@ module Udibo
         reject!("invalid_target") if audience && resource && audience != resource
         resource ||= audience
         subject = read_subject(params.fetch("subject_token"), jkt)
-        user = subject.user || reject!("invalid_grant")
+        user = subject.user || reject!("invalid_request")
         event.merge!(subject_client_id: subject.client.id, user: user,
                      exchanged_from: Crypto.sha256(subject.access_token.expose))
         if actor_present
           actor_token = read_subject(params.fetch("actor_token"), jkt)
-          reject!("invalid_grant") if actor_token.client.id != client.id || actor_token.actor || actor_token.exchanged_from
+          reject!("invalid_request") if actor_token.client.id != client.id || actor_token.actor || actor_token.exchanged_from
         end
         actor = { "sub" => actor_token&.user&.id || client.id, "client_id" => client.id,
                   "act" => subject.actor }.compact.freeze
         validate_actor(actor)
         ancestor = actor
         @max_actor_depth.times { ancestor = ancestor["act"] if ancestor }
-        reject!("invalid_grant") if ancestor
+        reject!("invalid_request") if ancestor
 
         scope = requested_scope || subject.scope
         [subject, actor_token].compact.each do |source|
@@ -88,7 +88,7 @@ module Udibo
         # @type var context: exchange_context
         context = { client: client, subject: subject, actor_token: actor_token, actor: actor, scope: scope,
                     resource: resource }.freeze
-        reject!("invalid_grant") unless @exchange_policy.call(context) == true
+        reject!("invalid_request") unless @exchange_policy.call(context) == true
 
         issued_actor = @impersonation&.call(context) == true ? subject.actor : actor
         data = { client: client, user: user, scope: scope, actor_expiry: actor_token&.access_token_expires_at }
@@ -111,13 +111,13 @@ module Udibo
             claims = Jwt.verify(value, key: key, algorithm: key.fetch("alg"), clock: @clock)
             break if claims
           end
-          reject!("invalid_grant") unless claims
+          reject!("invalid_request") unless claims
         end
         return unless claims&.key?("may_act")
 
         allowed = claims.fetch("may_act")
         expected = actor.slice("sub", "client_id").merge("iss" => @issuer)
-        reject!("invalid_grant") unless allowed.is_a?(Hash) && allowed.all? { |k, v| expected.key?(k) && expected[k] == v }
+        reject!("invalid_request") unless allowed.is_a?(Hash) && allowed.all? { |k, v| expected.key?(k) && expected[k] == v }
       end
 
       def save_exchange(token)
@@ -135,11 +135,11 @@ module Udibo
       end
 
       def read_subject(value, jkt)
-        reject!("invalid_grant") if Secret.placeholder?(value)
+        reject!("invalid_request") if Secret.placeholder?(value)
         token = fixed_answer(nil) { @tokens.get_token(value) }
-        reject!("invalid_grant") unless token&.access_token&.matches?(value)
-        reject!("invalid_grant") if token.confirmation && (!jkt || token.confirmation["jkt"] != jkt)
-        reject!("invalid_grant") if Expiry.stored?(now: @clock.now, expires_at: token.access_token_expires_at)
+        reject!("invalid_request") unless token&.access_token&.matches?(value)
+        reject!("invalid_request") if token.confirmation && (!jkt || token.confirmation["jkt"] != jkt)
+        reject!("invalid_request") if Expiry.stored?(now: @clock.now, expires_at: token.access_token_expires_at)
         token
       end
     end
