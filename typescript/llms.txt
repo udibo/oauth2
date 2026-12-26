@@ -64,6 +64,7 @@
 - [NestJS OAuth2 server](docs/guides/nestjs.md): test provider discovery, JWKS and machine tokens with a global prefix
 - [Host authorization for your app](docs/guides/host-an-authorization-server.md): services, endpoints, grants, consent, refresh, and OIDC issuance
 - [Add sign-in to Express](docs/guides/add-sign-in.md): BFF routes, page middleware and authenticated API calls
+- [Switch to ExpressBff](docs/guides/switch-to-express-bff.md): move a protected page from Passport or express-openid-connect
 - [Add login](docs/guides/add-login.md): app-owned user/credential storage, sessions, mail, protections, and a CAPTCHA route example
 - [Protect an API](docs/guides/protect-an-api.md): introspection/JWKS, scopes, and BFF proxying
 - [Fastify JWT validation](docs/guides/fastify.md): distinguish the wrong API audience from a missing route scope
