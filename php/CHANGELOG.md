@@ -45,6 +45,10 @@ both endpoints, drain the older pool before routing traffic to the new one.
 
 ## [0.1.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.1.1) (2026-12-18)
 
+When upgrading from 0.1.0, drain the old workers before switching
+to the new version. Ask anyone with a pending email sign-in code
+to request a new code after the switch.
+
 ### Bug fixes
 
 - bind sign-in codes to the account they were issued for (#1542) (b1dc08c6)
