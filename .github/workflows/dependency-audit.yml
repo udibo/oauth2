@@ -13,8 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # A pull request that changes no dependency skips the audit, so a new advisory
-  # does not fail every open pull request at once. The other languages check
-  # advisories in their own workflows, when those run, and not daily.
+  # does not fail every open pull request at once.
   audit:
     name: Audit ${{ matrix.directory }}
     runs-on: ubuntu-latest
@@ -56,3 +55,184 @@ jobs:
         if: steps.diff.outputs.dependencies == 'true'
         working-directory: ${{ matrix.directory }}
         run: pnpm audit --audit-level high
+
+  # The jobs below repeat the advisory check of each language's own workflow,
+  # which only runs when something there changes, and add the lockfiles of the
+  # Rust and Ruby fuzz projects, which nothing else audits. A pull request runs
+  # them only when it changes this workflow.
+  changes:
+    name: Detect audit workflow changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      workflow: ${{ steps.diff.outputs.workflow }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "workflow=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qxF '.github/workflows/dependency-audit.yml' <<< "$changed"; then
+            echo "workflow=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "workflow=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rust:
+    name: Audit rust
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny@0.22.2
+      - run: cargo deny --locked check advisories
+      # The fuzz crate is a workspace of its own, with its own lockfile. A release
+      # raises our crates' versions but not there, so --locked would refuse it.
+      - if: always()
+        run: cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml check advisories
+
+  go:
+    name: Audit go
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  java:
+    name: Audit java
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: List the lockfiles
+        id: lockfiles
+        run: echo "args=$(ls *.lockfile */gradle.lockfile | sed 's|^|--lockfile=gradle.lockfile:java/|' | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - name: Scan the lockfiles for known vulnerabilities
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: ${{ steps.lockfiles.outputs.args }}
+
+  python:
+    name: Audit python
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      - run: uv sync
+      - name: Audit the locked dependencies
+        run: |
+          uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
+          uv run pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+
+  ruby:
+    name: Audit ruby
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: '3.4'
+          bundler-cache: true
+      - run: bundle exec bundle-audit check --update
+      - if: always()
+        run: bundle exec bundle-audit check fuzz
+
+  php:
+    name: Audit php
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          tools: composer:2.11
+          coverage: none
+      - run: composer audit --locked
+
+  csharp:
+    name: Audit csharp
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: csharp
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      # NuGet audits every restored package, and Directory.Build.props turns an
+      # advisory of any severity into an error.
+      - run: dotnet restore --locked-mode
