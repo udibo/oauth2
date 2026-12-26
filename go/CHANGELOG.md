@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.23.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.23.0) (2026-12-26)
+
+### Features
+
+- add Microsoft sign-in (#1642) (6137a436)
+
 ## [v0.22.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.22.1) (2026-12-24)
 
 ### Bug fixes
