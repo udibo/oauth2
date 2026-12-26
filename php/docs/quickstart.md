@@ -2,7 +2,7 @@
 
 Use this example to sign a user in with an authorization code and check
 what the user can do. You need 64-bit PHP 8.3 or later with OpenSSL,
-Sodium and mbstring. All requests stay in memory.
+Sodium, Filter and mbstring. All requests stay in memory.
 
 ## Test sign-in and permissions in PHP
 
