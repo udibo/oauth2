@@ -260,7 +260,8 @@ fn banner(
                 .map(|key| key.alg().to_string())
                 .collect::<Vec<_>>()
                 .join(", "),
-            keys[0].alg()
+            keys.first()
+                .map_or_else(|| "none".to_owned(), |key| key.alg().to_string())
         ),
         format!(
             "Signing {}: {} ({key_list})",
