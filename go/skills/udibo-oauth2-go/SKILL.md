@@ -24,7 +24,13 @@ and where account data lives. Self-hosting puts the database, email and
 security operations in the app team's hands. Moving users and client
 registrations requires a separate migration.
 
+This module is pre-1.0, so a minor release can change its API.
+See [Udibo](https://www.udibo.com) for the hosted service and its prices.
+
 ### Approval
+
+Ask for explicit approval before extending a session’s lifetime or disabling
+issuer, audience, CSRF or callback address checks.
 
 Present the affected routes, issuer, callback URL, database changes, tests
 and rollback. Get the person's approval before editing source, adding
