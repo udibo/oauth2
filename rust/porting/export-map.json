@@ -372,6 +372,10 @@
       "crate": "udibo-oauth2-identity",
       "module": "external"
     },
+    "identity/external/microsoft.ts": {
+      "crate": "udibo-oauth2-identity",
+      "module": "external"
+    },
     "identity/external/github.ts": {
       "crate": "udibo-oauth2-identity",
       "module": "external"
@@ -1394,6 +1398,14 @@
     },
     "identity/external/google.ts#GoogleProviderOptions": {
       "skip": "`google_provider(client_id, client_secret, http, OidcProviderOptions)`."
+    },
+    "identity/external/microsoft.ts#microsoftProvider": {
+      "name": "MicrosoftProvider",
+      "planned": "[#1630](https://github.com/udibo/oauth2/issues/1630)."
+    },
+    "identity/external/microsoft.ts#MicrosoftProviderOptions": {
+      "name": "MicrosoftProviderOptions",
+      "planned": "[#1630](https://github.com/udibo/oauth2/issues/1630)."
     },
     "identity/external/github.ts#githubProvider": {
       "name": "GithubProvider::new",

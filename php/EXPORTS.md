@@ -465,6 +465,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/external` | `OAuth2TokenResult` | `Identity\OAuth2TokenResult` |
 | `@udibo/oauth2/identity/external` | `discordProvider` | `Identity\DiscordProvider::create` |
 | `@udibo/oauth2/identity/external` | `DiscordProviderOptions` | `Identity\DiscordProvider::create` |
+| `@udibo/oauth2/identity/external` | `microsoftProvider` | Planned in [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `@udibo/oauth2/identity/external` | `MicrosoftProviderOptions` | Planned in [#1630](https://github.com/udibo/oauth2/issues/1630) |
 | `@udibo/oauth2/identity/external` | `appleProvider` | `Identity\AppleProvider` |
 | `@udibo/oauth2/identity/external` | `AppleProviderOptions` | `Identity\AppleProvider::__construct` |
 | `@udibo/oauth2/identity/external` | `APPLE_AUDIENCE` | `Identity\AppleClientSecretFactory::APPLE_AUDIENCE` |

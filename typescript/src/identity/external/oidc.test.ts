@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
 import { MemoryDiscoveryCache } from "../../client/discovery-cache.ts";
+import { accessTokenHash } from "./_id-token-keys.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { oidcProvider, type OidcProviderOptions } from "./oidc.ts";
@@ -284,6 +285,48 @@ describe("oidcProvider", () => {
       expect(profile.subject).toStrictEqual("sso-1");
       expect(stub.context.tokenCalls).toStrictEqual(1);
     });
+  });
+});
+
+describe("oidcProvider at_hash", () => {
+  it("refuses an ID token whose at_hash is another access token's", async () => {
+    const error = await rejection(
+      async () =>
+        signIn({ at_hash: await accessTokenHash("another-access-token") }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("provider_error");
+    expect(error.message).toContain("at_hash");
+  });
+
+  it("accepts the at_hash of the access token beside it", async () => {
+    const profile = await signIn({
+      at_hash: await accessTokenHash("sso-access-token"),
+    });
+    expect(profile.subject).toStrictEqual("sso-1");
+  });
+});
+
+describe("oidcProvider discovery cache", () => {
+  it("refuses a cached document that names another issuer", async () => {
+    const issuer = "https://login.microsoftonline.com/common/v2.0";
+    const discoveryCache = new MemoryDiscoveryCache();
+    await discoveryCache.resolve(issuer, () =>
+      Promise.resolve({
+        issuer: "https://login.microsoftonline.com/{tenantid}/v2.0",
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: `${issuer}/token`,
+        jwks_uri: `${issuer}/jwks`,
+      } as never),
+    );
+    const flow = new ExternalAuthFlow({
+      provider: oidcProvider({ issuer, clientId, discoveryCache }),
+    });
+    const error = await rejection(
+      () => flow.start({ redirectUri }),
+      ExternalAuthError,
+    );
+    expect(error.code).toStrictEqual("configuration");
   });
 });
 

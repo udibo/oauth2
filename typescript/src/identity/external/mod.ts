@@ -16,7 +16,8 @@
  * - {@link oauth2Provider} — generic plain-OAuth2 connector (no discovery / no
  *   id_token) for providers {@link oidcProvider} cannot cover.
  * - {@link googleProvider} / {@link githubProvider} / {@link discordProvider} /
- *   {@link appleProvider} — presets for the most common providers.
+ *   {@link appleProvider} / {@link microsoftProvider} — presets for the most
+ *   common providers.
  * - {@link ExternalProvider} — the small interface to implement for any
  *   provider the built-ins don't cover.
  * - {@link ExternalAuthError} — diagnosable failures; every message names the
@@ -97,6 +98,10 @@ export {
   type OAuth2TokenResult,
 } from "./oauth2.ts";
 export { discordProvider, type DiscordProviderOptions } from "./discord.ts";
+export {
+  microsoftProvider,
+  type MicrosoftProviderOptions,
+} from "./microsoft.ts";
 export { appleProvider, type AppleProviderOptions } from "./apple.ts";
 export {
   APPLE_AUDIENCE,

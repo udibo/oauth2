@@ -9756,8 +9756,8 @@ Before going live:
 # Social and OIDC sign-in
 
 Add "Continue with Google", "Continue with GitHub", "Sign in with Apple",
-"Continue with Discord", any spec-compliant OpenID Connect provider, or any
-plain-OAuth2 provider to an app that owns its login.
+"Sign in with Microsoft", "Continue with Discord", any spec-compliant OpenID
+Connect provider, or any plain-OAuth2 provider to an app that owns its login.
 `@udibo/oauth2/identity/external` drives the redirect dance — CSRF `state`,
 PKCE, OIDC nonce, code exchange, id_token validation, profile normalization —
 and stops at a verified `ExternalProfile`. What happens next (create a user,
@@ -9787,25 +9787,26 @@ transient you keep, written to JSON with `storedExternalAuthTransient`.
 
 ## Configure a provider
 
-`@udibo/oauth2/identity/external` ships six connectors. Pick by what the
+`@udibo/oauth2/identity/external` ships seven connectors. Pick by what the
 provider speaks, not by how popular it is:
 
-| Connector         | Provider shape                                   | Needs                                                                          |
-| ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `googleProvider`  | OIDC, fixed endpoints                            | client id + secret                                                             |
-| `githubProvider`  | plain OAuth2 (no `id_token`)                     | client id + secret                                                             |
-| `discordProvider` | plain OAuth2 (no discovery, no `id_token`)       | client id + secret                                                             |
-| `appleProvider`   | OIDC-shaped, but a signed-JWT client secret      | Services ID, Team ID, Key ID, `.p8` private key ([below](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/social-sign-in.md#sign-in-with-apple)) |
-| `oidcProvider`    | any issuer with a discovery document             | issuer URL, client id, optional secret                                         |
-| `oauth2Provider`  | any plain-OAuth2 provider, no discovery, no OIDC | both endpoints, a userinfo endpoint, and a `mapProfile`                        |
+| Connector           | Provider shape                                   | Needs                                                                          |
+| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `googleProvider`    | OIDC, fixed endpoints                            | client id + secret                                                             |
+| `githubProvider`    | plain OAuth2 (no `id_token`)                     | client id + secret                                                             |
+| `discordProvider`   | plain OAuth2 (no discovery, no `id_token`)       | client id + secret                                                             |
+| `appleProvider`     | OIDC-shaped, but a signed-JWT client secret      | Services ID, Team ID, Key ID, `.p8` private key ([below](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/social-sign-in.md#sign-in-with-apple)) |
+| `microsoftProvider` | OIDC, with one issuer per directory              | client id + secret, and who may sign in ([below](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/social-sign-in.md#sign-in-with-microsoft))     |
+| `oidcProvider`      | any issuer with a discovery document             | issuer URL, client id, optional secret                                         |
+| `oauth2Provider`    | any plain-OAuth2 provider, no discovery, no OIDC | both endpoints, a userinfo endpoint, and a `mapProfile`                        |
 
-`googleProvider`, `githubProvider` and `oidcProvider` bind each code to its
-sign-in attempt with an S256 PKCE challenge. Discord and Apple do not document
-PKCE on their authorization endpoints, so `discordProvider` and `appleProvider`
-send none. `appleProvider` binds each attempt with the OpenID Connect `nonce`
-instead. `discordProvider` has only the `state` check, which stops a forged
-callback but not a stolen Discord code pasted into an attempt the attacker
-started.
+`googleProvider`, `githubProvider`, `microsoftProvider` and `oidcProvider` bind
+each code to its sign-in attempt with an S256 PKCE challenge. Discord and Apple
+do not document PKCE on their authorization endpoints, so `discordProvider` and
+`appleProvider` send none. `appleProvider` binds each attempt with the OpenID
+Connect `nonce` instead. `discordProvider` has only the `state` check, which
+stops a forged callback but not a stolen Discord code pasted into an attempt the
+attacker started.
 
 The Google and GitHub presets need only a client id and secret:
 
@@ -9940,6 +9941,55 @@ code:
   address (it forwards), and note that the user can turn forwarding off later.
   The raw claims, including `is_private_email`, stay on `profile.raw`.
 
+### Sign in with Microsoft
+
+`microsoftProvider` signs in any Microsoft account. Set `audience` to who may
+sign in:
+
+- `"common"`: any work, school or personal account.
+- `"organizations"`: any work or school account.
+- a directory ID, such as `"72f988bf-86f1-41af-91ab-2d7cd011db47"`: accounts in
+  that Microsoft Entra directory only.
+
+```ts
+import {
+  ExternalAuthFlow,
+  microsoftProvider,
+} from "@udibo/oauth2/identity/external";
+
+export const microsoft = new ExternalAuthFlow({
+  provider: microsoftProvider({
+    clientId: process.env.MICROSOFT_CLIENT_ID!,
+    clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
+    audience: "common",
+  }),
+});
+```
+
+In the Microsoft Entra admin center, go to App registrations → New
+registration. Choose the supported account types that match `audience`, and add
+your callback as a **Web** redirect URI. The client secret is the secret's
+**value**, not its ID, and it expires, so note the date.
+
+`oidcProvider` cannot do this. Microsoft's shared discovery documents name a
+template, `https://login.microsoftonline.com/{tenantid}/v2.0`, instead of an
+issuer. `microsoftProvider` fills it in from the ID token's `tid` claim,
+requires `iss` to match, and requires the key that signed the token to be
+published for that issuer.
+
+- **`subject` is the directory ID and the user's object ID**
+  (`<tid>:<oid>`). Microsoft's `sub` changes with every app registration, so
+  keying on it would lose every linked account when you replace yours.
+- **`emailVerified` is always `false`.** The administrator of any directory can
+  give a user any `email`, including one of your customers' addresses, so prove
+  the address yourself before you link an account by it. Microsoft's optional
+  `xms_edov` claim describes the address's domain, not the mailbox. The
+  connector leaves it on `profile.raw` and does not trust it.
+- **Keep the `openid` and `profile` scopes.** Without `profile` Microsoft leaves
+  out `oid`, and the sign-in is refused.
+
+The connector covers Microsoft's global cloud, not its national clouds.
+
 ### Discord, and other plain-OAuth2 providers
 
 Discord speaks plain OAuth2 — no discovery document, no `id_token` — so
@@ -10004,27 +10054,32 @@ another provider is refused before the code is redeemed, and set
 `authorizationResponseIssParameterSupported: true` as well when it always sends
 one.
 
-**The OIDC, Google, Apple and configured `oauth2Provider` connectors check the
-callback's `iss`** (RFC 9207) before they redeem the code, so a response from
-one provider is not accepted at another provider's callback. Generic `oidcProvider` and Google compare it with the
-discovered issuer and require it when discovery advertises
+**The OIDC, Google, Apple, Microsoft and configured `oauth2Provider` connectors
+check the callback's `iss`** (RFC 9207) before they redeem the code, so a
+response from one provider is not accepted at another provider's callback.
+Generic `oidcProvider` and Google compare it with the discovered issuer and
+require it when discovery advertises
 `authorization_response_iss_parameter_supported`; Apple compares it with
-`https://appleid.apple.com`; `oauth2Provider` compares it with `issuer` when you
-configure one. A refused callback is `invalid_callback`.
+`https://appleid.apple.com`; Microsoft does not advertise the parameter today,
+so a callback without one is accepted, and one that is present must name a
+directory that `audience` allows and match the ID token; `oauth2Provider`
+compares it with `issuer` when you configure one. A refused callback is
+`invalid_callback`.
 
-**Every OIDC connector verifies the ID token.** Apple, Google and generic
-`oidcProvider` verify its signature against the provider's JWKS (ES256 or
-RS256; Apple RS256 only) and refuse an unsecured token or one they cannot
+**Every OIDC connector verifies the ID token.** Apple, Google, Microsoft and
+generic `oidcProvider` verify its signature against the provider's JWKS (ES256
+or RS256; Apple RS256 only) and refuse an unsecured token or one they cannot
 verify. They then check issuer, audience, applicable authorized party, nonce,
 `at_hash` when present, and `exp`, `nbf` and `iat` with 120 seconds of clock
 tolerance (`clockToleranceSeconds`). Generic OIDC rejects insecure non-loopback
 endpoints and provider-fetch redirects.
 
-**UserInfo and the ID token.** When the provider has a UserInfo endpoint, its
-claims are merged over the ID token's, except the protocol claims. A UserInfo
-response for another `sub` refuses the sign-in. `email` and `emailVerified`
-always come from the same source: a UserInfo address wins, and is verified
-only if UserInfo itself says `email_verified: true`.
+**UserInfo and the ID token.** Microsoft's UserInfo is never called. When
+another provider has a UserInfo endpoint, its claims are merged over the ID
+token's, except the protocol claims. A UserInfo response for another `sub`
+refuses the sign-in. `email` and `emailVerified` always come from the same
+source: a UserInfo address wins, and is verified only if UserInfo itself says
+`email_verified: true`.
 
 Plain OAuth2 connectors obtain profiles through authenticated provider API
 requests. In either case, the provider must be trusted for the identities it
@@ -10138,14 +10193,16 @@ display fields, and the provider's `raw` claims. Two rules govern what you do
 with it.
 
 **Key identities by `(provider, subject)`, never by email.** `subject` is the
-provider's stable id (OIDC `sub`, GitHub user id). Email addresses change, get
-reassigned inside a company domain, and — from a provider you don't control —
-are simply a string the provider chose to send you. Store a separate identities
-table so one user can hold several sign-in methods.
+provider's stable id (OIDC `sub`, GitHub user id, Microsoft directory and object
+ID). Email addresses change, get reassigned inside a company domain, and — from
+a provider you don't control — are simply a string the provider chose to send
+you. Store a separate identities table so one user can hold several sign-in
+methods.
 
 **Treat `emailVerified: false` as attacker-controlled input.** It is `false`
-unless the provider positively asserted verification (`email_verified: true`, or
-GitHub's flag on the chosen primary address).
+unless the provider positively asserted verification (`email_verified: true`,
+or GitHub's flag on the chosen primary address). From Microsoft it is always
+`false`.
 
 Which gives three branches:
 
@@ -14422,6 +14479,11 @@ has these limits:
 - **The Apple connector does not require `iss`.** It has no discovery step, and
   Apple does not advertise the parameter, so it refuses an `iss` other than
   `https://appleid.apple.com` but accepts a callback without one.
+- **The Microsoft connector (TypeScript only so far) checks `iss` twice.**
+  Microsoft has one issuer per directory, so before redeeming the code it
+  accepts any directory that `audience` allows, and afterwards requires the ID
+  token's `iss`. Microsoft does not advertise the parameter today, so a callback
+  without one is accepted.
 - **A custom `ExternalProvider` checks `iss` itself.** The flow refuses a
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.
@@ -14715,15 +14777,16 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Every OIDC connector (generic, Google and Apple, in every language) verifies
-the ID token's signature against the provider's JWKS (ES256 or RS256) and
-refuses an unsecured token or one whose JWKS cannot be fetched. It checks
-`iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and `exp`, `nbf` and
-`iat` with 120 seconds of clock tolerance. `acr` and `auth_time` are not
-checked. The connectors are still designed for a direct authorization-code
-exchange, not for ID tokens received out of band. Generic OIDC
-requires HTTPS endpoints except loopback development URLs and refuses provider
-fetch redirects. A trusted provider configuration is part of that boundary.
+Every OIDC connector (generic, Google and Apple in every language, and Microsoft
+in TypeScript) verifies the ID token's signature against the provider's JWKS
+(ES256 or RS256) and refuses an unsecured token or one whose JWKS cannot be
+fetched. It checks `iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and
+`exp`, `nbf` and `iat` with 120 seconds of clock tolerance. `acr` and
+`auth_time` are not checked. The connectors are still designed for a direct
+authorization-code exchange, not for ID tokens received out of band. Generic
+OIDC requires HTTPS endpoints except loopback development URLs and refuses
+provider fetch redirects. A trusted provider configuration is part of that
+boundary.
 
 ## OIDC issuance scope
 

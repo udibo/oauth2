@@ -746,6 +746,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Planned: ASGI, FastAPI, Django and Flask adapters", issue(706)];
   if (specifier.includes("/testing/contract")) return ["Planned", issue(696)];
   if (specifier.includes("/identity/passkeys")) return ["Planned", issue(704)];
+  if (file === "identity/external/microsoft.ts") return ["Planned", issue(1630)];
   if (/identity\/(external|providers)/.test(file)) return ["Planned", issue(704)];
   if (specifier.includes("/identity")) return ["Planned", issue(703)];
   if (/^Bff/.test(name) && file.startsWith("client/")) return ["Planned", issue(705)];

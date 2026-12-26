@@ -465,6 +465,8 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/identity/external` | `OAuth2TokenResult` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Profile mapper input and return fields) |
 | `@udibo/oauth2/identity/external` | `discordProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `DiscordProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
+| `@udibo/oauth2/identity/external` | `microsoftProvider` | Planned in [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `@udibo/oauth2/identity/external` | `MicrosoftProviderOptions` | Planned in [#1630](https://github.com/udibo/oauth2/issues/1630) |
 | `@udibo/oauth2/identity/external` | `appleProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `AppleProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
 | `@udibo/oauth2/identity/external` | `APPLE_AUDIENCE` | `Udibo::OAuth2::Identity::AppleClientSecret::AUDIENCE` (Client assertion audience) |

@@ -259,6 +259,11 @@ has these limits:
 - **The Apple connector does not require `iss`.** It has no discovery step, and
   Apple does not advertise the parameter, so it refuses an `iss` other than
   `https://appleid.apple.com` but accepts a callback without one.
+- **The Microsoft connector (TypeScript only so far) checks `iss` twice.**
+  Microsoft has one issuer per directory, so before redeeming the code it
+  accepts any directory that `audience` allows, and afterwards requires the ID
+  token's `iss`. Microsoft does not advertise the parameter today, so a callback
+  without one is accepted.
 - **A custom `ExternalProvider` checks `iss` itself.** The flow refuses a
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.
@@ -552,15 +557,16 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Every OIDC connector (generic, Google and Apple, in every language) verifies
-the ID token's signature against the provider's JWKS (ES256 or RS256) and
-refuses an unsecured token or one whose JWKS cannot be fetched. It checks
-`iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and `exp`, `nbf` and
-`iat` with 120 seconds of clock tolerance. `acr` and `auth_time` are not
-checked. The connectors are still designed for a direct authorization-code
-exchange, not for ID tokens received out of band. Generic OIDC
-requires HTTPS endpoints except loopback development URLs and refuses provider
-fetch redirects. A trusted provider configuration is part of that boundary.
+Every OIDC connector (generic, Google and Apple in every language, and Microsoft
+in TypeScript) verifies the ID token's signature against the provider's JWKS
+(ES256 or RS256) and refuses an unsecured token or one whose JWKS cannot be
+fetched. It checks `iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and
+`exp`, `nbf` and `iat` with 120 seconds of clock tolerance. `acr` and
+`auth_time` are not checked. The connectors are still designed for a direct
+authorization-code exchange, not for ID tokens received out of band. Generic
+OIDC requires HTTPS endpoints except loopback development URLs and refuses
+provider fetch redirects. A trusted provider configuration is part of that
+boundary.
 
 ## OIDC issuance scope
 

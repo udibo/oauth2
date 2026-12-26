@@ -563,6 +563,8 @@ const nativeForms = new Map(Object.entries({
   "ExpressResponseLike": "Use PSR-7 ResponseInterface.",
   "toArrayBuffer": "PHP strings hold bytes directly.",
   "Clock": "Use PSR-20 ClockInterface.",
+  "microsoftProvider": "Planned in [#1630](https://github.com/udibo/oauth2/issues/1630)",
+  "MicrosoftProviderOptions": "Planned in [#1630](https://github.com/udibo/oauth2/issues/1630)",
   "epochSeconds": "Use DateTimeImmutable::getTimestamp().",
   "timingSafeEqualString": "Use hash_equals with the known value first. For credentials use Secret::matches.",
   "sha256Hash": "Use hash(\"sha256\", $bytes) for a hexadecimal digest.",

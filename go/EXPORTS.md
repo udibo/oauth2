@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 847 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
+This inventory covers 849 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -511,6 +511,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2TokenResult` | external.TokenResult | Available |
 | `discordProvider` | external.NewDiscordProvider | Available |
 | `DiscordProviderOptions` | external.DiscordOptions | Available |
+| `microsoftProvider` | Pending | [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `MicrosoftProviderOptions` | Pending | [#1630](https://github.com/udibo/oauth2/issues/1630) |
 | `appleProvider` | external.NewAppleProvider | Available |
 | `AppleProviderOptions` | external.AppleOptions | Available |
 | `APPLE_AUDIENCE` | external.AppleAudience | Available |
