@@ -106,7 +106,21 @@ describe("the required TypeScript matrix checks", () => {
     (name) => {
       const job = workflow.jobs[name] as { if?: string; steps: Step[] };
       expect(job.if).toBeUndefined();
+      const guides =
+        "matrix.coverage && needs.changes.outputs.guides == 'true'";
+      const setup = ["Clone repository", "Setup pnpm", "Setup Node.js"];
       for (const step of job.steps) {
+        if (name === "test" && setup.includes(step.name ?? "")) {
+          expect(step.if, step.name).toBe(`${CHANGED} || (${guides})`);
+          continue;
+        }
+        if (name === "test" && step.name === "Check shared guide samples") {
+          expect(step.if).toBe(guides);
+          expect(step.run).toContain(
+            "pnpm exec vitest run scripts/languages-manifest.test.ts",
+          );
+          continue;
+        }
         expect(
           step.if === CHANGED || step.if?.startsWith(`${CHANGED} && (`),
           step.name,
