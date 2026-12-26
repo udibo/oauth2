@@ -27,27 +27,33 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** A refresh token grant over a store, recording reuse events and the refresh tokens it mints. */
-final class Refresher<C extends Client, U extends User> {
-  final List<TokenReuseEvent<C, U>> reuseEvents = Collections.synchronizedList(new ArrayList<>());
+final class Refresher<TClient extends Client, TUser extends User> {
+  final List<TokenReuseEvent<TClient, TUser>> reuseEvents =
+      Collections.synchronizedList(new ArrayList<>());
   final List<String> issued = Collections.synchronizedList(new ArrayList<>());
-  private final RefreshTokenGrant<C, U> grant;
-  private final RefreshTokenGrantServices<C, U> services;
-  private final C client;
+  private final RefreshTokenGrant<TClient, TUser> grant;
+  private final RefreshTokenGrantServices<TClient, TUser> services;
+  private final TClient client;
 
-  Refresher(RefreshTokenStore<C, U> store, Clock clock, C client) {
+  Refresher(RefreshTokenStore<TClient, TUser> store, Clock clock, TClient client) {
     this.client = client;
     this.grant =
-        RefreshTokenGrant.<C, U>builder().clock(clock).onTokenReuse(reuseEvents::add).build();
-    TokenGenerator<C, U> opaque = TokenGenerator.opaque();
-    TokenGenerator<C, U> generator =
+        RefreshTokenGrant.<TClient, TUser>builder()
+            .clock(clock)
+            .onTokenReuse(reuseEvents::add)
+            .build();
+    TokenGenerator<TClient, TUser> opaque = TokenGenerator.opaque();
+    TokenGenerator<TClient, TUser> generator =
         new TokenGenerator<>() {
           @Override
-          public Secret generateAccessToken(AccessTokenRequest<C, U> request) throws Exception {
+          public Secret generateAccessToken(AccessTokenRequest<TClient, TUser> request)
+              throws Exception {
             return opaque.generateAccessToken(request);
           }
 
           @Override
-          public Secret generateRefreshToken(RefreshTokenRequest<C, U> request) throws Exception {
+          public Secret generateRefreshToken(RefreshTokenRequest<TClient, TUser> request)
+              throws Exception {
             Secret value = opaque.generateRefreshToken(request);
             issued.add(value.expose());
             return value;
@@ -55,11 +61,14 @@ final class Refresher<C extends Client, U extends User> {
         };
     this.services =
         RefreshTokenGrantServices.of(
-            noClients(), store, DefaultTokenPolicy.<C, U>builder().clock(clock).build(), generator);
+            noClients(),
+            store,
+            DefaultTokenPolicy.<TClient, TUser>builder().clock(clock).build(),
+            generator);
   }
 
   /** Refreshes {@code refreshToken} as the fixture's public client. */
-  IssuedToken<C, U> refresh(String refreshToken) throws Exception {
+  IssuedToken<TClient, TUser> refresh(String refreshToken) throws Exception {
     TokenRequest request =
         TokenRequest.of(
             HttpRequest.builder("POST", URI.create("https://as.test/token")).build(),
@@ -71,20 +80,20 @@ final class Refresher<C extends Client, U extends User> {
         TokenRequestBinding.NONE);
   }
 
-  static <C extends Client, U extends User> ClientService<C, U> noClients() {
+  static <TClient extends Client, TUser extends User> ClientService<TClient, TUser> noClients() {
     return new ClientService<>() {
       @Override
-      public @Nullable C get(String id) {
+      public @Nullable TClient get(String id) {
         return null;
       }
 
       @Override
-      public @Nullable C getAuthenticated(String id, @Nullable String secret) {
+      public @Nullable TClient getAuthenticated(String id, @Nullable String secret) {
         return null;
       }
 
       @Override
-      public @Nullable U getUser(C c) {
+      public @Nullable TUser getUser(TClient c) {
         return null;
       }
     };

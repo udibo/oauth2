@@ -28,10 +28,10 @@ import java.io.IOException;
  * reader that reports an outage as an {@link OAuth2Exception}, as {@code IntrospectionTokenReader}
  * does with {@code temporarily_unavailable}, is written like a refusal.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class OAuth2Filter<C extends Client, U extends User> implements Filter {
+public final class OAuth2Filter<TClient extends Client, TUser extends User> implements Filter {
   /** The request attribute holding the verified {@link Token}. */
   public static final String TOKEN_ATTRIBUTE = OAuth2Filter.class.getName() + ".token";
 
@@ -39,12 +39,12 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
   public static final String AUTHORIZATION_ATTRIBUTE =
       OAuth2Filter.class.getName() + ".authorization";
 
-  private final ResourceServer<C, U> server;
+  private final ResourceServer<TClient, TUser> server;
   private final RequireConditions conditions;
   private final ErrorFormat errorFormat;
   private final boolean formBodyTokens;
 
-  private OAuth2Filter(Builder<C, U> b) {
+  private OAuth2Filter(Builder<TClient, TUser> b) {
     this.server = b.server;
     this.conditions = b.conditions;
     this.errorFormat = b.errorFormat;
@@ -55,12 +55,12 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
    * A builder for a filter over {@code server}.
    *
    * @param server the resource server
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
-      ResourceServer<C, U> server) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      ResourceServer<TClient, TUser> server) {
     return new Builder<>(server);
   }
 
@@ -68,17 +68,18 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
    * The verified token of a request this filter admitted.
    *
    * @param request the request
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the token
    * @throws IllegalStateException when the request did not pass through the filter
    */
   @SuppressWarnings("unchecked")
-  public static <C extends Client, U extends User> Token<C, U> token(ServletRequest request) {
+  public static <TClient extends Client, TUser extends User> Token<TClient, TUser> token(
+      ServletRequest request) {
     if (!(request.getAttribute(TOKEN_ATTRIBUTE) instanceof Token<?, ?> token)) {
       throw new IllegalStateException("the request was not authenticated by OAuth2Filter");
     }
-    return (Token<C, U>) token;
+    return (Token<TClient, TUser>) token;
   }
 
   /**
@@ -102,7 +103,7 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
         || !(response instanceof HttpServletResponse out)) {
       throw new ServletException("OAuth2Filter needs an HTTP request and response");
     }
-    Token<C, U> token;
+    Token<TClient, TUser> token;
     Authorization authorization;
     try {
       HttpRequest translated =
@@ -131,16 +132,16 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
   /**
    * Builds an {@link OAuth2Filter}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
-    private final ResourceServer<C, U> server;
+  public static final class Builder<TClient extends Client, TUser extends User> {
+    private final ResourceServer<TClient, TUser> server;
     private RequireConditions conditions = RequireConditions.builder().build();
     private ErrorFormat errorFormat = ErrorFormat.OAUTH2;
     private boolean formBodyTokens;
 
-    private Builder(ResourceServer<C, U> server) {
+    private Builder(ResourceServer<TClient, TUser> server) {
       this.server = server;
     }
 
@@ -151,7 +152,7 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
      * @param conditions the conditions
      * @return this builder
      */
-    public Builder<C, U> require(RequireConditions conditions) {
+    public Builder<TClient, TUser> require(RequireConditions conditions) {
       this.conditions = conditions;
       return this;
     }
@@ -162,7 +163,7 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
      * @param format the format
      * @return this builder
      */
-    public Builder<C, U> errorFormat(ErrorFormat format) {
+    public Builder<TClient, TUser> errorFormat(ErrorFormat format) {
       this.errorFormat = format;
       return this;
     }
@@ -175,7 +176,7 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
      * @param accept whether to accept form body tokens
      * @return this builder
      */
-    public Builder<C, U> formBodyTokens(boolean accept) {
+    public Builder<TClient, TUser> formBodyTokens(boolean accept) {
       this.formBodyTokens = accept;
       return this;
     }
@@ -185,7 +186,7 @@ public final class OAuth2Filter<C extends Client, U extends User> implements Fil
      *
      * @return the filter
      */
-    public OAuth2Filter<C, U> build() {
+    public OAuth2Filter<TClient, TUser> build() {
       return new OAuth2Filter<>(this);
     }
   }

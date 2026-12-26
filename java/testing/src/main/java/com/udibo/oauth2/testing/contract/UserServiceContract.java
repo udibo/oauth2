@@ -14,16 +14,16 @@ import org.junit.jupiter.api.Test;
  * Implement it in a test class whose {@link #newService()} returns a fresh, empty service and whose
  * {@link #addUser} registers a user with a username and password.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public interface UserServiceContract<U extends User> {
+public interface UserServiceContract<TUser extends User> {
   /**
    * A fresh, empty service for one test.
    *
    * @return the service under test
    * @throws Exception when it cannot be built
    */
-  UserService<U> newService() throws Exception;
+  UserService<TUser> newService() throws Exception;
 
   /**
    * Registers a user.
@@ -34,7 +34,8 @@ public interface UserServiceContract<U extends User> {
    * @param password its password
    * @throws Exception when it cannot be added
    */
-  void addUser(UserService<U> service, U user, String username, String password) throws Exception;
+  void addUser(UserService<TUser> service, TUser user, String username, String password)
+      throws Exception;
 
   /**
    * A distinct user for {@code seq}.
@@ -42,7 +43,7 @@ public interface UserServiceContract<U extends User> {
    * @param seq the sequence number
    * @return the user
    */
-  U user(int seq);
+  TUser user(int seq);
 
   /**
    * get: returns nothing for an unknown id.
@@ -66,10 +67,10 @@ public interface UserServiceContract<U extends User> {
   @DisplayName(
       "get: returns the user for a known id [contract:user-service/get/returns-user-known-id]")
   default void getReturnsTheUserForAKnownId() throws Exception {
-    UserService<U> service = newService();
-    U user = user(1);
+    UserService<TUser> service = newService();
+    TUser user = user(1);
     addUser(service, user, "user1", "pw");
-    U fetched = service.get(user.id());
+    TUser fetched = service.get(user.id());
     assertNotNull(fetched);
     assertEquals(user.id(), fetched.id());
   }
@@ -97,7 +98,7 @@ public interface UserServiceContract<U extends User> {
       "getAuthenticated: returns undefined for a wrong password"
           + " [contract:user-service/getauthenticated/returns-undefined-wrong-password]")
   default void refusesAWrongPassword() throws Exception {
-    UserService<U> service = newService();
+    UserService<TUser> service = newService();
     addUser(service, user(2), "user2", "correct");
     assertNull(service.getAuthenticated("user2", "wrong"));
   }
@@ -112,10 +113,10 @@ public interface UserServiceContract<U extends User> {
       "getAuthenticated: returns the user when username + password match"
           + " [contract:user-service/getauthenticated/returns-user-username-password-match]")
   default void returnsTheUserWhenUsernameAndPasswordMatch() throws Exception {
-    UserService<U> service = newService();
-    U user = user(3);
+    UserService<TUser> service = newService();
+    TUser user = user(3);
     addUser(service, user, "user3", "secret");
-    U auth = service.getAuthenticated("user3", "secret");
+    TUser auth = service.getAuthenticated("user3", "secret");
     assertNotNull(auth);
     assertEquals(user.id(), auth.id());
   }

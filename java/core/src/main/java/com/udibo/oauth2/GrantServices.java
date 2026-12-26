@@ -6,37 +6,37 @@ package com.udibo.oauth2;
  * more defines its own services interface extending this one, and the server's services implement
  * every grant's.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface GrantServices<C extends Client, U extends User> {
+public interface GrantServices<TClient extends Client, TUser extends User> {
   /**
    * Looks up and authenticates clients presenting a token request.
    *
    * @return the client service
    */
-  ClientService<C, U> clientService();
+  ClientService<TClient, TUser> clientService();
 
   /**
    * Persists access and refresh tokens.
    *
    * @return the token store
    */
-  TokenStore<C, U> tokenService();
+  TokenStore<TClient, TUser> tokenService();
 
   /**
    * Decides the scope and expiries of issued tokens.
    *
    * @return the token policy
    */
-  TokenPolicy<C, U> tokenPolicy();
+  TokenPolicy<TClient, TUser> tokenPolicy();
 
   /**
    * Mints access and refresh token strings.
    *
    * @return the token generator
    */
-  TokenGenerator<C, U> tokenGenerator();
+  TokenGenerator<TClient, TUser> tokenGenerator();
 
   /**
    * Services from four parts.
@@ -45,15 +45,15 @@ public interface GrantServices<C extends Client, U extends User> {
    * @param tokenService the token store
    * @param tokenPolicy the token policy
    * @param tokenGenerator the token generator
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the services
    */
-  static <C extends Client, U extends User> GrantServices<C, U> of(
-      ClientService<C, U> clientService,
-      TokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator) {
+  static <TClient extends Client, TUser extends User> GrantServices<TClient, TUser> of(
+      ClientService<TClient, TUser> clientService,
+      TokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator) {
     return new Simple<>(clientService, tokenService, tokenPolicy, tokenGenerator);
   }
 
@@ -64,13 +64,13 @@ public interface GrantServices<C extends Client, U extends User> {
    * @param tokenService the token store
    * @param tokenPolicy the token policy
    * @param tokenGenerator the token generator
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Simple<C extends Client, U extends User>(
-      ClientService<C, U> clientService,
-      TokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator)
-      implements GrantServices<C, U> {}
+  record Simple<TClient extends Client, TUser extends User>(
+      ClientService<TClient, TUser> clientService,
+      TokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator)
+      implements GrantServices<TClient, TUser> {}
 }

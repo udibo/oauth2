@@ -4,18 +4,18 @@ package com.udibo.oauth2;
  * The services {@link RefreshTokenGrant} reads: the core services with a token store that rotates
  * refresh tokens.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface RefreshTokenGrantServices<C extends Client, U extends User>
-    extends GrantServices<C, U> {
+public interface RefreshTokenGrantServices<TClient extends Client, TUser extends User>
+    extends GrantServices<TClient, TUser> {
   /**
    * Persists and rotates tokens.
    *
    * @return the token store
    */
   @Override
-  RefreshTokenStore<C, U> tokenService();
+  RefreshTokenStore<TClient, TUser> tokenService();
 
   /**
    * Services from four parts.
@@ -24,15 +24,15 @@ public interface RefreshTokenGrantServices<C extends Client, U extends User>
    * @param tokenService the token store
    * @param tokenPolicy the token policy
    * @param tokenGenerator the token generator
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the services
    */
-  static <C extends Client, U extends User> RefreshTokenGrantServices<C, U> of(
-      ClientService<C, U> clientService,
-      RefreshTokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator) {
+  static <TClient extends Client, TUser extends User> RefreshTokenGrantServices<TClient, TUser> of(
+      ClientService<TClient, TUser> clientService,
+      RefreshTokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator) {
     return new Simple<>(clientService, tokenService, tokenPolicy, tokenGenerator);
   }
 
@@ -43,13 +43,13 @@ public interface RefreshTokenGrantServices<C extends Client, U extends User>
    * @param tokenService the token store
    * @param tokenPolicy the token policy
    * @param tokenGenerator the token generator
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Simple<C extends Client, U extends User>(
-      ClientService<C, U> clientService,
-      RefreshTokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator)
-      implements RefreshTokenGrantServices<C, U> {}
+  record Simple<TClient extends Client, TUser extends User>(
+      ClientService<TClient, TUser> clientService,
+      RefreshTokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator)
+      implements RefreshTokenGrantServices<TClient, TUser> {}
 }

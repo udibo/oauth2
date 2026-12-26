@@ -23,18 +23,18 @@ import org.jspecify.annotations.Nullable;
  * @param user the user who approved it, or {@code null} while pending
  * @param denied whether the user denied the request
  * @param lastPolled when the device last polled, or {@code null}
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record DeviceAuthorization<C extends Client, U extends User>(
+public record DeviceAuthorization<TClient extends Client, TUser extends User>(
     Secret deviceCode,
     Secret userCode,
     Instant expiresAt,
-    C client,
+    TClient client,
     @Nullable Scope scope,
     Duration interval,
     boolean authorized,
-    @Nullable U user,
+    @Nullable TUser user,
     boolean denied,
     @Nullable Instant lastPolled) {
   /** Checks the required fields. */
@@ -57,12 +57,12 @@ public record DeviceAuthorization<C extends Client, U extends User>(
    * @param expiresAt when the codes expire
    * @param client the client
    * @param interval the least time between polls
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
-      Secret deviceCode, Secret userCode, Instant expiresAt, C client, Duration interval) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      Secret deviceCode, Secret userCode, Instant expiresAt, TClient client, Duration interval) {
     return new Builder<>(deviceCode, userCode, expiresAt, client, interval);
   }
 
@@ -71,8 +71,8 @@ public record DeviceAuthorization<C extends Client, U extends User>(
    *
    * @return the builder
    */
-  public Builder<C, U> toBuilder() {
-    Builder<C, U> b = new Builder<>(deviceCode, userCode, expiresAt, client, interval);
+  public Builder<TClient, TUser> toBuilder() {
+    Builder<TClient, TUser> b = new Builder<>(deviceCode, userCode, expiresAt, client, interval);
     b.scope = scope;
     b.authorized = authorized;
     b.user = user;
@@ -84,23 +84,23 @@ public record DeviceAuthorization<C extends Client, U extends User>(
   /**
    * Builds a {@link DeviceAuthorization}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private Secret deviceCode;
     private Secret userCode;
     private Instant expiresAt;
-    private final C client;
+    private final TClient client;
     private Duration interval;
     private @Nullable Scope scope;
     private boolean authorized;
-    private @Nullable U user;
+    private @Nullable TUser user;
     private boolean denied;
     private @Nullable Instant lastPolled;
 
     private Builder(
-        Secret deviceCode, Secret userCode, Instant expiresAt, C client, Duration interval) {
+        Secret deviceCode, Secret userCode, Instant expiresAt, TClient client, Duration interval) {
       this.deviceCode = deviceCode;
       this.userCode = userCode;
       this.expiresAt = expiresAt;
@@ -114,7 +114,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value
      * @return this builder
      */
-    public Builder<C, U> deviceCode(Secret value) {
+    public Builder<TClient, TUser> deviceCode(Secret value) {
       this.deviceCode = value;
       return this;
     }
@@ -125,7 +125,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value
      * @return this builder
      */
-    public Builder<C, U> userCode(Secret value) {
+    public Builder<TClient, TUser> userCode(Secret value) {
       this.userCode = value;
       return this;
     }
@@ -136,7 +136,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value
      * @return this builder
      */
-    public Builder<C, U> expiresAt(Instant value) {
+    public Builder<TClient, TUser> expiresAt(Instant value) {
       this.expiresAt = value;
       return this;
     }
@@ -147,7 +147,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value
      * @return this builder
      */
-    public Builder<C, U> interval(Duration value) {
+    public Builder<TClient, TUser> interval(Duration value) {
       this.interval = value;
       return this;
     }
@@ -158,7 +158,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> scope(@Nullable Scope value) {
+    public Builder<TClient, TUser> scope(@Nullable Scope value) {
       this.scope = value;
       return this;
     }
@@ -169,7 +169,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value
      * @return this builder
      */
-    public Builder<C, U> authorized(boolean value) {
+    public Builder<TClient, TUser> authorized(boolean value) {
       this.authorized = value;
       return this;
     }
@@ -180,7 +180,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> user(@Nullable U value) {
+    public Builder<TClient, TUser> user(@Nullable TUser value) {
       this.user = value;
       return this;
     }
@@ -191,7 +191,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value
      * @return this builder
      */
-    public Builder<C, U> denied(boolean value) {
+    public Builder<TClient, TUser> denied(boolean value) {
       this.denied = value;
       return this;
     }
@@ -202,7 +202,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> lastPolled(@Nullable Instant value) {
+    public Builder<TClient, TUser> lastPolled(@Nullable Instant value) {
       this.lastPolled = value;
       return this;
     }
@@ -212,7 +212,7 @@ public record DeviceAuthorization<C extends Client, U extends User>(
      *
      * @return the record
      */
-    public DeviceAuthorization<C, U> build() {
+    public DeviceAuthorization<TClient, TUser> build() {
       return new DeviceAuthorization<>(
           deviceCode,
           userCode,

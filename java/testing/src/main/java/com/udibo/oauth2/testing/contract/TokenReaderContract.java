@@ -21,10 +21,10 @@ import org.junit.jupiter.api.Test;
  * <p>Implement it in a test class whose {@link #newFixture()} returns a fresh reader and the tokens
  * to try, for example a reader over a freshly seeded database.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenReaderContract<C extends Client, U extends User> {
+public interface TokenReaderContract<TClient extends Client, TUser extends User> {
   /**
    * The reader under test and the tokens the suite tries.
    *
@@ -35,11 +35,11 @@ public interface TokenReaderContract<C extends Client, U extends User> {
    * @param scope the granted scope's string form, or {@code null} when the token carries none
    * @param invalidAccessTokens tokens the reader must refuse with {@code null}: at least one it has
    *     never seen, plus its own refusal paths (revoked, expired, wrong audience)
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Fixture<C extends Client, U extends User>(
-      TokenReader<C, U> reader,
+  record Fixture<TClient extends Client, TUser extends User>(
+      TokenReader<TClient, TUser> reader,
       String validAccessToken,
       String clientId,
       @Nullable String userId,
@@ -57,10 +57,10 @@ public interface TokenReaderContract<C extends Client, U extends User> {
    * @return the fixture
    * @throws Exception when it cannot be built
    */
-  Fixture<C, U> newFixture() throws Exception;
+  Fixture<TClient, TUser> newFixture() throws Exception;
 
-  private Token<C, U> accepted(Fixture<C, U> fixture) throws Exception {
-    Token<C, U> token = fixture.reader().getToken(fixture.validAccessToken());
+  private Token<TClient, TUser> accepted(Fixture<TClient, TUser> fixture) throws Exception {
+    Token<TClient, TUser> token = fixture.reader().getToken(fixture.validAccessToken());
     assertNotNull(token, "the valid access token was refused");
     return token;
   }
@@ -75,7 +75,7 @@ public interface TokenReaderContract<C extends Client, U extends User> {
       "Echoes back the access token it was given"
           + " [contract:token-reader/echoes-back-access-token-was]")
   default void echoesBackAccessTokenWas() throws Exception {
-    Fixture<C, U> fixture = newFixture();
+    Fixture<TClient, TUser> fixture = newFixture();
     assertEquals(fixture.validAccessToken(), accepted(fixture).accessToken().expose());
   }
 
@@ -89,7 +89,7 @@ public interface TokenReaderContract<C extends Client, U extends User> {
       "Projects the client the token was issued to"
           + " [contract:token-reader/projects-client-token-was-issued]")
   default void projectsClientTokenWasIssued() throws Exception {
-    Fixture<C, U> fixture = newFixture();
+    Fixture<TClient, TUser> fixture = newFixture();
     assertEquals(fixture.clientId(), accepted(fixture).client().id());
   }
 
@@ -103,8 +103,8 @@ public interface TokenReaderContract<C extends Client, U extends User> {
       "Projects the user the token was issued for"
           + " [contract:token-reader/projects-user-token-was-issued]")
   default void projectsUserTokenWasIssued() throws Exception {
-    Fixture<C, U> fixture = newFixture();
-    U user = accepted(fixture).user();
+    Fixture<TClient, TUser> fixture = newFixture();
+    TUser user = accepted(fixture).user();
     assertEquals(fixture.userId(), user == null ? null : user.id());
   }
 
@@ -116,7 +116,7 @@ public interface TokenReaderContract<C extends Client, U extends User> {
   @Test
   @DisplayName("Exposes the granted scope [contract:token-reader/exposes-granted-scope]")
   default void exposesGrantedScope() throws Exception {
-    Fixture<C, U> fixture = newFixture();
+    Fixture<TClient, TUser> fixture = newFixture();
     var scope = accepted(fixture).scope();
     assertEquals(fixture.scope(), scope == null ? null : scope.toString());
   }
@@ -132,7 +132,7 @@ public interface TokenReaderContract<C extends Client, U extends User> {
       "Exposes an expiry as an Instant when the token carries one"
           + " [contract:token-reader/exposes-expiry-date-token-carries]")
   default void exposesExpiryDateTokenCarries() throws Exception {
-    Fixture<C, U> fixture = newFixture();
+    Fixture<TClient, TUser> fixture = newFixture();
     var expiresAt = accepted(fixture).accessTokenExpiresAt();
     if (expiresAt != null) {
       assertEquals(java.time.Instant.class, expiresAt.getClass());
@@ -149,7 +149,7 @@ public interface TokenReaderContract<C extends Client, U extends User> {
       "Resolves null for tokens it cannot validate"
           + " [contract:token-reader/resolves-undefined-tokens-cannot-validate]")
   default void resolvesNullTokensCannotValidate() throws Exception {
-    Fixture<C, U> fixture = newFixture();
+    Fixture<TClient, TUser> fixture = newFixture();
     for (String token : fixture.invalidAccessTokens()) {
       assertNull(fixture.reader().getToken(token), "expected a refusal for " + token);
     }

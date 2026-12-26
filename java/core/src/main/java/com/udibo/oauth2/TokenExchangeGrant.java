@@ -39,12 +39,12 @@ import org.jspecify.annotations.Nullable;
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="token-exchange"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  * @see <a href="https://datatracker.ietf.org/doc/html/rfc8693">RFC 8693</a>
  */
-public final class TokenExchangeGrant<C extends Client, U extends User>
-    implements Grant<C, U, GrantServices<C, U>> {
+public final class TokenExchangeGrant<TClient extends Client, TUser extends User>
+    implements Grant<TClient, TUser, GrantServices<TClient, TUser>> {
   /** The grant type. */
   public static final String GRANT_TYPE = GrantType.Standard.TOKEN_EXCHANGE.value();
 
@@ -75,11 +75,11 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
   /**
    * Decides a delegation or impersonation question about an exchange.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface ExchangePolicy<C extends Client, U extends User> {
+  public interface ExchangePolicy<TClient extends Client, TUser extends User> {
     /**
      * Decides.
      *
@@ -87,16 +87,16 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @return {@code true} to allow
      * @throws Exception when the decision cannot be made
      */
-    boolean allows(TokenExchangeContext<C, U> context) throws Exception;
+    boolean allows(TokenExchangeContext<TClient, TUser> context) throws Exception;
   }
 
   /**
    * Decides whether a client that presented no secret may exchange tokens.
    *
-   * @param <C> the application's client type
+   * @param <TClient> the application's client type
    */
   @FunctionalInterface
-  public interface PublicClientPolicy<C extends Client> {
+  public interface PublicClientPolicy<TClient extends Client> {
     /**
      * Decides.
      *
@@ -104,37 +104,37 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @return {@code true} to admit it
      * @throws Exception when the decision cannot be made
      */
-    boolean admits(C client) throws Exception;
+    boolean admits(TClient client) throws Exception;
   }
 
   /**
    * Receives every exchange outcome, for audit.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface ExchangeAudit<C extends Client, U extends User> {
+  public interface ExchangeAudit<TClient extends Client, TUser extends User> {
     /**
      * Records an outcome. An exception is logged and never changes the outcome.
      *
      * @param event the outcome
      * @throws Exception when it cannot be recorded
      */
-    void onExchange(TokenExchangeEvent<C, U> event) throws Exception;
+    void onExchange(TokenExchangeEvent<TClient, TUser> event) throws Exception;
   }
 
   private final GrantSettings settings;
-  private final @Nullable ResourcePolicy<C, U> resourcePolicy;
+  private final @Nullable ResourcePolicy<TClient, TUser> resourcePolicy;
   private final int maxActorDepth;
   private final @Nullable String issuer;
-  private final @Nullable ExchangePolicy<C, U> mayAct;
-  private final @Nullable ExchangePolicy<C, U> impersonation;
-  private final @Nullable PublicClientPolicy<C> allowPublicClient;
-  private final @Nullable ExchangeAudit<C, U> onExchange;
+  private final @Nullable ExchangePolicy<TClient, TUser> mayAct;
+  private final @Nullable ExchangePolicy<TClient, TUser> impersonation;
+  private final @Nullable PublicClientPolicy<TClient> allowPublicClient;
+  private final @Nullable ExchangeAudit<TClient, TUser> onExchange;
   private final @Nullable SigningKeyProvider signingKeys;
 
-  private TokenExchangeGrant(Builder<C, U> b) {
+  private TokenExchangeGrant(Builder<TClient, TUser> b) {
     this.settings = new GrantSettings(false, b.clock);
     this.resourcePolicy = b.resourcePolicy;
     this.maxActorDepth = b.maxActorDepth;
@@ -150,11 +150,11 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
    * A builder with the defaults: delegation only, confidential clients only, an actor depth of
    * {@value #DEFAULT_MAX_ACTOR_DEPTH}, no resource indicators and the system clock.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -203,7 +203,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
    *
    * @return the policy, or {@code null}
    */
-  public @Nullable ResourcePolicy<C, U> resourcePolicy() {
+  public @Nullable ResourcePolicy<TClient, TUser> resourcePolicy() {
     return resourcePolicy;
   }
 
@@ -215,12 +215,12 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
    *     not admitted
    */
   @Override
-  public AuthenticatedClient<C> authenticateClient(
-      TokenRequest request, GrantServices<C, U> services) throws Exception {
-    AuthenticatedClient<C> authenticated =
+  public AuthenticatedClient<TClient> authenticateClient(
+      TokenRequest request, GrantServices<TClient, TUser> services) throws Exception {
+    AuthenticatedClient<TClient> authenticated =
         ClientAuthentication.authenticateRequest(
             request.request(), request.body(), services.clientService());
-    PublicClientPolicy<C> admit = allowPublicClient;
+    PublicClientPolicy<TClient> admit = allowPublicClient;
     if (!authenticated.method().authenticated()
         && (admit == null || !admit.admits(authenticated.client()))) {
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_CLIENT, "client authentication failed");
@@ -239,15 +239,15 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
    *     refused target; {@code server_error} when storage drops the actor or exchange link
    */
   @Override
-  public IssuedToken<C, U> token(
+  public IssuedToken<TClient, TUser> token(
       TokenRequest request,
-      GrantServices<C, U> services,
-      AuthenticatedClient<C> authenticated,
+      GrantServices<TClient, TUser> services,
+      AuthenticatedClient<TClient> authenticated,
       TokenRequestBinding binding)
       throws Exception {
-    C client = authenticated.client();
-    Audit<C, U> audit = new Audit<>();
-    IssuedToken<C, U> token;
+    TClient client = authenticated.client();
+    Audit<TClient, TUser> audit = new Audit<>();
+    IssuedToken<TClient, TUser> token;
     try {
       token = exchange(request, services, client, binding, audit);
     } catch (InterruptedException e) {
@@ -260,8 +260,8 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     return token;
   }
 
-  private void emit(TokenExchangeEvent<C, U> event) throws InterruptedException {
-    ExchangeAudit<C, U> hook = onExchange;
+  private void emit(TokenExchangeEvent<TClient, TUser> event) throws InterruptedException {
+    ExchangeAudit<TClient, TUser> hook = onExchange;
     if (hook == null) {
       return;
     }
@@ -276,15 +276,15 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     }
   }
 
-  private IssuedToken<C, U> exchange(
+  private IssuedToken<TClient, TUser> exchange(
       TokenRequest request,
-      GrantServices<C, U> services,
-      C client,
+      GrantServices<TClient, TUser> services,
+      TClient client,
       TokenRequestBinding binding,
-      Audit<C, U> audit)
+      Audit<TClient, TUser> audit)
       throws Exception {
     Form body = request.body();
-    TokenStore<C, U> tokenService = services.tokenService();
+    TokenStore<TClient, TUser> tokenService = services.tokenService();
     String subjectToken = singleString(body, "subject_token");
     String subjectTokenType = singleString(body, "subject_token_type");
     if (subjectToken == null || subjectTokenType == null) {
@@ -308,24 +308,24 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     String requestedResource = requestedTarget(body);
 
     Instant now = settings.clock().instant();
-    Token<C, U> subject =
+    Token<TClient, TUser> subject =
         Secret.isPlaceholder(subjectToken) ? null : tokenService.getToken(subjectToken);
     if (subject == null || !isActive(subject, now)) {
       throw invalidRequest("invalid token exchange");
     }
     audit.subjectClientId = subject.client().id();
     audit.exchangedFrom = Crypto.sha256Hex(subjectToken);
-    U user = subject.user();
+    TUser user = subject.user();
     audit.user = user;
     if (user == null) {
       throw invalidRequest("invalid token exchange");
     }
     assertProofHolder(subject, binding);
 
-    Token<C, U> actorToken = null;
+    Token<TClient, TUser> actorToken = null;
     ActorClaim actor;
     if (actorTokenValue != null) {
-      Token<C, U> resolved =
+      Token<TClient, TUser> resolved =
           Secret.isPlaceholder(actorTokenValue) ? null : tokenService.getToken(actorTokenValue);
       if (resolved == null || !isActive(resolved, now)) {
         throw invalidRequest("invalid token exchange");
@@ -354,7 +354,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     audit.scope = scope;
 
     String resource = requestedResource != null ? requestedResource : subject.resource();
-    ResourcePolicy<C, U> policy = resourcePolicy;
+    ResourcePolicy<TClient, TUser> policy = resourcePolicy;
     if (policy != null) {
       if (!policy.acceptedResource(
           client, user, resource, scope, new ResourcePolicyContext(GRANT_TYPE))) {
@@ -365,24 +365,24 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     }
     audit.resource = resource;
 
-    TokenExchangeContext<C, U> context =
+    TokenExchangeContext<TClient, TUser> context =
         new TokenExchangeContext<>(client, subject, actorToken, actor, scope, resource);
     assertMayAct(subjectToken, subject, actor);
-    ExchangePolicy<C, U> mayActHook = mayAct;
+    ExchangePolicy<TClient, TUser> mayActHook = mayAct;
     if (mayActHook != null && !mayActHook.allows(context)) {
       throw invalidRequest("invalid token exchange");
     }
-    ExchangePolicy<C, U> impersonationHook = impersonation;
+    ExchangePolicy<TClient, TUser> impersonationHook = impersonation;
     boolean impersonate = impersonationHook != null && impersonationHook.allows(context);
     ActorClaim issuedActor = impersonate ? subject.actor() : actor;
     audit.actor = issuedActor;
 
-    IssuedToken<C, U> generated =
+    IssuedToken<TClient, TUser> generated =
         Grants.generateToken(
             settings,
             services.tokenPolicy(),
             services.tokenGenerator(),
-            GenerateTokenRequest.<C, U>builder(client)
+            GenerateTokenRequest.<TClient, TUser>builder(client)
                 .user(user)
                 .scope(scope)
                 .authenticationContext(subject.authenticationContext())
@@ -393,10 +393,11 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
                 .resource(resource)
                 .extensions(new AccessTokenExtensions(issuedActor, binding.confirmation()))
                 .build());
-    Token<C, U> issued = generated.token().toBuilder().exchangedFrom(audit.exchangedFrom).build();
-    IssuedToken<C, U> token = new IssuedToken.Access<>(issued);
+    Token<TClient, TUser> issued =
+        generated.token().toBuilder().exchangedFrom(audit.exchangedFrom).build();
+    IssuedToken<TClient, TUser> token = new IssuedToken.Access<>(issued);
     request.prepare(issued);
-    IssuedToken<C, U> saved = Grants.saveIssuedToken(tokenService, token);
+    IssuedToken<TClient, TUser> saved = Grants.saveIssuedToken(tokenService, token);
     assertStored(tokenService, saved.token(), issued, resource);
     return saved;
   }
@@ -419,8 +420,10 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     return audience;
   }
 
-  private static <C extends Client, U extends User> boolean within(
-      @Nullable Scope scope, Token<C, U> subject, @Nullable Token<C, U> actorToken) {
+  private static <TClient extends Client, TUser extends User> boolean within(
+      @Nullable Scope scope,
+      Token<TClient, TUser> subject,
+      @Nullable Token<TClient, TUser> actorToken) {
     if (scope == null || scope.isEmpty()) {
       return true;
     }
@@ -437,11 +440,11 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
 
   private @Nullable Scope attenuatedScope(
       Form body,
-      C client,
-      U user,
-      Token<C, U> subject,
-      @Nullable Token<C, U> actorToken,
-      TokenPolicy<C, U> tokenPolicy)
+      TClient client,
+      TUser user,
+      Token<TClient, TUser> subject,
+      @Nullable Token<TClient, TUser> actorToken,
+      TokenPolicy<TClient, TUser> tokenPolicy)
       throws Exception {
     Scope requested = Grants.parseScope(body.first("scope"));
     if (requested == null) {
@@ -458,7 +461,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
   }
 
   private @Nullable Map<String, @Nullable Object> subjectClaims(
-      String subjectToken, Token<C, U> subject) throws Exception {
+      String subjectToken, Token<TClient, TUser> subject) throws Exception {
     if (!subject.claims().isEmpty()) {
       return subject.claims();
     }
@@ -481,7 +484,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     throw invalidRequest("invalid token exchange");
   }
 
-  private void assertMayAct(String subjectToken, Token<C, U> subject, ActorClaim actor)
+  private void assertMayAct(String subjectToken, Token<TClient, TUser> subject, ActorClaim actor)
       throws Exception {
     Map<String, @Nullable Object> claims = subjectClaims(subjectToken, subject);
     if (claims == null || !claims.containsKey("may_act")) {
@@ -505,8 +508,8 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     }
   }
 
-  private static <C extends Client, U extends User> boolean kept(
-      Token<C, U> token, Token<C, U> issued, @Nullable String resource) {
+  private static <TClient extends Client, TUser extends User> boolean kept(
+      Token<TClient, TUser> token, Token<TClient, TUser> issued, @Nullable String resource) {
     TokenConfirmation got = token.confirmation();
     TokenConfirmation want = issued.confirmation();
     return Objects.equals(token.actor(), issued.actor())
@@ -515,10 +518,10 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
         && Objects.equals(token.resource(), resource);
   }
 
-  private static <C extends Client, U extends User> void assertStored(
-      TokenStore<C, U> tokenService,
-      Token<C, U> saved,
-      Token<C, U> issued,
+  private static <TClient extends Client, TUser extends User> void assertStored(
+      TokenStore<TClient, TUser> tokenService,
+      Token<TClient, TUser> saved,
+      Token<TClient, TUser> issued,
       @Nullable String resource)
       throws Exception {
     if (!kept(saved, issued, resource)) {
@@ -526,7 +529,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
       throw OAuth2Exception.of(
           ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve the exchange");
     }
-    Token<C, U> readBack = tokenService.getToken(saved.accessToken().expose());
+    Token<TClient, TUser> readBack = tokenService.getToken(saved.accessToken().expose());
     if (readBack == null) {
       throw invalidGrant("grant was revoked");
     }
@@ -537,8 +540,9 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     }
   }
 
-  private static <C extends Client, U extends User> void revokeRefused(
-      TokenStore<C, U> tokenService, Token<C, U> token) throws InterruptedException {
+  private static <TClient extends Client, TUser extends User> void revokeRefused(
+      TokenStore<TClient, TUser> tokenService, Token<TClient, TUser> token)
+      throws InterruptedException {
     try {
       tokenService.revoke(token.accessToken().expose(), TokenTypeHint.ACCESS_TOKEN);
     } catch (InterruptedException e) {
@@ -610,16 +614,16 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
   }
 
   // What the exchange resolved so far, for the audit event.
-  private static final class Audit<C extends Client, U extends User> {
-    @Nullable U user;
+  private static final class Audit<TClient extends Client, TUser extends User> {
+    @Nullable TUser user;
     @Nullable String subjectClientId;
     @Nullable ActorClaim actor;
     @Nullable Scope scope;
     @Nullable String resource;
     @Nullable String exchangedFrom;
 
-    TokenExchangeEvent<C, U> event(
-        boolean issued, C client, @Nullable Instant expiresAt, @Nullable Exception error) {
+    TokenExchangeEvent<TClient, TUser> event(
+        boolean issued, TClient client, @Nullable Instant expiresAt, @Nullable Exception error) {
       return new TokenExchangeEvent<>(
           issued,
           client,
@@ -637,18 +641,18 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
   /**
    * Builds a {@link TokenExchangeGrant}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private Clock clock = Clock.systemUTC();
-    private @Nullable ResourcePolicy<C, U> resourcePolicy;
+    private @Nullable ResourcePolicy<TClient, TUser> resourcePolicy;
     private int maxActorDepth = DEFAULT_MAX_ACTOR_DEPTH;
     private @Nullable String issuer;
-    private @Nullable ExchangePolicy<C, U> mayAct;
-    private @Nullable ExchangePolicy<C, U> impersonation;
-    private @Nullable PublicClientPolicy<C> allowPublicClient;
-    private @Nullable ExchangeAudit<C, U> onExchange;
+    private @Nullable ExchangePolicy<TClient, TUser> mayAct;
+    private @Nullable ExchangePolicy<TClient, TUser> impersonation;
+    private @Nullable PublicClientPolicy<TClient> allowPublicClient;
+    private @Nullable ExchangeAudit<TClient, TUser> onExchange;
     private @Nullable SigningKeyProvider signingKeys;
 
     private Builder() {}
@@ -659,7 +663,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -672,7 +676,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the policy
      * @return this builder
      */
-    public Builder<C, U> resourceIndicators(ResourcePolicy<C, U> value) {
+    public Builder<TClient, TUser> resourceIndicators(ResourcePolicy<TClient, TUser> value) {
       this.resourcePolicy = Objects.requireNonNull(value, "resourceIndicators");
       return this;
     }
@@ -685,7 +689,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @return this builder
      * @throws IllegalArgumentException when out of range
      */
-    public Builder<C, U> maxActorDepth(int value) {
+    public Builder<TClient, TUser> maxActorDepth(int value) {
       if (value < 1 || value > MAX_ACTOR_DEPTH_LIMIT) {
         throw new IllegalArgumentException(
             "maxActorDepth must be an integer from 1 to " + MAX_ACTOR_DEPTH_LIMIT);
@@ -701,7 +705,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the issuer
      * @return this builder
      */
-    public Builder<C, U> issuer(String value) {
+    public Builder<TClient, TUser> issuer(String value) {
       this.issuer = Objects.requireNonNull(value, "issuer");
       return this;
     }
@@ -713,7 +717,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the policy
      * @return this builder
      */
-    public Builder<C, U> mayAct(ExchangePolicy<C, U> value) {
+    public Builder<TClient, TUser> mayAct(ExchangePolicy<TClient, TUser> value) {
       this.mayAct = Objects.requireNonNull(value, "mayAct");
       return this;
     }
@@ -725,7 +729,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the policy
      * @return this builder
      */
-    public Builder<C, U> impersonation(ExchangePolicy<C, U> value) {
+    public Builder<TClient, TUser> impersonation(ExchangePolicy<TClient, TUser> value) {
       this.impersonation = Objects.requireNonNull(value, "impersonation");
       return this;
     }
@@ -736,7 +740,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the policy
      * @return this builder
      */
-    public Builder<C, U> allowPublicClient(PublicClientPolicy<C> value) {
+    public Builder<TClient, TUser> allowPublicClient(PublicClientPolicy<TClient> value) {
       this.allowPublicClient = Objects.requireNonNull(value, "allowPublicClient");
       return this;
     }
@@ -747,7 +751,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the hook
      * @return this builder
      */
-    public Builder<C, U> onExchange(ExchangeAudit<C, U> value) {
+    public Builder<TClient, TUser> onExchange(ExchangeAudit<TClient, TUser> value) {
       this.onExchange = Objects.requireNonNull(value, "onExchange");
       return this;
     }
@@ -761,7 +765,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      * @param value the signing keys
      * @return this builder
      */
-    public Builder<C, U> signingKeys(SigningKeyProvider value) {
+    public Builder<TClient, TUser> signingKeys(SigningKeyProvider value) {
       this.signingKeys = Objects.requireNonNull(value, "signingKeys");
       return this;
     }
@@ -771,7 +775,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
      *
      * @return the grant
      */
-    public TokenExchangeGrant<C, U> build() {
+    public TokenExchangeGrant<TClient, TUser> build() {
       return new TokenExchangeGrant<>(this);
     }
   }

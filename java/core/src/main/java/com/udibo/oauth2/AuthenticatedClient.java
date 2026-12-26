@@ -9,9 +9,10 @@ import java.util.Objects;
  *
  * @param client the authenticated client
  * @param method the check that authenticated it
- * @param <C> the application's client type
+ * @param <TClient> the application's client type
  */
-public record AuthenticatedClient<C extends Client>(C client, ClientAuthenticationMethod method) {
+public record AuthenticatedClient<TClient extends Client>(
+    TClient client, ClientAuthenticationMethod method) {
   /** Checks the fields. */
   public AuthenticatedClient {
     Objects.requireNonNull(client, "client");

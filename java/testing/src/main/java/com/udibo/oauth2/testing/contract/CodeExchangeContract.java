@@ -62,12 +62,14 @@ import org.junit.jupiter.api.Test;
  * answers {@code false} from {@link #exchangeAwaitsBarrier()}; the suite then runs those schedules
  * as overlapping calls.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the store type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TStore> the store type
  */
 public interface CodeExchangeContract<
-    C extends Client, U extends User, S extends AuthorizationCodeTokenStore<C, U>> {
+    TClient extends Client,
+    TUser extends User,
+    TStore extends AuthorizationCodeTokenStore<TClient, TUser>> {
   /** Concurrent callers in the race cases. */
   int CONCURRENT_CALLERS = 8;
 
@@ -79,7 +81,8 @@ public interface CodeExchangeContract<
    * @return the code service and the token store under test
    * @throws Exception when they cannot be built
    */
-  CodeExchangeContractServices<C, U, S> newServices(CodeExchangeBarriers barriers) throws Exception;
+  CodeExchangeContractServices<TClient, TUser, TStore> newServices(CodeExchangeBarriers barriers)
+      throws Exception;
 
   /**
    * A distinct client for {@code seq}.
@@ -87,7 +90,7 @@ public interface CodeExchangeContract<
    * @param seq the sequence number
    * @return the client
    */
-  C client(int seq);
+  TClient client(int seq);
 
   /**
    * A distinct user for {@code seq}.
@@ -95,7 +98,7 @@ public interface CodeExchangeContract<
    * @param seq the sequence number
    * @return the user
    */
-  U user(int seq);
+  TUser user(int seq);
 
   /**
    * Whether {@code exchangeCode} calls the barrier. {@code true} by default.
@@ -152,8 +155,8 @@ public interface CodeExchangeContract<
    * @return a new handle, or {@code null}
    * @throws Exception when it cannot be opened
    */
-  default @Nullable CodeExchangeContractServices<C, U, S> openHandle(
-      CodeExchangeContractServices<C, U, S> services) throws Exception {
+  default @Nullable CodeExchangeContractServices<TClient, TUser, TStore> openHandle(
+      CodeExchangeContractServices<TClient, TUser, TStore> services) throws Exception {
     return null;
   }
 
@@ -163,7 +166,8 @@ public interface CodeExchangeContract<
    * @param handle the handle
    * @throws Exception when it cannot be closed
    */
-  default void closeHandle(CodeExchangeContractServices<C, U, S> handle) throws Exception {}
+  default void closeHandle(CodeExchangeContractServices<TClient, TUser, TStore> handle)
+      throws Exception {}
 
   /**
    * A token built from {@code token} that the store cannot persist, for example one whose client's
@@ -173,19 +177,20 @@ public interface CodeExchangeContract<
    * @param token a valid token
    * @return the unpersistable token, or {@code null}
    */
-  default @Nullable Token<C, U> unpersistable(Token<C, U> token) {
+  default @Nullable Token<TClient, TUser> unpersistable(Token<TClient, TUser> token) {
     return null;
   }
 
   /** One case's services, with the verifiers of the codes it saved. */
-  private Fixture<C, U, S> fixture(HoldPoint barrier) throws Exception {
+  private Fixture<TClient, TUser, TStore> fixture(HoldPoint barrier) throws Exception {
     return new Fixture<>(newServices(barrier));
   }
 
-  private AuthorizationCode<C, U> savedCode(Fixture<C, U, S> f) throws Exception {
-    AuthorizationCodeService<C, U> codes = f.services.authorizationCodeService();
+  private AuthorizationCode<TClient, TUser> savedCode(Fixture<TClient, TUser, TStore> f)
+      throws Exception {
+    AuthorizationCodeService<TClient, TUser> codes = f.services.authorizationCodeService();
     Secret verifier = Pkce.generateCodeVerifier();
-    AuthorizationCode<C, U> code =
+    AuthorizationCode<TClient, TUser> code =
         AuthorizationCode.builder(
                 Secret.of(codes.generateCode(client(1), user(1), null)),
                 codes.expiresAt(client(1), user(1), null),
@@ -199,9 +204,10 @@ public interface CodeExchangeContract<
     return code;
   }
 
-  private Token<C, U> tokenFor(Fixture<C, U, S> f, AuthorizationCode<C, U> code) {
+  private Token<TClient, TUser> tokenFor(
+      Fixture<TClient, TUser, TStore> f, AuthorizationCode<TClient, TUser> code) {
     String verifier = f.verifiers.get(code.code().expose());
-    return Token.<C, U>builder(Secret.of(UUID.randomUUID().toString()), client(1))
+    return Token.<TClient, TUser>builder(Secret.of(UUID.randomUUID().toString()), client(1))
         .user(user(1))
         .accessTokenExpiresAt(clock().instant().plusSeconds(60))
         .code(code.code())
@@ -210,22 +216,26 @@ public interface CodeExchangeContract<
   }
 
   /** Exchanges and answers the saved token, or {@code null} when the code was claimed. */
-  private static <C extends Client, U extends User> @Nullable Token<C, U> exchange(
-      AuthorizationCodeTokenStore<C, U> store, AuthorizationCode<C, U> code, Token<C, U> token)
-      throws Exception {
-    CodeExchangeOutcome<C, U> outcome =
+  private static <TClient extends Client, TUser extends User>
+      @Nullable Token<TClient, TUser> exchange(
+          AuthorizationCodeTokenStore<TClient, TUser> store,
+          AuthorizationCode<TClient, TUser> code,
+          Token<TClient, TUser> token)
+          throws Exception {
+    CodeExchangeOutcome<TClient, TUser> outcome =
         store.exchangeCode(code.code().expose(), code, new IssuedToken.Access<>(token));
     return switch (outcome) {
-      case CodeExchangeOutcome.Exchanged<C, U> e -> e.token().token();
-      case CodeExchangeOutcome.Claimed<C, U> c -> null;
-      case CodeExchangeOutcome.Refused<C, U> r ->
+      case CodeExchangeOutcome.Exchanged<TClient, TUser> e -> e.token().token();
+      case CodeExchangeOutcome.Claimed<TClient, TUser> c -> null;
+      case CodeExchangeOutcome.Refused<TClient, TUser> r ->
           throw new AssertionError(
               "exchangeCode refused a token the suite expects it to save: "
                   + r.error().description());
     };
   }
 
-  private boolean claimable(Fixture<C, U, S> f, AuthorizationCode<C, U> code) throws Exception {
+  private boolean claimable(
+      Fixture<TClient, TUser, TStore> f, AuthorizationCode<TClient, TUser> code) throws Exception {
     return f.services.authorizationCodeService().get(code.code().expose()) != null;
   }
 
@@ -235,16 +245,19 @@ public interface CodeExchangeContract<
         + " between them, answer false from exchangeAwaitsBarrier()";
   }
 
-  private AuthorizationCodeGrant<C, U> codeGrant(List<CodeReuseEvent<C>> reuseEvents) {
-    return AuthorizationCodeGrant.<C, U>builder()
+  private AuthorizationCodeGrant<TClient, TUser> codeGrant(
+      List<CodeReuseEvent<TClient>> reuseEvents) {
+    return AuthorizationCodeGrant.<TClient, TUser>builder()
         .clock(clock())
         .requirePkce(false)
         .onCodeReuse(reuseEvents::add)
         .build();
   }
 
-  private Token<C, U> redeem(
-      Fixture<C, U, S> f, AuthorizationCodeGrant<C, U> grant, AuthorizationCode<C, U> code)
+  private Token<TClient, TUser> redeem(
+      Fixture<TClient, TUser, TStore> f,
+      AuthorizationCodeGrant<TClient, TUser> grant,
+      AuthorizationCode<TClient, TUser> code)
       throws Exception {
     String verifier = f.verifiers.get(code.code().expose());
     if (verifier == null) {
@@ -262,11 +275,11 @@ public interface CodeExchangeContract<
                 client(1).id(),
                 "code_verifier",
                 verifier));
-    AuthorizationCodeGrantServices<C, U> services =
+    AuthorizationCodeGrantServices<TClient, TUser> services =
         AuthorizationCodeGrantServices.of(
             Refresher.noClients(),
             f.services.tokenService(),
-            DefaultTokenPolicy.<C, U>builder().clock(clock()).build(),
+            DefaultTokenPolicy.<TClient, TUser>builder().clock(clock()).build(),
             TokenGenerator.opaque(),
             f.services.authorizationCodeService());
     return grant
@@ -293,10 +306,10 @@ public interface CodeExchangeContract<
       "Claims the code and saves its token in one call, findable by the code"
           + " [contract:code-exchange/claims-code-saves-token-call]")
   default void claimsAndSavesInOneCall() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> token = tokenFor(f, code);
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> token = tokenFor(f, code);
     assertEquals(token.accessToken().expose(), accessOf(exchange(store, code, token)));
     assertFalse(claimable(f, code), "an exchanged code must be spent");
     assertFalse(f.services.authorizationCodeService().revoke(code.code().expose()));
@@ -319,13 +332,13 @@ public interface CodeExchangeContract<
   default void keepsTheResource() throws Exception {
     String resource = supportedResource();
     assumeTrue(resource != null, "no supportedResource()");
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f).toBuilder().resource(resource).build();
-    Token<C, U> token = tokenFor(f, code).toBuilder().resource(resource).build();
-    Token<C, U> saved = exchange(store, code, token);
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f).toBuilder().resource(resource).build();
+    Token<TClient, TUser> token = tokenFor(f, code).toBuilder().resource(resource).build();
+    Token<TClient, TUser> saved = exchange(store, code, token);
     assertEquals(resource, saved == null ? null : saved.resource());
-    Token<C, U> readBack = store.getToken(token.accessToken().expose());
+    Token<TClient, TUser> readBack = store.getToken(token.accessToken().expose());
     assertEquals(
         resource,
         readBack == null ? null : readBack.resource(),
@@ -342,10 +355,10 @@ public interface CodeExchangeContract<
       "Revokes the token it saved for the codeVerifierHash it was saved with"
           + " [contract:code-exchange/revokes-token-saved-codeverifierhash-was]")
   default void revokesForTheSavedVerifier() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> token = tokenFor(f, code);
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> token = tokenFor(f, code);
     exchange(store, code, token);
     assertTrue(
         store.revokeCode(code.code().expose(), client(1), token.codeVerifierHash()),
@@ -366,10 +379,10 @@ public interface CodeExchangeContract<
           + " its own [contract:code-exchange/keeps-tokens-codeverifierhash-so-revokecode]")
   default void keepsTheVerifierHash() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCodeChecksVerifier() is false");
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> token = tokenFor(f, code);
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> token = tokenFor(f, code);
     exchange(store, code, token);
     assertFalse(
         store.revokeCode(
@@ -405,20 +418,20 @@ public interface CodeExchangeContract<
       "Refuses a code that was already claimed or never stored, persisting nothing"
           + " [contract:code-exchange/refuses-code-was-already-claimed]")
   default void refusesAClaimedOrUnknownCode() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCodeService<C, U> codes = f.services.authorizationCodeService();
-    AuthorizationCode<C, U> claimed = savedCode(f);
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCodeService<TClient, TUser> codes = f.services.authorizationCodeService();
+    AuthorizationCode<TClient, TUser> claimed = savedCode(f);
     codes.revoke(claimed.code().expose());
-    Token<C, U> afterClaim = tokenFor(f, claimed);
-    AuthorizationCode<C, U> unknown =
+    Token<TClient, TUser> afterClaim = tokenFor(f, claimed);
+    AuthorizationCode<TClient, TUser> unknown =
         AuthorizationCode.builder(
                 Secret.of(codes.generateCode(client(1), user(1), null)),
                 claimed.expiresAt(),
                 client(1),
                 user(1))
             .build();
-    Token<C, U> forUnknown = tokenFor(f, unknown);
+    Token<TClient, TUser> forUnknown = tokenFor(f, unknown);
     assertInstanceOf(
         CodeExchangeOutcome.Claimed.class,
         store.exchangeCode(claimed.code().expose(), claimed, new IssuedToken.Access<>(afterClaim)));
@@ -438,12 +451,12 @@ public interface CodeExchangeContract<
       "Keys the claim and the saved token on the presented code, not the record's"
           + " [contract:code-exchange/keys-claim-saved-token-presented]")
   default void keysOnThePresentedCode() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> presented = savedCode(f);
-    AuthorizationCode<C, U> other = savedCode(f);
-    Token<C, U> token = tokenFor(f, presented);
-    CodeExchangeOutcome<C, U> outcome =
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> presented = savedCode(f);
+    AuthorizationCode<TClient, TUser> other = savedCode(f);
+    Token<TClient, TUser> token = tokenFor(f, presented);
+    CodeExchangeOutcome<TClient, TUser> outcome =
         store.exchangeCode(
             presented.code().expose(),
             other,
@@ -469,14 +482,14 @@ public interface CodeExchangeContract<
       "Gives concurrent exchanges of one code exactly one token"
           + " [contract:code-exchange/gives-concurrent-exchanges-code-exactly]")
   default void concurrentExchangesGiveOneToken() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    List<Token<C, U>> tokens = new ArrayList<>();
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    List<Token<TClient, TUser>> tokens = new ArrayList<>();
     for (int i = 0; i < CONCURRENT_CALLERS; i++) {
       tokens.add(tokenFor(f, code));
     }
-    List<@Nullable Token<C, U>> results =
+    List<@Nullable Token<TClient, TUser>> results =
         AuthRequestFixtures.race(CONCURRENT_CALLERS, i -> exchange(store, code, tokens.get(i)));
     assertEquals(
         1,
@@ -495,12 +508,12 @@ public interface CodeExchangeContract<
       "Revokes the exchanged token when the code's own client replays it through the grant"
           + " [contract:code-exchange/revokes-exchanged-token-codes-own]")
   default void aReplayThroughTheGrantRevokes() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    AuthorizationCode<C, U> code = savedCode(f);
-    List<CodeReuseEvent<C>> reuse = Collections.synchronizedList(new ArrayList<>());
-    AuthorizationCodeGrant<C, U> grant = codeGrant(reuse);
-    Token<C, U> issued = redeem(f, grant, code);
-    Outcome<Token<C, U>> replay =
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    List<CodeReuseEvent<TClient>> reuse = Collections.synchronizedList(new ArrayList<>());
+    AuthorizationCodeGrant<TClient, TUser> grant = codeGrant(reuse);
+    Token<TClient, TUser> issued = redeem(f, grant, code);
+    Outcome<Token<TClient, TUser>> replay =
         HoldPoint.settle(Races.start(() -> redeem(f, grant, code)).result());
     assertInvalidGrant(replay.failure());
     assertEquals(List.of(), live(f.services.tokenService(), List.of(issued)));
@@ -519,29 +532,33 @@ public interface CodeExchangeContract<
           + " flight [contract:code-exchange/leaves-no-live-token-code]")
   default void aReplayDuringTheExchangeLeavesNoLiveToken() throws Exception {
     HoldPoint barrier = new HoldPoint();
-    Fixture<C, U, S> f = fixture(barrier);
-    AuthorizationCode<C, U> code = savedCode(f);
-    List<CodeReuseEvent<C>> reuse = Collections.synchronizedList(new ArrayList<>());
-    AuthorizationCodeGrant<C, U> grant = codeGrant(reuse);
-    List<Outcome<Token<C, U>>> outcomes;
+    Fixture<TClient, TUser, TStore> f = fixture(barrier);
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    List<CodeReuseEvent<TClient>> reuse = Collections.synchronizedList(new ArrayList<>());
+    AuthorizationCodeGrant<TClient, TUser> grant = codeGrant(reuse);
+    List<Outcome<Token<TClient, TUser>>> outcomes;
     if (exchangeAwaitsBarrier()) {
       Hold hold = barrier.arm();
-      CompletableFuture<Token<C, U>> first = Races.start(() -> redeem(f, grant, code)).result();
+      CompletableFuture<Token<TClient, TUser>> first =
+          Races.start(() -> redeem(f, grant, code)).result();
       HoldPoint.untilHeld(hold, first, unheld());
-      CompletableFuture<Token<C, U>> replay = Races.start(() -> redeem(f, grant, code)).result();
+      CompletableFuture<Token<TClient, TUser>> replay =
+          Races.start(() -> redeem(f, grant, code)).result();
       HoldPoint.settledWithin(replay, blockedAfter());
       hold.open();
       outcomes = List.of(HoldPoint.settle(first), HoldPoint.settle(replay));
     } else {
-      CompletableFuture<Token<C, U>> a = Races.start(() -> redeem(f, grant, code)).result();
-      CompletableFuture<Token<C, U>> b = Races.start(() -> redeem(f, grant, code)).result();
+      CompletableFuture<Token<TClient, TUser>> a =
+          Races.start(() -> redeem(f, grant, code)).result();
+      CompletableFuture<Token<TClient, TUser>> b =
+          Races.start(() -> redeem(f, grant, code)).result();
       outcomes = List.of(HoldPoint.settle(a), HoldPoint.settle(b));
     }
-    List<Token<C, U>> issued = new ArrayList<>();
+    List<Token<TClient, TUser>> issued = new ArrayList<>();
     List<Throwable> refused = new ArrayList<>();
-    for (Outcome<Token<C, U>> outcome : outcomes) {
+    for (Outcome<Token<TClient, TUser>> outcome : outcomes) {
       Throwable failure = outcome.failure();
-      Token<C, U> value = outcome.value();
+      Token<TClient, TUser> value = outcome.value();
       if (failure != null) {
         refused.add(failure);
       } else if (value != null) {
@@ -572,21 +589,21 @@ public interface CodeExchangeContract<
   default void refusesASecondExchangeDuringAHeldOne() throws Exception {
     assumeTrue(exchangeAwaitsBarrier(), "exchangeCode cannot be held");
     HoldPoint barrier = new HoldPoint();
-    Fixture<C, U, S> f = fixture(barrier);
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> first = tokenFor(f, code);
-    Token<C, U> second = tokenFor(f, code);
+    Fixture<TClient, TUser, TStore> f = fixture(barrier);
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> first = tokenFor(f, code);
+    Token<TClient, TUser> second = tokenFor(f, code);
     Hold hold = barrier.arm();
-    CompletableFuture<@Nullable Token<C, U>> held =
+    CompletableFuture<@Nullable Token<TClient, TUser>> held =
         Races.start(() -> exchange(store, code, first)).result();
     HoldPoint.untilHeld(hold, held, unheld());
-    CompletableFuture<@Nullable Token<C, U>> racing =
+    CompletableFuture<@Nullable Token<TClient, TUser>> racing =
         Races.start(() -> exchange(store, code, second)).result();
     HoldPoint.settledWithin(racing, blockedAfter());
     hold.open();
     assertEquals(first.accessToken().expose(), accessOf(HoldPoint.settle(held).value()));
-    Outcome<@Nullable Token<C, U>> lost = HoldPoint.settle(racing);
+    Outcome<@Nullable Token<TClient, TUser>> lost = HoldPoint.settle(racing);
     assertNull(lost.failure());
     assertNull(lost.value());
     assertEquals(List.of(first.accessToken().expose()), live(store, List.of(first, second)));
@@ -604,17 +621,17 @@ public interface CodeExchangeContract<
   default void aHeldExchangeDoesNotBlockAnotherCode() throws Exception {
     assumeTrue(exchangeAwaitsBarrier(), "exchangeCode cannot be held");
     HoldPoint barrier = new HoldPoint();
-    Fixture<C, U, S> f = fixture(barrier);
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> token = tokenFor(f, code);
-    AuthorizationCode<C, U> otherCode = savedCode(f);
-    Token<C, U> otherToken = tokenFor(f, otherCode);
+    Fixture<TClient, TUser, TStore> f = fixture(barrier);
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> token = tokenFor(f, code);
+    AuthorizationCode<TClient, TUser> otherCode = savedCode(f);
+    Token<TClient, TUser> otherToken = tokenFor(f, otherCode);
     Hold hold = barrier.arm();
-    CompletableFuture<@Nullable Token<C, U>> held =
+    CompletableFuture<@Nullable Token<TClient, TUser>> held =
         Races.start(() -> exchange(store, code, token)).result();
     HoldPoint.untilHeld(hold, held, unheld());
-    CompletableFuture<@Nullable Token<C, U>> other =
+    CompletableFuture<@Nullable Token<TClient, TUser>> other =
         Races.start(() -> exchange(store, otherCode, otherToken)).result();
     boolean settled = HoldPoint.settledWithin(other, Duration.ofSeconds(5));
     hold.open();
@@ -635,23 +652,23 @@ public interface CodeExchangeContract<
       "Leaves the code claimable and persists nothing when the token cannot be persisted"
           + " [contract:code-exchange/leaves-code-claimable-persists-nothing]")
   default void aFailedPersistLeavesTheCodeClaimable() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> valid = tokenFor(f, code);
-    Token<C, U> unpersistable = unpersistable(valid);
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> valid = tokenFor(f, code);
+    Token<TClient, TUser> unpersistable = unpersistable(valid);
     if (unpersistable == null) {
       abort("no unpersistable token (unpersistable() answers null)");
       return;
     }
-    Outcome<@Nullable Token<C, U>> outcome =
+    Outcome<@Nullable Token<TClient, TUser>> outcome =
         HoldPoint.settle(Races.start(() -> exchange(store, code, unpersistable)).result());
     if (!outcome.failed()) {
       assertNull(outcome.value());
     }
     assertTrue(claimable(f, code), "a failed exchange must not spend its code");
     assertNull(store.getToken(unpersistable.accessToken().expose()));
-    Token<C, U> retry = tokenFor(f, code);
+    Token<TClient, TUser> retry = tokenFor(f, code);
     assertEquals(retry.accessToken().expose(), accessOf(exchange(store, code, retry)));
   }
 
@@ -667,16 +684,16 @@ public interface CodeExchangeContract<
   default void aFailedInsertRollsTheClaimBack() throws Exception {
     assumeTrue(exchangeAwaitsBarrier(), "exchangeCode cannot be held");
     HoldPoint barrier = new HoldPoint();
-    Fixture<C, U, S> f = fixture(barrier);
-    S store = f.services.tokenService();
-    AuthorizationCode<C, U> code = savedCode(f);
-    Token<C, U> token = tokenFor(f, code);
+    Fixture<TClient, TUser, TStore> f = fixture(barrier);
+    TStore store = f.services.tokenService();
+    AuthorizationCode<TClient, TUser> code = savedCode(f);
+    Token<TClient, TUser> token = tokenFor(f, code);
     Hold hold = barrier.arm();
-    CompletableFuture<@Nullable Token<C, U>> exchange =
+    CompletableFuture<@Nullable Token<TClient, TUser>> exchange =
         Races.start(() -> exchange(store, code, token)).result();
     HoldPoint.untilHeld(hold, exchange, unheld());
     hold.fail(new IllegalStateException("forced insert failure"));
-    Outcome<@Nullable Token<C, U>> outcome = HoldPoint.settle(exchange);
+    Outcome<@Nullable Token<TClient, TUser>> outcome = HoldPoint.settle(exchange);
     if (!outcome.failed()) {
       assertNull(outcome.value());
     }
@@ -684,16 +701,16 @@ public interface CodeExchangeContract<
         claimable(f, code),
         "the claim and the insert are one step: a failed insert must leave the code claimable");
     assertEquals(List.of(), live(store, List.of(token)));
-    Token<C, U> retry = tokenFor(f, code);
+    Token<TClient, TUser> retry = tokenFor(f, code);
     assertEquals(
         retry.accessToken().expose(),
         accessOf(exchange(store, code, retry)),
         "a failed exchange must release the code");
   }
 
-  private CodeExchangeContractServices<C, U, S> openOrAbort(
-      CodeExchangeContractServices<C, U, S> services) throws Exception {
-    CodeExchangeContractServices<C, U, S> handle = openHandle(services);
+  private CodeExchangeContractServices<TClient, TUser, TStore> openOrAbort(
+      CodeExchangeContractServices<TClient, TUser, TStore> services) throws Exception {
+    CodeExchangeContractServices<TClient, TUser, TStore> handle = openHandle(services);
     if (handle == null) {
       abort("no openHandle");
       throw new AssertionError("unreachable");
@@ -701,12 +718,12 @@ public interface CodeExchangeContract<
     return handle;
   }
 
-  private AuthorizationCode<C, U> codeSavedThroughClosedHandle(Fixture<C, U, S> f)
-      throws Exception {
-    CodeExchangeContractServices<C, U, S> writer = openOrAbort(f.services);
+  private AuthorizationCode<TClient, TUser> codeSavedThroughClosedHandle(
+      Fixture<TClient, TUser, TStore> f) throws Exception {
+    CodeExchangeContractServices<TClient, TUser, TStore> writer = openOrAbort(f.services);
     try {
-      AuthorizationCodeService<C, U> codes = writer.authorizationCodeService();
-      AuthorizationCode<C, U> code =
+      AuthorizationCodeService<TClient, TUser> codes = writer.authorizationCodeService();
+      AuthorizationCode<TClient, TUser> code =
           AuthorizationCode.builder(
                   Secret.of(codes.generateCode(client(1), user(1), null)),
                   codes.expiresAt(client(1), user(1), null),
@@ -730,11 +747,11 @@ public interface CodeExchangeContract<
       "independent handles: exchanges a code saved through one handle after that handle closes"
           + " [contract:code-exchange/independent-handles/exchanges-code-after-writer-closes]")
   default void exchangesAcrossHandles() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    AuthorizationCode<C, U> code = codeSavedThroughClosedHandle(f);
-    Token<C, U> token = tokenFor(f, code);
-    CodeExchangeContractServices<C, U, S> reader = openOrAbort(f.services);
-    CodeExchangeOutcome<C, U> outcome;
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    AuthorizationCode<TClient, TUser> code = codeSavedThroughClosedHandle(f);
+    Token<TClient, TUser> token = tokenFor(f, code);
+    CodeExchangeContractServices<TClient, TUser, TStore> reader = openOrAbort(f.services);
+    CodeExchangeOutcome<TClient, TUser> outcome;
     try {
       outcome =
           reader
@@ -762,11 +779,11 @@ public interface CodeExchangeContract<
       "independent handles: hands a code to exactly one of 8 independent handles exchanging it at"
           + " once [contract:code-exchange/independent-handles/hands-code-exactly-n-handles]")
   default void oneRedemptionAcrossHandles() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
-    AuthorizationCode<C, U> code = codeSavedThroughClosedHandle(f);
-    List<Token<C, U>> tokens = new ArrayList<>();
-    List<CodeExchangeContractServices<C, U, S>> handles = new ArrayList<>();
-    List<CodeExchangeOutcome<C, U>> outcomes;
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
+    AuthorizationCode<TClient, TUser> code = codeSavedThroughClosedHandle(f);
+    List<Token<TClient, TUser>> tokens = new ArrayList<>();
+    List<CodeExchangeContractServices<TClient, TUser, TStore>> handles = new ArrayList<>();
+    List<CodeExchangeOutcome<TClient, TUser>> outcomes;
     try {
       for (int i = 0; i < CONCURRENT_CALLERS; i++) {
         tokens.add(tokenFor(f, code));
@@ -782,16 +799,16 @@ public interface CodeExchangeContract<
                       .exchangeCode(
                           code.code().expose(), code, new IssuedToken.Access<>(tokens.get(i))));
     } finally {
-      for (CodeExchangeContractServices<C, U, S> handle : handles) {
+      for (CodeExchangeContractServices<TClient, TUser, TStore> handle : handles) {
         closeHandle(handle);
       }
     }
     List<String> winners = new ArrayList<>();
     int claimed = 0;
     for (int i = 0; i < outcomes.size(); i++) {
-      if (outcomes.get(i) instanceof CodeExchangeOutcome.Exchanged<C, U>) {
+      if (outcomes.get(i) instanceof CodeExchangeOutcome.Exchanged<TClient, TUser>) {
         winners.add(tokens.get(i).accessToken().expose());
-      } else if (outcomes.get(i) instanceof CodeExchangeOutcome.Claimed<C, U>) {
+      } else if (outcomes.get(i) instanceof CodeExchangeOutcome.Claimed<TClient, TUser>) {
         claimed++;
       }
     }
@@ -817,7 +834,7 @@ public interface CodeExchangeContract<
           + " is not covered (no openHandle)"
           + " [contract:code-exchange/independent-handles-not-covered]")
   default void independentHandlesNotCovered() throws Exception {
-    Fixture<C, U, S> f = fixture(new HoldPoint());
+    Fixture<TClient, TUser, TStore> f = fixture(new HoldPoint());
     assumeFalse(openHandle(f.services) != null, "openHandle given");
     abort("not run across independent handles: no openHandle");
   }

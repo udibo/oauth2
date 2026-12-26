@@ -31,18 +31,18 @@ import org.jspecify.annotations.Nullable;
  * failure is written as the {@link OAuth2Exception} it raises; anything else propagates as a {@link
  * ServletException}.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class BffProtectFilter<C extends Client, U extends User> implements Filter {
+public final class BffProtectFilter<TClient extends Client, TUser extends User> implements Filter {
   /** The request attribute holding the verified {@link Token}. */
   public static final String TOKEN_ATTRIBUTE = BffProtectFilter.class.getName() + ".token";
 
   private final Bff bff;
-  private final ResourceServer<C, U> resource;
+  private final ResourceServer<TClient, TUser> resource;
   private final @Nullable Scope scope;
 
-  private BffProtectFilter(Builder<C, U> b) {
+  private BffProtectFilter(Builder<TClient, TUser> b) {
     this.bff = b.bff;
     this.resource = b.resource;
     this.scope = b.scope;
@@ -53,12 +53,12 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
    *
    * @param bff the BFF whose sessions to read
    * @param resource the resource server that verifies the token
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
-      Bff bff, ResourceServer<C, U> resource) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      Bff bff, ResourceServer<TClient, TUser> resource) {
     return new Builder<>(bff, resource);
   }
 
@@ -66,17 +66,18 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
    * The verified token of a request this filter admitted.
    *
    * @param request the request
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the token
    * @throws IllegalStateException when the request did not pass through the filter
    */
   @SuppressWarnings("unchecked")
-  public static <C extends Client, U extends User> Token<C, U> token(ServletRequest request) {
+  public static <TClient extends Client, TUser extends User> Token<TClient, TUser> token(
+      ServletRequest request) {
     if (!(request.getAttribute(TOKEN_ATTRIBUTE) instanceof Token<?, ?> token)) {
       throw new IllegalStateException("the request was not authenticated by BffProtectFilter");
     }
-    return (Token<C, U>) token;
+    return (Token<TClient, TUser>) token;
   }
 
   @Override
@@ -86,7 +87,7 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
         || !(response instanceof HttpServletResponse out)) {
       throw new ServletException("BffProtectFilter needs an HTTP request and response");
     }
-    Protected<C, U> decision;
+    Protected<TClient, TUser> decision;
     try {
       decision = bff.protect(resource, ServletExchange.request(http, false, 0), scope);
     } catch (OAuth2Exception e) {
@@ -97,12 +98,12 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
       throw new ServletException("interrupted while reading the session", e);
     }
     switch (decision) {
-      case Protected.Authenticated<C, U> admitted -> {
+      case Protected.Authenticated<TClient, TUser> admitted -> {
         admitted.setCookies().forEach(cookie -> out.addHeader("Set-Cookie", cookie));
         request.setAttribute(TOKEN_ATTRIBUTE, admitted.token());
         chain.doFilter(request, response);
       }
-      case Protected.Respond<C, U> refused ->
+      case Protected.Respond<TClient, TUser> refused ->
           ServletExchange.write(refused.response(), out, "HEAD".equals(http.getMethod()));
     }
   }
@@ -115,15 +116,15 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
   /**
    * Builds a {@link BffProtectFilter}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private final Bff bff;
-    private final ResourceServer<C, U> resource;
+    private final ResourceServer<TClient, TUser> resource;
     private @Nullable Scope scope;
 
-    private Builder(Bff bff, ResourceServer<C, U> resource) {
+    private Builder(Bff bff, ResourceServer<TClient, TUser> resource) {
       this.bff = Objects.requireNonNull(bff, "bff");
       this.resource = Objects.requireNonNull(resource, "resource");
     }
@@ -134,7 +135,7 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
      * @param scope the scope, or {@code null} for the server's own
      * @return this builder
      */
-    public Builder<C, U> scope(@Nullable Scope scope) {
+    public Builder<TClient, TUser> scope(@Nullable Scope scope) {
       this.scope = scope;
       return this;
     }
@@ -144,7 +145,7 @@ public final class BffProtectFilter<C extends Client, U extends User> implements
      *
      * @return the filter
      */
-    public BffProtectFilter<C, U> build() {
+    public BffProtectFilter<TClient, TUser> build() {
       return new BffProtectFilter<>(this);
     }
   }

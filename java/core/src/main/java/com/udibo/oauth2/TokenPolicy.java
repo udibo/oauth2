@@ -10,10 +10,10 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code user} is {@code null} for a client acting as its own resource owner (client
  * credentials); decide from the client alone then.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenPolicy<C extends Client, U extends User> {
+public interface TokenPolicy<TClient extends Client, TUser extends User> {
   /**
    * Decides the scope to grant a client and user.
    *
@@ -23,7 +23,8 @@ public interface TokenPolicy<C extends Client, U extends User> {
    * @return accept, grant another scope, or reject with {@code invalid_scope}
    * @throws Exception when the decision cannot be made
    */
-  ScopeDecision acceptedScope(C client, @Nullable U user, @Nullable Scope scope) throws Exception;
+  ScopeDecision acceptedScope(TClient client, @Nullable TUser user, @Nullable Scope scope)
+      throws Exception;
 
   /**
    * The expiry of a new access token.
@@ -34,8 +35,8 @@ public interface TokenPolicy<C extends Client, U extends User> {
    * @return the expiry, or {@code null} for none
    * @throws Exception when it cannot be decided
    */
-  @Nullable Instant accessTokenExpiresAt(C client, @Nullable U user, @Nullable Scope scope)
-      throws Exception;
+  @Nullable Instant accessTokenExpiresAt(
+      TClient client, @Nullable TUser user, @Nullable Scope scope) throws Exception;
 
   /**
    * The expiry of a new refresh token.
@@ -46,7 +47,8 @@ public interface TokenPolicy<C extends Client, U extends User> {
    * @return the expiry, or {@code null} for none
    * @throws Exception when it cannot be decided
    */
-  @Nullable Instant refreshTokenExpiresAt(C client, U user, @Nullable Scope scope) throws Exception;
+  @Nullable Instant refreshTokenExpiresAt(TClient client, TUser user, @Nullable Scope scope)
+      throws Exception;
 
   /**
    * The absolute instant a rotation family stops being refreshable, from the family's anchor
@@ -65,5 +67,6 @@ public interface TokenPolicy<C extends Client, U extends User> {
    * @throws Exception when it cannot be decided
    */
   @Nullable Instant refreshTokenFamilyExpiresAt(
-      C client, @Nullable U user, Instant familyCreatedAt, @Nullable Scope scope) throws Exception;
+      TClient client, @Nullable TUser user, Instant familyCreatedAt, @Nullable Scope scope)
+      throws Exception;
 }

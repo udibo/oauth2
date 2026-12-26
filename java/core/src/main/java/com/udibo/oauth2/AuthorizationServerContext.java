@@ -23,10 +23,10 @@ import org.jspecify.annotations.Nullable;
  *     server's, even when empty; {@code null} keeps the server's
  * @param endpoints endpoint URLs that replace the issuer-derived defaults
  * @param verificationUri where users verify device codes (RFC 8628 §3.2); it has no default
- * @param <S> the services type
+ * @param <TServices> the services type
  */
-public record AuthorizationServerContext<S>(
-    S services,
+public record AuthorizationServerContext<TServices>(
+    TServices services,
     @Nullable String issuer,
     @Nullable List<String> scopesSupported,
     @Nullable List<String> claimsSupported,
@@ -44,10 +44,10 @@ public record AuthorizationServerContext<S>(
    * Starts a context with the services and nothing else.
    *
    * @param services the services
-   * @param <S> the services type
+   * @param <TServices> the services type
    * @return the builder
    */
-  public static <S> Builder<S> builder(S services) {
+  public static <TServices> Builder<TServices> builder(TServices services) {
     return new Builder<>(services);
   }
 
@@ -69,10 +69,10 @@ public record AuthorizationServerContext<S>(
   /**
    * Builds an {@link AuthorizationServerContext}. A builder is not thread-safe.
    *
-   * @param <S> the services type
+   * @param <TServices> the services type
    */
-  public static final class Builder<S> {
-    private final S services;
+  public static final class Builder<TServices> {
+    private final TServices services;
     private @Nullable String issuer;
     private @Nullable List<String> scopesSupported;
     private @Nullable List<String> claimsSupported;
@@ -80,7 +80,7 @@ public record AuthorizationServerContext<S>(
         new EnumMap<>(AuthorizationServerEndpoint.class);
     private @Nullable String verificationUri;
 
-    private Builder(S services) {
+    private Builder(TServices services) {
       this.services = Objects.requireNonNull(services, "services");
     }
 
@@ -90,7 +90,7 @@ public record AuthorizationServerContext<S>(
      * @param value the issuer
      * @return this builder
      */
-    public Builder<S> issuer(String value) {
+    public Builder<TServices> issuer(String value) {
       this.issuer = Objects.requireNonNull(value, "issuer");
       return this;
     }
@@ -101,7 +101,7 @@ public record AuthorizationServerContext<S>(
      * @param value the scopes
      * @return this builder
      */
-    public Builder<S> scopesSupported(List<String> value) {
+    public Builder<TServices> scopesSupported(List<String> value) {
       this.scopesSupported = List.copyOf(value);
       return this;
     }
@@ -112,7 +112,7 @@ public record AuthorizationServerContext<S>(
      * @param value the claim names
      * @return this builder
      */
-    public Builder<S> claimsSupported(List<String> value) {
+    public Builder<TServices> claimsSupported(List<String> value) {
       this.claimsSupported = List.copyOf(value);
       return this;
     }
@@ -124,7 +124,7 @@ public record AuthorizationServerContext<S>(
      * @param url its URL
      * @return this builder
      */
-    public Builder<S> endpoint(AuthorizationServerEndpoint endpoint, String url) {
+    public Builder<TServices> endpoint(AuthorizationServerEndpoint endpoint, String url) {
       endpoints.put(
           Objects.requireNonNull(endpoint, "endpoint"), Objects.requireNonNull(url, "url"));
       return this;
@@ -136,7 +136,7 @@ public record AuthorizationServerContext<S>(
      * @param value the verification URI
      * @return this builder
      */
-    public Builder<S> verificationUri(String value) {
+    public Builder<TServices> verificationUri(String value) {
       this.verificationUri = Objects.requireNonNull(value, "verificationUri");
       return this;
     }
@@ -146,7 +146,7 @@ public record AuthorizationServerContext<S>(
      *
      * @return the context
      */
-    public AuthorizationServerContext<S> build() {
+    public AuthorizationServerContext<TServices> build() {
       return new AuthorizationServerContext<>(
           services, issuer, scopesSupported, claimsSupported, endpoints, verificationUri);
     }

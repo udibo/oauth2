@@ -50,9 +50,9 @@ import org.jspecify.annotations.Nullable;
  * <p>An {@link IdentityException} answers {@code {"error": code}} with its status and, when it
  * carries one, a {@code Retry-After} in whole seconds rounded up. Any other failure propagates.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public final class IdentityRoutes<U extends IdentityUser> {
+public final class IdentityRoutes<TUser extends IdentityUser> {
   /** The body limit unless {@link Builder#maxBodyBytes} sets another: 64 KiB. */
   public static final int DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 
@@ -63,10 +63,10 @@ public final class IdentityRoutes<U extends IdentityUser> {
   /**
    * Starts the application's session for a user a route authenticated, and answers.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface OnAuthenticated<U> {
+  public interface OnAuthenticated<TUser> {
     /**
      * Answers a successful sign-up or sign-in.
      *
@@ -77,7 +77,8 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @throws Exception when starting the session fails; an {@link IdentityException} answers with
      *     its code
      */
-    HttpResponse respond(HttpRequest request, U user, AuthenticatedAction action) throws Exception;
+    HttpResponse respond(HttpRequest request, TUser user, AuthenticatedAction action)
+        throws Exception;
   }
 
   /** Reads the id of the user the application has signed in on a request. */
@@ -93,14 +94,14 @@ public final class IdentityRoutes<U extends IdentityUser> {
     @Nullable String read(HttpRequest request) throws Exception;
   }
 
-  private final IdentityService<U> service;
+  private final IdentityService<TUser> service;
   private final IdentityPaths paths;
   private final @Nullable Set<String> allowedOrigins;
   private final int maxBodyBytes;
-  private final @Nullable OnAuthenticated<U> onAuthenticated;
+  private final @Nullable OnAuthenticated<TUser> onAuthenticated;
   private final @Nullable SessionUserId sessionUserId;
 
-  private IdentityRoutes(Builder<U> b) {
+  private IdentityRoutes(Builder<TUser> b) {
     this.service = b.service;
     this.paths = b.paths;
     this.allowedOrigins = b.csrf ? Set.copyOf(b.allowedOrigins) : null;
@@ -114,10 +115,11 @@ public final class IdentityRoutes<U extends IdentityUser> {
    * KiB body limit. Only the two password-reset routes are served until the hooks are set.
    *
    * @param service the identity service
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <U extends IdentityUser> Builder<U> builder(IdentityService<U> service) {
+  public static <TUser extends IdentityUser> Builder<TUser> builder(
+      IdentityService<TUser> service) {
     return new Builder<>(service);
   }
 
@@ -250,14 +252,15 @@ public final class IdentityRoutes<U extends IdentityUser> {
         profile.put(name, value);
       }
     });
-    U user = service.signUp(Secret.of(text), profile);
+    TUser user = service.signUp(Secret.of(text), profile);
     return Objects.requireNonNull(onAuthenticated)
         .respond(request, user, AuthenticatedAction.SIGN_UP);
   }
 
   private HttpResponse signIn(HttpRequest request) throws Exception {
     Map<String, @Nullable Object> body = readBody(request);
-    Optional<U> user = service.signIn(text(body, "identifier"), Secret.of(text(body, "password")));
+    Optional<TUser> user =
+        service.signIn(text(body, "identifier"), Secret.of(text(body, "password")));
     if (user.isEmpty()) {
       return error("invalid_credentials", 401, null);
     }
@@ -423,18 +426,18 @@ public final class IdentityRoutes<U extends IdentityUser> {
   /**
    * Builds {@link IdentityRoutes}.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<U extends IdentityUser> {
-    private final IdentityService<U> service;
+  public static final class Builder<TUser extends IdentityUser> {
+    private final IdentityService<TUser> service;
     private IdentityPaths paths = IdentityPaths.DEFAULTS;
     private boolean csrf = true;
     private final Set<String> allowedOrigins = new LinkedHashSet<>();
     private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
-    private @Nullable OnAuthenticated<U> onAuthenticated;
+    private @Nullable OnAuthenticated<TUser> onAuthenticated;
     private @Nullable SessionUserId sessionUserId;
 
-    private Builder(IdentityService<U> service) {
+    private Builder(IdentityService<TUser> service) {
       this.service = Objects.requireNonNull(service, "service");
     }
 
@@ -444,7 +447,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @param value the paths
      * @return this builder
      */
-    public Builder<U> paths(IdentityPaths value) {
+    public Builder<TUser> paths(IdentityPaths value) {
       this.paths = Objects.requireNonNull(value, "paths");
       return this;
     }
@@ -455,7 +458,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @param value the hook
      * @return this builder
      */
-    public Builder<U> onAuthenticated(OnAuthenticated<U> value) {
+    public Builder<TUser> onAuthenticated(OnAuthenticated<TUser> value) {
       this.onAuthenticated = Objects.requireNonNull(value, "onAuthenticated");
       return this;
     }
@@ -469,7 +472,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @param value the hook
      * @return this builder
      */
-    public Builder<U> sessionUserId(SessionUserId value) {
+    public Builder<TUser> sessionUserId(SessionUserId value) {
       this.sessionUserId = Objects.requireNonNull(value, "sessionUserId");
       return this;
     }
@@ -481,7 +484,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @param origins the origins
      * @return this builder
      */
-    public Builder<U> allowedOrigins(String... origins) {
+    public Builder<TUser> allowedOrigins(String... origins) {
       for (String origin : origins) {
         allowedOrigins.add(Objects.requireNonNull(origin, "origin"));
       }
@@ -494,7 +497,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
      *
      * @return this builder
      */
-    public Builder<U> withoutCsrf() {
+    public Builder<TUser> withoutCsrf() {
       this.csrf = false;
       return this;
     }
@@ -507,7 +510,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @return this builder
      * @throws IllegalArgumentException when it is not positive
      */
-    public Builder<U> maxBodyBytes(int value) {
+    public Builder<TUser> maxBodyBytes(int value) {
       if (value < 1) {
         throw new IllegalArgumentException("maxBodyBytes must be positive");
       }
@@ -521,8 +524,8 @@ public final class IdentityRoutes<U extends IdentityUser> {
      * @return the routes
      * @throws IllegalArgumentException when two served routes share a path
      */
-    public IdentityRoutes<U> build() {
-      IdentityRoutes<U> routes = new IdentityRoutes<>(this);
+    public IdentityRoutes<TUser> build() {
+      IdentityRoutes<TUser> routes = new IdentityRoutes<>(this);
       List<String> served = routes.servedPaths();
       if (Set.copyOf(served).size() != served.size()) {
         throw new IllegalArgumentException("two identity routes share a path: " + served);

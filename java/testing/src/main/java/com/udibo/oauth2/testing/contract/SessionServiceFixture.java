@@ -7,9 +7,9 @@ import com.udibo.oauth2.identity.SessionSummary;
  * What the session-service contract suites drive: the service under test plus ways to seed and
  * inspect the sessions behind it. Build a fresh one, over empty storage, for each test.
  *
- * @param <S> the service type
+ * @param <TService> the service type
  */
-public interface SessionServiceFixture<S extends RevocableSessionService> {
+public interface SessionServiceFixture<TService extends RevocableSessionService> {
   /** The state a seeded session is in. */
   enum State {
     /** A session that has not ended. */
@@ -27,7 +27,7 @@ public interface SessionServiceFixture<S extends RevocableSessionService> {
    *
    * @return the service
    */
-  S service();
+  TService service();
 
   /**
    * The account most cases act on.

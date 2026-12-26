@@ -10,21 +10,21 @@ import java.util.Objects;
 /**
  * What {@link Bff#protect} decided for a request to a route the BFF itself serves.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public sealed interface Protected<C extends Client, U extends User> {
+public sealed interface Protected<TClient extends Client, TUser extends User> {
   /**
    * The request carries a valid token, from the session or its own {@code Authorization} header.
    * The response must carry {@code setCookies}.
    *
    * @param token the verified token
    * @param setCookies the {@code Set-Cookie} values to add to the response
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Authenticated<C extends Client, U extends User>(Token<C, U> token, List<String> setCookies)
-      implements Protected<C, U> {
+  record Authenticated<TClient extends Client, TUser extends User>(
+      Token<TClient, TUser> token, List<String> setCookies) implements Protected<TClient, TUser> {
     /** Copies the cookie list. */
     public Authenticated {
       Objects.requireNonNull(token, "token");
@@ -37,11 +37,11 @@ public sealed interface Protected<C extends Client, U extends User> {
    * refresh.
    *
    * @param response the response, with its cookies
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Respond<C extends Client, U extends User>(HttpResponse response)
-      implements Protected<C, U> {
+  record Respond<TClient extends Client, TUser extends User>(HttpResponse response)
+      implements Protected<TClient, TUser> {
     /** Checks the response is present. */
     public Respond {
       Objects.requireNonNull(response, "response");

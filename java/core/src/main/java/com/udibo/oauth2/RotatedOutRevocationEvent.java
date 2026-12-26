@@ -11,11 +11,11 @@ import org.jspecify.annotations.Nullable;
  * @param client the client the presented token was issued to, which authenticated
  * @param user the user the presented token was issued for, or {@code null}
  * @param familyRevoked whether {@link TokenStore#revokeFamily} revoked anything
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record RotatedOutRevocationEvent<C extends Client, U extends User>(
-    String familyId, C client, @Nullable U user, boolean familyRevoked) {
+public record RotatedOutRevocationEvent<TClient extends Client, TUser extends User>(
+    String familyId, TClient client, @Nullable TUser user, boolean familyRevoked) {
   /** Checks the required fields. */
   public RotatedOutRevocationEvent {
     Objects.requireNonNull(familyId, "familyId");

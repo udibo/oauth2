@@ -20,12 +20,12 @@ import org.jspecify.annotations.Nullable;
  * @param expiresAt the expiry the grant stores for this token, or {@code null}
  * @param resource the RFC 8707 resource the token is bound to, or {@code null}
  * @param extensions further claims the token states, such as {@code act} and {@code cnf}
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record AccessTokenRequest<C extends Client, U extends User>(
-    C client,
-    @Nullable U user,
+public record AccessTokenRequest<TClient extends Client, TUser extends User>(
+    TClient client,
+    @Nullable TUser user,
     @Nullable Scope scope,
     @Nullable AuthenticationContext authenticationContext,
     @Nullable Instant expiresAt,
@@ -42,12 +42,12 @@ public record AccessTokenRequest<C extends Client, U extends User>(
    *
    * @param client the client
    * @param user the resource owner, or {@code null}
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the request
    */
-  public static <C extends Client, U extends User> AccessTokenRequest<C, U> of(
-      C client, @Nullable U user) {
+  public static <TClient extends Client, TUser extends User> AccessTokenRequest<TClient, TUser> of(
+      TClient client, @Nullable TUser user) {
     return new AccessTokenRequest<>(
         client, user, null, null, null, null, AccessTokenExtensions.NONE);
   }

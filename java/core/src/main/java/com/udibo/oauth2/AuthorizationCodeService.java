@@ -13,10 +13,10 @@ import org.jspecify.annotations.Nullable;
  * testing artifact is an in-memory one, and {@code AuthorizationCodeServiceContract} checks an
  * implementation.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface AuthorizationCodeService<C extends Client, U extends User> {
+public interface AuthorizationCodeService<TClient extends Client, TUser extends User> {
   /** {@link #lifetime()}'s default: 10 minutes. */
   Duration DEFAULT_LIFETIME = Duration.ofMinutes(10);
 
@@ -29,7 +29,7 @@ public interface AuthorizationCodeService<C extends Client, U extends User> {
    * @return the code
    * @throws Exception when it cannot be generated
    */
-  default String generateCode(C client, U user, @Nullable Scope scope) throws Exception {
+  default String generateCode(TClient client, TUser user, @Nullable Scope scope) throws Exception {
     return UUID.randomUUID().toString();
   }
 
@@ -42,7 +42,7 @@ public interface AuthorizationCodeService<C extends Client, U extends User> {
    * @return the expiry
    * @throws Exception when it cannot be computed
    */
-  default Instant expiresAt(C client, U user, @Nullable Scope scope) throws Exception {
+  default Instant expiresAt(TClient client, TUser user, @Nullable Scope scope) throws Exception {
     return clock().instant().plus(lifetime());
   }
 
@@ -71,7 +71,7 @@ public interface AuthorizationCodeService<C extends Client, U extends User> {
    * @return the code, or {@code null}
    * @throws Exception when the lookup fails
    */
-  @Nullable AuthorizationCode<C, U> get(String code) throws Exception;
+  @Nullable AuthorizationCode<TClient, TUser> get(String code) throws Exception;
 
   /**
    * Stores a code, keeping its authentication context, resource and actor exactly: the
@@ -82,7 +82,7 @@ public interface AuthorizationCodeService<C extends Client, U extends User> {
    * @return the stored code
    * @throws Exception when it cannot be stored
    */
-  AuthorizationCode<C, U> save(AuthorizationCode<C, U> code) throws Exception;
+  AuthorizationCode<TClient, TUser> save(AuthorizationCode<TClient, TUser> code) throws Exception;
 
   /**
    * Deletes a code, answering {@code true} only for the call that removed a live code and {@code

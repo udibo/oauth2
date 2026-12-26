@@ -11,23 +11,23 @@ import org.jspecify.annotations.Nullable;
  * An in-memory {@link UserService}. Passwords are kept as {@link Secret}s and compared in constant
  * time; nothing is hashed, so this is for tests and examples only.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public final class MemoryUserService<U extends User> implements UserService<U> {
-  private record Entry<U>(U user, String username, Secret password) {}
+public final class MemoryUserService<TUser extends User> implements UserService<TUser> {
+  private record Entry<TUser>(TUser user, String username, Secret password) {}
 
-  private final Map<String, Entry<U>> byId = new ConcurrentHashMap<>();
-  private final Map<String, Entry<U>> byUsername = new ConcurrentHashMap<>();
+  private final Map<String, Entry<TUser>> byId = new ConcurrentHashMap<>();
+  private final Map<String, Entry<TUser>> byUsername = new ConcurrentHashMap<>();
 
   private MemoryUserService() {}
 
   /**
    * Creates an empty service.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    * @return the service
    */
-  public static <U extends User> MemoryUserService<U> create() {
+  public static <TUser extends User> MemoryUserService<TUser> create() {
     return new MemoryUserService<>();
   }
 
@@ -39,9 +39,10 @@ public final class MemoryUserService<U extends User> implements UserService<U> {
    * @param password its password
    * @return this service
    */
-  public synchronized MemoryUserService<U> register(U user, String username, Secret password) {
-    Entry<U> entry = new Entry<>(user, username, password);
-    Entry<U> previous = byId.put(user.id(), entry);
+  public synchronized MemoryUserService<TUser> register(
+      TUser user, String username, Secret password) {
+    Entry<TUser> entry = new Entry<>(user, username, password);
+    Entry<TUser> previous = byId.put(user.id(), entry);
     if (previous != null) {
       byUsername.remove(previous.username());
     }
@@ -50,14 +51,14 @@ public final class MemoryUserService<U extends User> implements UserService<U> {
   }
 
   @Override
-  public @Nullable U get(String id) {
-    Entry<U> entry = byId.get(id);
+  public @Nullable TUser get(String id) {
+    Entry<TUser> entry = byId.get(id);
     return entry == null ? null : entry.user();
   }
 
   @Override
-  public @Nullable U getAuthenticated(String username, String password) {
-    Entry<U> entry = byUsername.get(username);
+  public @Nullable TUser getAuthenticated(String username, String password) {
+    Entry<TUser> entry = byUsername.get(username);
     return entry != null && entry.password().matches(password) ? entry.user() : null;
   }
 }
