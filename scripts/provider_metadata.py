@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 SNAPSHOT = Path(__file__).with_suffix(".json")
 DOCUMENTS = {
     "google": "https://accounts.google.com/.well-known/openid-configuration",
+    "google-oauth": "https://accounts.google.com/.well-known/oauth-authorization-server",
     "apple": "https://appleid.apple.com/.well-known/openid-configuration",
     "microsoft-common": "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration",
     "microsoft-organizations": "https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration",
@@ -31,7 +32,7 @@ def select(provider, document):
     fields = ["issuer", "authorization_endpoint", "token_endpoint"]
     if provider != "discord":
         fields.append("jwks_uri")
-    if provider == "google":
+    if provider in ("google", "google-oauth"):
         fields.append("userinfo_endpoint")
     result = {}
     for key in fields:
