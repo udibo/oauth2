@@ -1,0 +1,30 @@
+{
+  "realm": "lab",
+  "enabled": true,
+  "sslRequired": "none",
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "clients": [
+    {
+      "clientId": "lab",
+      "secret": "lab-secret",
+      "enabled": true,
+      "redirectUris": ["http://127.0.0.1:9100/cb"],
+      "attributes": {
+        "post.logout.redirect.uris": "http://127.0.0.1:9100/done",
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "email": "alice@example.org",
+      "firstName": "Alice",
+      "lastName": "Test",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "testpass" }]
+    }
+  ]
+}
