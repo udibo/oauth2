@@ -93,6 +93,10 @@ Try the token endpoint in process with the [guide types](../../examples/GuideAcc
 The worker has a generated secret and can use only the client credentials
 grant. The request goes through the same handler as the ASP.NET Core route.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget). Copy the linked guide types
+into `GuideAccounts.cs` with `using Udibo.OAuth2.Identity;` at the top and replace
+`Program.cs` with this block.
+
 ```csharp
 var secret = Secret.RandomToken();
 var local = new MemoryAuthorizationServer<GuideWorker, GuideUser>(new()
@@ -123,7 +127,7 @@ before deployment.
 
 For browser login register the exact redirect URI and enable PKCE.
 Authenticate the user before collecting consent. Scope requested by a
-client is an upper bound. Reject a consent decision that adds permissions.
+client is an upper bound. Reject a consent decision that adds permissions. Append this check to the worker’s `Program.cs`.
 
 ```csharp
 var requested = Scope.Parse("openid posts:read");

@@ -45,3 +45,16 @@ for name in locks:
     assert update_lock(moved, pin) == original
     if name == "tests/packages.lock.json":
         assert moved != original and '"Udibo.HttpError": "[0.99.99, )"' not in moved
+
+from release import docs_at_version
+
+assert docs_at_version(
+    'dotnet add package Udibo.OAuth2.Testing --version 0.1.0\n'
+    '#:package Udibo.OAuth2@0.0.1\n<PackageReference Include="Udibo.OAuth2" Version="0.1.0" />\n'
+    'Other@0.1.0 Udibo.OAuth2@0.1.0-preview',
+    '0.4.1',
+) == (
+    'dotnet add package Udibo.OAuth2.Testing --version 0.4.1\n'
+    '#:package Udibo.OAuth2@0.4.1\n<PackageReference Include="Udibo.OAuth2" Version="0.4.1" />\n'
+    'Other@0.1.0 Udibo.OAuth2@0.1.0-preview'
+)

@@ -11,6 +11,8 @@ operations needed for this sign-up and sign-in round trip. Its email key
 uses the same normalization as the service. In production, enforce uniqueness
 in the database and pass the password from the submitted form as a `Secret`.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and replace `Program.cs` with this block. Copy the linked fixture into `GuideAccounts.cs` and add `using Udibo.OAuth2.Identity;` at the top of that file.
+
 ```csharp
 var identity = new IdentityService<GuideUser>(new()
 {

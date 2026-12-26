@@ -57,6 +57,32 @@ def update_lock(text, target):
     return result
 
 
+def docs_at_version(source, target):
+    package = r"Udibo\.OAuth2(?:\.(?:Identity|AspNetCore|Testing|Cli))?"
+    return re.sub(
+        rf'(?i)(?<![\w.])({package}(?:@| (?:-v|--version) |" Version="))\d+\.\d+\.\d+(?![\w.+-])',
+        lambda match: match[1] + target, source,
+    )
+
+
+def update_docs(root, target):
+    """The release workflow stages a fixed list. Include only the tracked docs we change."""
+    changes = {}
+    names = git("-C", str(root), "ls-files", "-z", "--", "README.md", "docs/*.md")
+    for name in names.split("\0"):
+        if not name:
+            continue
+        path = root / name
+        before = path.read_text(encoding="utf-8")
+        after = docs_at_version(before, target)
+        if before != after:
+            git("diff", "--quiet", "HEAD", "--", str(path))
+            changes[path] = after
+    for path, content in changes.items():
+        path.write_text(content, encoding="utf-8")
+        git("add", "--", str(path))
+
+
 def plan():
     props = Path("Directory.Build.props")
     changelog = Path("CHANGELOG.md")
@@ -85,6 +111,7 @@ def plan():
         lock.write_text(update_lock(lock.read_text(), current))
     skill = Path("skills/udibo-oauth2-csharp/SKILL.md")
     skill.write_text(update_skill(skill.read_text(), current))
+    update_docs(Path("."), current)
     marker = f"\n## {current}\n"
     section = notes.partition(marker)[2].split("\n## ")[0].strip()
     if not section:

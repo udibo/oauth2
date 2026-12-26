@@ -25,6 +25,8 @@ The next sample uses a test tenant so you can run the entire
 browser round trip locally. In a web app redirect the browser to
 `login.Url` and pass the returned callback URL to the same session's client.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and run each example separately as `Program.cs`.
+
 <!-- sample: sign-in -->
 ```csharp
 using var tenant = new FakeTenant();

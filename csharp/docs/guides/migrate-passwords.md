@@ -4,6 +4,8 @@ Inventory the formats and cost parameters actually present in the old
 database. Register only those verifiers. Bound concurrency and memory for
 the whole deployment. Reuse the same verifier instances across requests.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and replace `Program.cs` with this block.
+
 ```csharp
 var bcrypt = LegacyPasswordVerifier.Bcrypt(maxCost: 12, maxConcurrent: 2);
 var argon = LegacyPasswordVerifier.Argon2(maxMemoryKiB: 65536, maxConcurrent: 2);

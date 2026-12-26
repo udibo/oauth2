@@ -12,6 +12,8 @@ In an app, replace the device calls with browser credential creation and
 assertion. Bind the assertion to the signed-in account when using a
 passkey as a second factor.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and replace `Program.cs` with this block.
+
 ```csharp
 var site = new PasskeyRelyingParty("app.example", "Blog", ["https://app.example"]);
 var passkeys = new PasskeyService(new()

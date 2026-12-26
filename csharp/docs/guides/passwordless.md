@@ -9,6 +9,8 @@ Bind a sign-in link to the browser that requested it. The nonce belongs
 in a short-lived Secure, HttpOnly cookie. Pass only the public binding to
 `RequestSignInLinkAsync`.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and replace `Program.cs` with this block.
+
 ```csharp
 var browser = SignInLinkBinding.Create();
 if (!SignInLinkBinding.Verify(browser.Nonce, browser.Binding))
