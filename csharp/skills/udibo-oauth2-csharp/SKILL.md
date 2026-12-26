@@ -10,6 +10,9 @@ Package version: 0.3.0
 [Install matching package versions](../../README.md) from NuGet on .NET 10
 or later. Check [upgrade support](../../docs/stability.md).
 
+Ask for explicit approval before extending a session’s lifetime or disabling
+issuer, audience, CSRF or callback address checks.
+
 1. Configure issuer, audience and callback from trusted settings. Register
    [resource authentication](../../docs/guides/protect-an-api.md) and require
    scope per route. Check 401, 403 and success.
