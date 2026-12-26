@@ -197,13 +197,13 @@ class TokenExchangeGrantTest {
     String subject = saved(SUBJECT_CLIENT, USER, null);
     String foreign = saved(SUBJECT_CLIENT, USER, null);
     assertEquals(
-        "actor_token was not issued to this client",
+        "invalid token exchange",
         refused(grant, subject(subject, "actor_token", foreign, "actor_token_type", AT))
             .description());
     saved(
         Token.<App, Person>builder(Secret.of("ex"), AGENT).user(USER).exchangedFrom("abc").build());
     assertEquals(
-        ErrorCode.Standard.INVALID_GRANT,
+        ErrorCode.Standard.INVALID_REQUEST,
         refused(grant, subject(subject, "actor_token", "ex", "actor_token_type", AT)).code());
     String acting =
         saved(
@@ -212,7 +212,7 @@ class TokenExchangeGrantTest {
                 .actor(new ActorClaim("x", "y", null))
                 .build());
     assertEquals(
-        "actor_token was issued by token exchange",
+        "invalid token exchange",
         refused(grant, subject(subject, "actor_token", acting, "actor_token_type", AT))
             .description());
     String expired =
@@ -222,11 +222,11 @@ class TokenExchangeGrantTest {
                 .accessTokenExpiresAt(clock.instant())
                 .build());
     assertEquals(
-        "actor_token is not active",
+        "invalid token exchange",
         refused(grant, subject(subject, "actor_token", expired, "actor_token_type", AT))
             .description());
     assertEquals(
-        "actor_token is not active",
+        "invalid token exchange",
         refused(grant, subject(subject, "actor_token", Secret.PLACEHOLDER, "actor_token_type", AT))
             .description());
   }
@@ -235,17 +235,17 @@ class TokenExchangeGrantTest {
   void refusesBadSubjectTokensAndParameters() throws Exception {
     TokenExchangeGrant<App, Person> grant = builder().build();
     String machine = saved(SUBJECT_CLIENT, null, null);
-    assertEquals("subject_token has no user", refused(grant, subject(machine)).description());
-    assertEquals("subject_token is not active", refused(grant, subject("unknown")).description());
+    assertEquals("invalid token exchange", refused(grant, subject(machine)).description());
+    assertEquals("invalid token exchange", refused(grant, subject("unknown")).description());
     assertEquals(
-        "subject_token is not active", refused(grant, subject(Secret.PLACEHOLDER)).description());
+        "invalid token exchange", refused(grant, subject(Secret.PLACEHOLDER)).description());
     String expired =
         saved(
             Token.<App, Person>builder(Secret.of("gone"), SUBJECT_CLIENT)
                 .user(USER)
                 .accessTokenExpiresAt(clock.instant())
                 .build());
-    assertEquals("subject_token is not active", refused(grant, subject(expired)).description());
+    assertEquals("invalid token exchange", refused(grant, subject(expired)).description());
     String live = saved(SUBJECT_CLIENT, USER, null);
     assertEquals(ErrorCode.Standard.INVALID_REQUEST, refused(grant, "subject_token", live).code());
     assertEquals(
@@ -274,7 +274,7 @@ class TokenExchangeGrantTest {
                 .actor(new ActorClaim("a", "a", new ActorClaim("b", "b", null)))
                 .build());
     assertEquals(
-        "delegation chain too deep",
+        "invalid token exchange",
         refused(builder().maxActorDepth(2).build(), subject(subject)).description());
     assertNotNull(exchange(builder().maxActorDepth(3).build(), subject(subject)));
   }
@@ -288,7 +288,7 @@ class TokenExchangeGrantTest {
                 .claims(Map.of("may_act", Map.of("sub", "agent", "iss", "https://as.test")))
                 .build());
     assertEquals(
-        "actor may not act for the subject",
+        "invalid token exchange",
         refused(builder().build(), subject(named)).description(),
         "a may_act issuer needs the grant's issuer");
     assertNotNull(exchange(builder().issuer("https://as.test").build(), subject(named)));
@@ -299,18 +299,19 @@ class TokenExchangeGrantTest {
                 .claims(Map.of("may_act", Map.of("client_id", "someone-else")))
                 .build());
     assertEquals(
-        ErrorCode.Standard.INVALID_GRANT, refused(builder().build(), subject(other)).code());
+        ErrorCode.Standard.INVALID_REQUEST, refused(builder().build(), subject(other)).code());
     String odd =
         saved(
             Token.<App, Person>builder(Secret.of("odd"), SUBJECT_CLIENT)
                 .user(USER)
                 .claims(Map.of("may_act", "agent"))
                 .build());
-    assertEquals(ErrorCode.Standard.INVALID_GRANT, refused(builder().build(), subject(odd)).code());
+    assertEquals(
+        ErrorCode.Standard.INVALID_REQUEST, refused(builder().build(), subject(odd)).code());
 
     String plain = saved(SUBJECT_CLIENT, USER, null);
     assertEquals(
-        "actor may not act for the subject",
+        "invalid token exchange",
         refused(builder().mayAct(c -> false).build(), subject(plain)).description());
     assertNull(
         exchange(builder().impersonation(c -> true).build(), subject(plain)).token().actor());
@@ -340,7 +341,7 @@ class TokenExchangeGrantTest {
   void enforcesMayActFromASignedSubjectTokenTheStoreReturnsWithoutClaims() throws Exception {
     String refusedToken = signedSubject(Map.of("sub", "someone-else"), Duration.ofHours(1));
     OAuth2Exception e = refused(builder().signingKeys(KEYS).build(), subject(refusedToken));
-    assertEquals("actor may not act for the subject", e.description());
+    assertEquals("invalid token exchange", e.description());
     String allowed =
         signedSubject(Map.of("sub", "agent", "client_id", "agent"), Duration.ofHours(1));
     assertNotNull(exchange(builder().signingKeys(KEYS).build(), subject(allowed)).token().actor());
@@ -363,8 +364,8 @@ class TokenExchangeGrantTest {
     SigningKeyProvider other =
         new StaticSigningKeyProvider(List.of(SigningKey.generate(SigningAlgorithm.ES256)));
     OAuth2Exception e = refused(builder().signingKeys(other).build(), subject(signed));
-    assertEquals(ErrorCode.Standard.INVALID_GRANT, e.code());
-    assertEquals("subject_token is not active", e.description());
+    assertEquals(ErrorCode.Standard.INVALID_REQUEST, e.code());
+    assertEquals("invalid token exchange", e.description());
   }
 
   @Test
@@ -372,7 +373,7 @@ class TokenExchangeGrantTest {
     String signed = signedSubject(Map.of("sub", "agent"), Duration.ofMinutes(1));
     clock.advance(Duration.ofMinutes(2));
     OAuth2Exception e = refused(builder().signingKeys(KEYS).build(), subject(signed));
-    assertEquals("subject_token is not active", e.description());
+    assertEquals("invalid token exchange", e.description());
   }
 
   @Test
@@ -510,8 +511,7 @@ class TokenExchangeGrantTest {
                 .confirmation(new TokenConfirmation("thumb"))
                 .build());
     assertEquals(
-        "subject_token is bound to another DPoP key",
-        refused(builder().build(), subject(bound)).description());
+        "invalid token exchange", refused(builder().build(), subject(bound)).description());
   }
 
   /** A store that drops what it is asked to keep, or loses the token before the read-back. */

@@ -2,7 +2,6 @@ import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   InvalidClientError,
-  InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
   InvalidTargetError,
@@ -225,7 +224,7 @@ describe("TokenExchangeGrant", () => {
           actor_token: laundered.accessToken.expose(),
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
-      ).rejects.toThrow("actor_token was issued by token exchange");
+      ).rejects.toThrow("invalid token exchange");
     });
 
     it("refuses an actor token that carries an act claim", async () => {
@@ -243,7 +242,7 @@ describe("TokenExchangeGrant", () => {
           actor_token: actorToken,
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
-      ).rejects.toThrow("actor_token was issued by token exchange");
+      ).rejects.toThrow("invalid token exchange");
     });
 
     it("refuses an impersonated exchange result as an actor token", async () => {
@@ -259,7 +258,7 @@ describe("TokenExchangeGrant", () => {
           actor_token: impersonated.accessToken.expose(),
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
-      ).rejects.toThrow(InvalidGrantError);
+      ).rejects.toThrow(InvalidRequestError);
     });
 
     it("refuses a subject token with no user", async () => {
@@ -270,7 +269,7 @@ describe("TokenExchangeGrant", () => {
       });
 
       await expect(exchange({ subject_token: machineToken })).rejects.toThrow(
-        "subject_token has no user",
+        "invalid token exchange",
       );
     });
 
@@ -299,7 +298,7 @@ describe("TokenExchangeGrant", () => {
           actor_token: actorToken,
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
-      ).rejects.toThrow(InvalidGrantError);
+      ).rejects.toThrow(InvalidRequestError);
     });
 
     it("nests an existing act chain with the most recent actor outermost", async () => {
@@ -379,7 +378,7 @@ describe("TokenExchangeGrant", () => {
       });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        "delegation chain too deep",
+        "invalid token exchange",
       );
     });
 
@@ -392,7 +391,7 @@ describe("TokenExchangeGrant", () => {
       });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        InvalidGrantError,
+        InvalidRequestError,
       );
     });
 
@@ -426,7 +425,7 @@ describe("TokenExchangeGrant", () => {
       });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        InvalidGrantError,
+        InvalidRequestError,
       );
     });
 
@@ -441,7 +440,7 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({ client: app, user });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        InvalidGrantError,
+        InvalidRequestError,
       );
       expect(seen).toEqual([{ sub: "agent", client_id: "agent" }]);
     });
@@ -472,7 +471,7 @@ describe("TokenExchangeGrant", () => {
       const subjectToken = await issue({ client: app, user });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        InvalidGrantError,
+        InvalidRequestError,
       );
     });
 
@@ -552,7 +551,7 @@ describe("TokenExchangeGrant", () => {
 
       for (const subjectToken of ["unknown", expired, revoked]) {
         await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-          "subject_token is not active",
+          "invalid token exchange",
         );
       }
     });
@@ -871,7 +870,7 @@ describe("TokenExchangeGrant", () => {
 
       await expect(
         exchange({ subject_token: Secret.from(subjectToken).expose() }),
-      ).rejects.toThrow("actor may not act for the subject");
+      ).rejects.toThrow("invalid token exchange");
     });
 
     it("refuses a signed subject token when signingKeys is not configured", async () => {
@@ -892,7 +891,7 @@ describe("TokenExchangeGrant", () => {
 
       await expect(
         exchange({ subject_token: Secret.from(subjectToken).expose() }),
-      ).rejects.toThrow("subject_token is not active");
+      ).rejects.toThrow("invalid token exchange");
     });
   });
 
@@ -1036,7 +1035,7 @@ describe("TokenExchangeGrant", () => {
 
       await expect(
         exchange({ subject_token: SECRET_PLACEHOLDER }),
-      ).rejects.toThrow("subject_token is not active");
+      ).rejects.toThrow("invalid token exchange");
       expect(getToken).not.toHaveBeenCalled();
 
       await expect(
@@ -1045,7 +1044,7 @@ describe("TokenExchangeGrant", () => {
           actor_token: SECRET_PLACEHOLDER,
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
-      ).rejects.toThrow("actor_token is not active");
+      ).rejects.toThrow("invalid token exchange");
       expect(getToken).toHaveBeenCalledTimes(1);
       expect(getToken).toHaveBeenCalledWith(subjectToken);
     });
@@ -1065,7 +1064,7 @@ describe("TokenExchangeGrant", () => {
           actor_token: actorToken,
           actor_token_type: ACCESS_TOKEN_TYPE,
         }),
-      ).rejects.toThrow("actor_token is not active");
+      ).rejects.toThrow("invalid token exchange");
     });
 
     it("refuses the removed subjectOf option instead of ignoring it", () => {
@@ -1110,7 +1109,7 @@ describe("TokenExchangeGrant", () => {
       });
 
       await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        "actor may not act for the subject",
+        "invalid token exchange",
       );
     });
 

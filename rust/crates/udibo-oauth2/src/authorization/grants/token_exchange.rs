@@ -78,7 +78,7 @@ pub struct TokenExchangeContext<'a, T: OAuth2Types> {
 #[async_trait]
 pub trait TokenExchangePolicy<T: OAuth2Types>: Send + Sync {
     /// Additional delegation policy: `false` refuses the exchange with
-    /// `invalid_grant`. A subject token's `may_act` is checked first and
+    /// `invalid_request`. A subject token's `may_act` is checked first and
     /// cannot be overridden here. Defaults to `true`.
     async fn may_act(&self, context: &TokenExchangeContext<'_, T>) -> Result<bool, ServiceError> {
         let _ = context;
@@ -290,7 +290,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
     }
 
     /// Sets the most `act` levels an issued token may carry, from 1 to 8.
-    /// An exchange that would exceed it is refused with `invalid_grant`.
+    /// An exchange that would exceed it is refused with `invalid_request`.
     ///
     /// # Errors
     ///
@@ -422,15 +422,15 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
             } else {
                 store.get_token(subject_token).await?
             })
-            .ok_or_else(|| invalid_grant("subject_token is not active"))?;
+            .ok_or_else(|| invalid_request("invalid token exchange"))?;
         record.subject_client_id = Some(subject.client.id().to_owned());
         let exchanged_from = sha256_hash(subject_token);
         record.exchanged_from = Some(exchanged_from.clone());
         record.user.clone_from(&subject.user);
         let Some(user) = subject.user.as_ref() else {
-            return Err(invalid_grant("subject_token has no user"));
+            return Err(invalid_request("invalid token exchange"));
         };
-        assert_proof_holder(&subject, binding, "subject_token")?;
+        assert_proof_holder(&subject, binding)?;
 
         let mut actor_token = None;
         let mut actor = match actor_token_value {
@@ -441,14 +441,14 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
                     } else {
                         store.get_token(value).await?
                     })
-                    .ok_or_else(|| invalid_grant("actor_token is not active"))?;
+                    .ok_or_else(|| invalid_request("invalid token exchange"))?;
                 if resolved.client.id() != client.id() {
-                    return Err(invalid_grant("actor_token was not issued to this client"));
+                    return Err(invalid_request("invalid token exchange"));
                 }
                 if resolved.actor.is_some() || resolved.exchanged_from.is_some() {
-                    return Err(invalid_grant("actor_token was issued by token exchange"));
+                    return Err(invalid_request("invalid token exchange"));
                 }
-                assert_proof_holder(&resolved, binding, "actor_token")?;
+                assert_proof_holder(&resolved, binding)?;
                 let sub = match &resolved.user {
                     Some(user) => subject_of(user)?,
                     None => resolved.client.id().to_owned(),
@@ -469,7 +469,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         actor.act = subject.actor.clone().map(Box::new);
         record.actor = Some(actor.clone());
         if actor_depth(&actor) > self.max_actor_depth {
-            return Err(invalid_grant("delegation chain too deep"));
+            return Err(invalid_request("invalid token exchange"));
         }
 
         let scope = attenuated_scope(
@@ -514,7 +514,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         };
         self.assert_may_act(subject_token, &subject, &actor).await?;
         if !self.policy.may_act(&decision).await? {
-            return Err(invalid_grant("actor may not act for the subject"));
+            return Err(invalid_request("invalid token exchange"));
         }
         let issued_actor = if self.policy.impersonation(&decision).await? {
             subject.actor.clone()
@@ -578,7 +578,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
             .iter()
             .find_map(|key| verify_jwt(subject_token, key, &options))
             .map(Some)
-            .ok_or_else(|| invalid_grant("subject_token is not active"))
+            .ok_or_else(|| invalid_request("invalid token exchange"))
     }
 
     async fn assert_may_act(
@@ -591,7 +591,7 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         let Some(may_act) = claims.as_ref().and_then(|claims| claims.get("may_act")) else {
             return Ok(());
         };
-        let refused = || invalid_grant("actor may not act for the subject");
+        let refused = || invalid_request("invalid token exchange");
         let Value::Object(may_act) = may_act else {
             return Err(refused());
         };
@@ -658,7 +658,7 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for TokenExchangeGrant<T> 
     /// # Errors
     ///
     /// `invalid_request` for a missing or unsupported parameter or token
-    /// type; `invalid_grant` when the subject or actor token is not active,
+    /// type; `invalid_request` when the subject or actor token is not active,
     /// the actor token was issued to another client or by token exchange,
     /// `may_act` or the policy refuses the actor, or the `act` chain would be
     /// too deep; `invalid_scope` when the scope exceeds the subject's or
@@ -753,7 +753,6 @@ fn requested_target(form: &Form) -> Result<Option<String>, OAuth2Error> {
 fn assert_proof_holder<T: OAuth2Types>(
     token: &Token<T>,
     binding: Option<&TokenBinding>,
-    parameter: &str,
 ) -> Result<(), OAuth2Error> {
     let Some(confirmation) = &token.confirmation else {
         return Ok(());
@@ -764,10 +763,7 @@ fn assert_proof_holder<T: OAuth2Types>(
     if presented == Some(confirmation.jkt.as_str()) {
         return Ok(());
     }
-    Err(OAuth2Error::new(
-        ErrorCode::InvalidGrant,
-        format!("{parameter} is bound to another DPoP key"),
-    ))
+    Err(invalid_request("invalid token exchange"))
 }
 
 /// The scope to issue: the requested one, else the subject's, which must be

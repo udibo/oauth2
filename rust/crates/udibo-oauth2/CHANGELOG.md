@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
 ## [0.10.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.9.0...udibo-oauth2-v0.10.0) - 2026-12-26
 
 ### Added

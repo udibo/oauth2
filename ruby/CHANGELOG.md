@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
 ## 0.5.2
 
 - fix: redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719)

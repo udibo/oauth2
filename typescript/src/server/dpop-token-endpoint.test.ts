@@ -704,7 +704,7 @@ describe("DPoP at the token endpoint", () => {
       for (const key of [undefined, await generateProofKey()]) {
         const { status, body } = await post(fields, app, key);
         expect(status).toBe(400);
-        expect(body.error).toBe("invalid_grant");
+        expect(body.error).toBe("invalid_request");
       }
     });
 
@@ -746,7 +746,7 @@ describe("DPoP at the token endpoint", () => {
       };
 
       const refused = await post(fields, app, await generateProofKey());
-      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.body.error).toBe("invalid_request");
       const accepted = await post(fields, app, actorKey);
       expect(accepted.status).toBe(200);
     });

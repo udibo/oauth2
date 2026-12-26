@@ -348,20 +348,20 @@ final readonly class Exchange
                 throw new OAuth2Error(ErrorCode::InvalidTarget);
             }
             $subject = $this->active($raw, $binding);
-            $user = $subject->user ?? throw new OAuth2Error(ErrorCode::InvalidGrant);
+            $user = $subject->user ?? throw new OAuth2Error(ErrorCode::InvalidRequest);
             $id = $client->registration()->id;
             $other = null;
             if (isset($fields['actor_token'])) {
                 $other = $this->active(Parameters::required($fields, 'actor_token'), $binding);
                 if ($other->client->registration()->id !== $id || $other->actor !== null || $other->exchangedFrom !== null) {
-                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                    throw new OAuth2Error(ErrorCode::InvalidRequest);
                 }
             }
             $actor = new ActorClaim($other?->user?->id() ?? $id, $id, $subject->actor);
             $depth = 0;
             for ($link = $actor;$link !== null;$link = $link->act) {
                 if (++$depth > $grant->maxActorDepth) {
-                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                    throw new OAuth2Error(ErrorCode::InvalidRequest);
                 }
             }
             $scope = $this->scope($fields['scope'] ?? null) ?? $subject->scope;
@@ -374,7 +374,7 @@ final readonly class Exchange
             }
             $this->checkDelegation($subject, $actor);
             if ($grant->mayAct !== null && ($grant->mayAct)($client, $subject, $actor, $scope, $resource, $other) !== true) {
-                throw new OAuth2Error(ErrorCode::InvalidGrant);
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
             $issuedActor = $grant->impersonate !== null && ($grant->impersonate)($client, $subject, $actor, $scope, $resource, $other) === true ? $subject->actor : $actor;
             $expiry = $s->policy->accessTokenExpiresAt($client, $user, $scope);
@@ -421,7 +421,7 @@ final readonly class Exchange
         $token = $raw === Secret::PLACEHOLDER ? null : self::lookup(fn() => $this->s->tokens->getToken($raw));
         if ($token === null || !$token->accessToken->matches($raw) || Expiry::stored($token->accessTokenExpiresAt, $this->s->clock->now())
             || ($token->confirmation !== null && $token->confirmation->jkt !== $binding?->jkt)) {
-            throw new OAuth2Error(ErrorCode::InvalidGrant);
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         return $token;
     }
@@ -452,19 +452,19 @@ final readonly class Exchange
                 }
             }
             if ($claims === null) {
-                throw new OAuth2Error(ErrorCode::InvalidGrant);
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
         }
         if ($claims === null || !property_exists($claims, 'may_act')) {
             return;
         }
         if (!$claims->may_act instanceof \stdClass) {
-            throw new OAuth2Error(ErrorCode::InvalidGrant);
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         $expected = ['sub' => $actor->sub,'client_id' => $actor->clientId,'iss' => $this->s->issuer];
         foreach ((array) $claims->may_act as $name => $value) {
             if (!isset($expected[$name]) || $expected[$name] !== $value) {
-                throw new OAuth2Error(ErrorCode::InvalidGrant);
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
         }
     }

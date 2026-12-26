@@ -28,12 +28,12 @@ func TestTokenExchangeRefusals(t *testing.T) {
 			e.req.Form.Set("audience", "https://a.example/")
 			e.req.Form.Set("resource", "https://b.example/")
 		}, want: "invalid_target"},
-		"placeholder subject token": {change: func(e *exchange) { e.req.Form.Set("subject_token", oauth2.SecretPlaceholder) }, want: "invalid_grant"},
-		"unknown subject token":     {change: func(e *exchange) { e.req.Form.Set("subject_token", "missing") }, want: "invalid_grant"},
+		"placeholder subject token": {change: func(e *exchange) { e.req.Form.Set("subject_token", oauth2.SecretPlaceholder) }, want: "invalid_request"},
+		"unknown subject token":     {change: func(e *exchange) { e.req.Form.Set("subject_token", "missing") }, want: "invalid_request"},
 		"unknown actor token": {change: func(e *exchange) {
 			e.req.Form.Set("actor_token", "missing")
 			e.req.Form.Set("actor_token_type", oauth2.AccessTokenType)
-		}, want: "invalid_grant"},
+		}, want: "invalid_request"},
 		"actor depth out of range": {change: func(e *exchange) { e.grant.MaxActorDepth = 9 }},
 		"public client not allowed": {change: func(e *exchange) {
 			e.client.Method, e.client.Registration.Public = oauth2.AuthNone, true
@@ -53,7 +53,7 @@ func TestTokenExchangeRefusals(t *testing.T) {
 				return false, failure
 			}
 		}, err: failure},
-		"no actor policy": {change: func(e *exchange) { e.grant.MayAct = nil }, want: "invalid_grant"},
+		"no actor policy": {change: func(e *exchange) { e.grant.MayAct = nil }, want: "invalid_request"},
 		"actor policy fails": {change: func(e *exchange) {
 			e.grant.MayAct = func(context.Context, oauth2.TokenExchangeContext) (bool, error) { return false, failure }
 		}, err: failure},
