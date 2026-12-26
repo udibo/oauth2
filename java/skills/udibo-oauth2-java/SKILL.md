@@ -61,10 +61,11 @@ For local sign-in use synthetic users and disposable credentials. Follow the
 [quick start](https://github.com/udibo/oauth2/blob/main/java/docs/quickstart.md):
 
 ```sh
-udibo-oauth2 idp dev --config idp.json
+gradle run --args="idp dev --config idp.json"
 ```
 
-Use the `udibo-oauth2-cli` executable JAR. In `idp.json`, set `users`,
+Use the Gradle launcher in the local provider guide below so the CLI has
+its runtime dependencies. In `idp.json`, set `users`,
 `scopesSupported` and `clients`. Each client needs `id`, `secret` and `grants`. For JWTs set
 `accessTokenFormat` to `jwt` and `audience` to the API on each client.
 Match the web client's `redirectUris`
