@@ -2262,7 +2262,8 @@ public final class Bff {
     return errorJson(
         403,
         "csrf_validation_failed",
-        "Send the " + csrfHeaderName().orElseThrow()
+        "Send the "
+            + csrfHeaderName().orElseThrow()
             + " header. See https://www.udibo.com/docs/oauth2/java/guides/add-sign-in");
   }
 

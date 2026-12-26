@@ -180,9 +180,7 @@ module Udibo
         end
 
         id = Browser.cookie(request.values("cookie").join("; "), session_cookie_name)
-        if @csrf && !id.to_s.empty? && !valid_csrf?(request)
-          return csrf_header_error
-        end
+        return csrf_header_error if @csrf && !id.to_s.empty? && !valid_csrf?(request)
 
         session = lookup(id)
         # @type var headers: headers
@@ -268,10 +266,12 @@ module Udibo
       end
 
       def csrf_header_error
-        HttpBoundary.json({
+        guide = "https://www.udibo.com/docs/oauth2/ruby/guides/add-sign-in"
+        body = {
           "error" => "csrf_validation_failed",
-          "error_description" => "Send the #{@csrf_header} header. See https://www.udibo.com/docs/oauth2/ruby/guides/add-sign-in"
-        }, status: 403)
+          "error_description" => "Send the #{@csrf_header} header. See #{guide}"
+        }
+        HttpBoundary.json(body, status: 403)
       end
 
       def valid_csrf?(request)
