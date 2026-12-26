@@ -1,5 +1,11 @@
 # Changes
 
+## [0.3.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.3.1) (2026-12-26)
+
+### Bug fixes
+
+- keep PHP verification codes without a subject readable by 0.1.0 (#1698) (e13fc1a0)
+
 ## [0.3.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.3.0) (2026-12-26)
 
 When upgrading to 0.3.0, update all token endpoint workers before
