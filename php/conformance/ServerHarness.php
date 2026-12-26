@@ -30,7 +30,7 @@ final class ServerHarness
     public function reset(stdClass $seed): void
     {
         $options = $seed->options ?? new stdClass();
-        if (!$options instanceof stdClass || array_diff(array_keys((array) $options), ['drop_actor','device_code_lifetime','require_pkce','faults','dpop','dpop_nonce','resource_indicators','access_token_lifetime','refresh_token_lifetime']) !== []) {
+        if (!$options instanceof stdClass || array_diff(array_keys((array) $options), ['drop_actor','device_code_lifetime','require_pkce','faults','dpop','dpop_nonce','resource_indicators','access_token_lifetime','refresh_token_lifetime','refresh_replay_grace']) !== []) {
             throw new InvalidArgumentException('Unsupported seed option');
         }
         if (array_diff(array_keys((array) ($options->faults ?? [])), ['client_lookup','token_lookup','token_policy','can_introspect','introspection_claims','user_claims']) !== []) {
@@ -122,7 +122,7 @@ final class ServerHarness
             legacyPassword: isset($enabled['password']) ? $users : null,
             clientCredentials: isset($enabled['client_credentials']),
             authorizationCode: $codes,
-            refreshToken: isset($enabled['refresh_token']) ? new RefreshTokenGrant() : null,
+            refreshToken: isset($enabled['refresh_token']) ? new RefreshTokenGrant(replayGraceSeconds: $seed->options->refresh_replay_grace ?? 0) : null,
             generator: $this->keys === null ? new OpaqueTokenGenerator($engine) : new Udibo\OAuth2\Server\JwtTokenGenerator($issuer, $issuer, $this->keys, $clock, Udibo\OAuth2\AccessTokenFormat::Opaque, $engine),
             policy: new FixturePolicy(new DefaultTokenPolicy($clock, $seed->options->access_token_lifetime ?? 3600, $seed->options->refresh_token_lifetime ?? 1209600), $scope, $fault),
             scopes: $scope,

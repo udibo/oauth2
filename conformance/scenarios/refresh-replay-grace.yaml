@@ -1,0 +1,72 @@
+# A client that lost the reply to a refresh, and one that lost a race with its own
+# concurrent refresh, send the server the same request: the spent token again.
+area: refresh-replay-grace
+seed:
+  extends: default
+  options: { refresh_replay_grace: 30 }
+scenarios:
+  - id: refresh-replay-grace.inside.refused-successor-lives
+    title: A spent refresh token retried inside the grace gets no tokens, and the token that replaced it still works
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect: { status: 200 }
+        capture: { refresh_2: json.refresh_token }
+      - clock: { advance: 10 }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant, access_token: { $absent: true }, refresh_token: { $absent: true } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_2}" }
+        expect: { status: 200 }
+
+  - id: refresh-replay-grace.outside.revokes-family
+    title: A spent refresh token retried after the grace gets no tokens and revokes the token that replaced it
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect: { status: 200 }
+        capture: { refresh_2: json.refresh_token }
+      - clock: { advance: 31 }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant, access_token: { $absent: true }, refresh_token: { $absent: true } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_2}" }
+        expect: { status: 400, json: { error: invalid_grant } }

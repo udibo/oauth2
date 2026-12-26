@@ -38,7 +38,7 @@ internal sealed partial class ServerControl
         if (seed.ContainsKey("random") && (seed["random"] is not JsonValue mode || !mode.TryGetValue<string>(out var name) || name != "system"))
             throw new FormatException("Only system randomness is supported.");
         var options = seed["options"]?.AsObject() ?? new();
-        Check(options, "device_code_lifetime", "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
+        Check(options, "device_code_lifetime", "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "refresh_replay_grace", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
         var faults = options["faults"]?.AsObject() ?? new();
         Check(faults, "token_policy", "user_claims", "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
         var policyFailure = Fault(faults["can_introspect"]);
@@ -127,7 +127,7 @@ internal sealed partial class ServerControl
             EndSessionAsync = (_, _) => { var next = Volatile.Read(ref login).DeepClone().AsObject(); next["user"] = null; Login(next); return Task.FromResult(new EndSessionResult()); },
             UserClaimsAsync = (user, scope, auth, _) => { profileFailure(); return Task.FromResult(Profile(user, scope, auth)); },
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
-            RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
+            RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null, ReplayGrace = TimeSpan.FromSeconds((long?)options["refresh_replay_grace"] ?? 0) } : null,
             DeviceCode = deviceEnabled ? new() { AllowRefreshToken = refreshEnabled } : null,
             TokenExchange = exchangeEnabled ? new() { ResourceIndicators = resources != null } : null,
             Password = passwords ? new() { AllowRefreshToken = refreshEnabled } : null,

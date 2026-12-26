@@ -840,6 +840,21 @@ boundary.
   two callbacks processed at the same moment. A session cookie with
   `cookie.maxAge: "session"` gets no record, so its value is never kept in the
   login-state cookie, which outlives the browser session.
+- **A refresh whose reply never arrives can end in a new sign-in.** When the
+  connection drops during a refresh, the client cannot tell whether the
+  authorization server rotated the refresh token. `DirectClient` reports a
+  failed request and keeps the token it holds. Retry once, promptly. If the
+  server never rotated, the retry succeeds. If it did, the retry is refused
+  with `invalid_grant`, because the server does not hand the lost tokens out
+  again: whoever holds a spent token would then receive a working one. The
+  user signs in again. Don't treat every `invalid_grant` as temporary, and
+  don't retry later in the background. A retry that arrives after the
+  server's `replayGraceSeconds` counts as reuse, revokes the whole rotation
+  family and fires `onTokenReuse` for what was a network failure. The grace is
+  `0` by default, so without it every such retry counts as reuse.
+  `ClientSession` in Go and Java, given a credential store, spends the token in
+  the store before sending it and so never retries: the access token stays
+  usable until it expires, and then the user signs in again.
 - **Refreshing across instances needs a store with a refresh lock.** `HonoBff`
   shares one token refresh between concurrent requests for a session on the
   same instance. Across instances it relies on the session store: a store that
