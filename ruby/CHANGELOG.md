@@ -33,6 +33,10 @@
 
 ## 0.5.2
 
+Discord sign-in failed from October 14, 2026, when [Discord began sending the callback issuer](https://docs.discord.com/developers/change-log).
+Version 0.5.2 fixes sign-in by checking `iss=https://discord.com` and using S256 PKCE.
+Restart any sign-in begun before upgrading.
+
 - fix: redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719)
 - perf: reuse Ruby verification keys within each fetched JWKS (#1758)
 - fix: return invalid_grant when a replay revokes a token before its read-back (#1721)
