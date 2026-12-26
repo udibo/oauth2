@@ -29,6 +29,7 @@ const KNOWN_EXPORTS = {
   "./hono/bff/testing": "createTestSession",
   "./hono/identity": "honoIdentityRoutes",
   "./hono/log": "requestLogger",
+  "./express/bff": "ExpressBff",
   "./express/resource-server": "ExpressResourceServer",
   "./express/authorization-server": "ExpressAuthorizationServer",
   "./react": "OAuth2Provider",

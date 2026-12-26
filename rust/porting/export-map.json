@@ -197,7 +197,12 @@
     "client/browser-storage.ts": {
       "skip": "Browser storage; the Rust port skips browser code."
     },
-    "adapters/hono/bff/session-store.ts": {
+    "adapters/_shared/bff/session-store.ts": {
+      "crate": "udibo-oauth2",
+      "module": "bff",
+      "feature": "bff"
+    },
+    "adapters/_shared/bff/auth-request-store.ts": {
       "crate": "udibo-oauth2",
       "module": "bff",
       "feature": "bff"
@@ -207,13 +212,19 @@
       "module": "bff",
       "feature": "bff"
     },
+    "adapters/_shared/bff/bff.ts": {
+      "crate": "udibo-oauth2",
+      "module": "bff",
+      "feature": "bff",
+      "stripPrefix": "Hono"
+    },
     "adapters/hono/bff/bff.ts": {
       "crate": "udibo-oauth2",
       "module": "bff",
       "feature": "bff",
       "stripPrefix": "Hono"
     },
-    "adapters/hono/bff/proxy.ts": {
+    "adapters/_shared/bff/proxy.ts": {
       "crate": "udibo-oauth2",
       "module": "bff",
       "feature": "bff",
@@ -249,6 +260,9 @@
     },
     "adapters/hono/log.ts": {
       "skip": "Rust logs through the `tracing` crate's spans and events instead of a logger option."
+    },
+    "adapters/express/bff.ts": {
+      "skip": "Express adapter; udibo-oauth2-axum is the Rust HTTP adapter."
     },
     "adapters/express/resource-server.ts": {
       "skip": "Express adapter; udibo-oauth2-axum is the Rust HTTP adapter."
@@ -1195,27 +1209,27 @@
       "name": "LockoutStoreFixture",
       "note": "A trait the fixture type implements; `new` builds fresh stores per case."
     },
-    "adapters/hono/bff/session-store.ts#BoundedSessionStore": {
+    "adapters/_shared/bff/session-store.ts#BoundedSessionStore": {
       "skip": "`SessionStore::max_age` answers the bound; there is no separate trait."
     },
-    "adapters/hono/bff/session-store.ts#DEFAULT_SESSION_MAX_AGE_MS": {
+    "adapters/_shared/bff/session-store.ts#DEFAULT_SESSION_MAX_AGE_MS": {
       "name": "DEFAULT_SESSION_MAX_AGE",
       "note": "A `Duration`."
     },
-    "adapters/hono/bff/session-store.ts#EncryptedCookieSessionStoreOptions": {
+    "adapters/_shared/bff/session-store.ts#EncryptedCookieSessionStoreOptions": {
       "name": "EncryptedCookieSessionStoreBuilder",
       "note": "`EncryptedCookieSessionStore::builder(secret)`; `previous_secret` adds rotation entries and `build()` answers a `CookieStoreConfigError` instead of throwing."
     },
-    "adapters/hono/bff/session-store.ts#MemorySessionStoreOptions": {
+    "adapters/_shared/bff/session-store.ts#MemorySessionStoreOptions": {
       "skip": "`MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime."
     },
-    "adapters/hono/bff/session-store.ts#sessionStoreMaxAgeMs": {
+    "adapters/_shared/bff/session-store.ts#sessionStoreMaxAgeMs": {
       "skip": "`SessionStore::max_age()`."
     },
-    "adapters/hono/bff/session-store.ts#matchesLogout": {
+    "adapters/_shared/bff/session-store.ts#matchesLogout": {
       "name": "LogoutCriteria::matches"
     },
-    "adapters/hono/bff/session-store.ts#supportsBackchannelLogout": {
+    "adapters/_shared/bff/session-store.ts#supportsBackchannelLogout": {
       "skip": "`SessionStore::backchannel_logout()` answers the capability or `None`."
     },
     "adapters/hono/bff/testing.ts#SessionStoreContractOptions": {
@@ -1445,11 +1459,11 @@
     "identity/external/apple-client-secret.ts#AppleClientSecretOptions": {
       "note": "`AppleClientSecretOptions::new(team_id, key_id, client_id, private_key)` with `with_expires_in`, `with_provider_id` and `with_clock`."
     },
-    "adapters/hono/bff/auth-request-store.ts#AuthRequestCookieOptions": {
+    "adapters/_shared/bff/auth-request-store.ts#AuthRequestCookieOptions": {
       "name": "CookieOptions",
       "note": "One struct for every BFF cookie; `same_site` is the `SameSite` enum."
     },
-    "adapters/hono/bff/auth-request-store.ts#EncryptedCookieAuthRequestStorageOptions": {
+    "adapters/_shared/bff/auth-request-store.ts#EncryptedCookieAuthRequestStorageOptions": {
       "name": "EncryptedCookieAuthRequestStorageBuilder",
       "note": "`EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use."
     },
@@ -1502,21 +1516,35 @@
       "name": "BffBuilder",
       "note": "`Bff::builder(client, session_store, auth_request_storage)` with one method per option; `build()` answers a `BffConfigError` instead of throwing. The caller supplies `spawn`, since the crate picks no runtime."
     },
-    "adapters/hono/bff/bff.ts#HonoBffCookieOptions": {
+    "adapters/_shared/bff/bff.ts#HonoBffCookieOptions": {
       "name": "BffCookieOptions",
       "note": "`max_age` is a `CookieMaxAge`: `Session` or a `Duration`."
     },
-    "adapters/hono/bff/bff.ts#HonoBffCsrfOptions": {
+    "adapters/_shared/bff/bff.ts#ExpressBffCookieOptions": {
+      "name": "BffCookieOptions",
+      "note": "`max_age` is a `CookieMaxAge`: `Session` or a `Duration`."
+    },
+    "adapters/_shared/bff/bff.ts#HonoBffCsrfOptions": {
       "name": "CsrfOptions"
     },
-    "adapters/hono/bff/bff.ts#HonoBffPaths": {
+    "adapters/_shared/bff/bff.ts#ExpressBffCsrfOptions": {
+      "name": "CsrfOptions"
+    },
+    "adapters/_shared/bff/bff.ts#HonoBffPaths": {
       "name": "BffPaths"
     },
-    "adapters/hono/bff/bff.ts#HonoBffBackchannelOptions": {
+    "adapters/_shared/bff/bff.ts#ExpressBffPaths": {
+      "name": "BffPaths"
+    },
+    "adapters/_shared/bff/bff.ts#HonoBffBackchannelOptions": {
       "name": "BackchannelLogout",
       "note": "`BackchannelLogout::new(verifier)` over a `LogoutTokenVerifier`."
     },
-    "adapters/hono/bff/bff.ts#SessionCookieTooLargeError": {
+    "adapters/_shared/bff/bff.ts#ExpressBffBackchannelOptions": {
+      "name": "BackchannelLogout",
+      "note": "`BackchannelLogout::new(verifier)` over a `LogoutTokenVerifier`."
+    },
+    "adapters/_shared/bff/bff.ts#SessionCookieTooLargeError": {
       "name": "SessionCookieTooLarge"
     },
     "adapters/hono/bff/testing.ts#CreateTestSessionOptions": {
@@ -1525,7 +1553,11 @@
     "adapters/hono/bff/testing.ts#CreateAuthenticatedTestSessionOptions": {
       "name": "AuthenticatedTestSession"
     },
-    "adapters/hono/bff/proxy.ts#HonoBffProxyOptions": {
+    "adapters/_shared/bff/proxy.ts#HonoBffProxyOptions": {
+      "name": "ProxyOptions",
+      "note": "`ProxyOptions::new()` with `strip_prefix`, `forward_headers` and `retry_on_401`. `Bff::proxy(target, options)` answers a `BffProxy` whose steps (`begin`, `answered`, `downstream_headers`, `unreachable`) an adapter drives with its own HTTP client. In axum, `BffRoutes::proxy` takes a `ProxyClient` in place of `fetch` (`ReqwestProxyClient` with the `reqwest` feature)."
+    },
+    "adapters/_shared/bff/proxy.ts#ExpressBffProxyOptions": {
       "name": "ProxyOptions",
       "note": "`ProxyOptions::new()` with `strip_prefix`, `forward_headers` and `retry_on_401`. `Bff::proxy(target, options)` answers a `BffProxy` whose steps (`begin`, `answered`, `downstream_headers`, `unreachable`) an adapter drives with its own HTTP client. In axum, `BffRoutes::proxy` takes a `ProxyClient` in place of `fetch` (`ReqwestProxyClient` with the `reqwest` feature)."
     },
@@ -1758,13 +1790,13 @@
     "identity/external/provider.ts#storedExternalAuthTransient": {
       "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
     },
-    "adapters/hono/bff/session-store.ts#restoreSessionData": {
+    "adapters/_shared/bff/session-store.ts#restoreSessionData": {
       "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
     },
-    "adapters/hono/bff/session-store.ts#StoredSessionData": {
+    "adapters/_shared/bff/session-store.ts#StoredSessionData": {
       "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
     },
-    "adapters/hono/bff/session-store.ts#storedSessionData": {
+    "adapters/_shared/bff/session-store.ts#storedSessionData": {
       "skip": "Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form."
     }
   }

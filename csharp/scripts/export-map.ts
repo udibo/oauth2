@@ -641,7 +641,8 @@ const lines = ["# TypeScript to C# export map", "",
   "Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped C# names against the public API and refuses unaccounted exports.", "",
   "| Import | TypeScript | C# |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
-  const target = mapped.get(name) ?? members.get(name) ?? platform.get(name) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
+  const key = name.replace(/^ExpressBff/, "HonoBff");
+  const target = mapped.get(key) ?? members.get(key) ?? platform.get(key) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
     specifier.includes("/react") ? "React UI stays in TypeScript" : undefined);
   if (!target) throw Error("Unmapped TypeScript export " + specifier + " " + name);
   lines.push("| `" + specifier + "` | `" + name + "` | " + codeSpans(target) + " |");

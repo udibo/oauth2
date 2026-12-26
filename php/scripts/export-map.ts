@@ -591,7 +591,7 @@ const out = ["# TypeScript to PHP export map", "",
   "Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\\OAuth2.",
   "", "| Import | TypeScript | PHP |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
-  const target = mapping.get(name);
+  const target = mapping.get(name.replace(/^ExpressBff/, "HonoBff"));
   const description = specifier === "@udibo/oauth2/react" || specifier.startsWith("@udibo/oauth2/react/")
     ? "TypeScript browser UI"
     : nativeForms.get(name);

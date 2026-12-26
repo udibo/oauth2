@@ -8,7 +8,7 @@ import {
   AUTH_REQUEST_COOKIE_KEY_INFO,
   deriveCookieKey,
   SESSION_COOKIE_KEY_INFO,
-} from "./_cookie-keys.ts";
+} from "../../_shared/bff/_cookie-keys.ts";
 import {
   DEFAULT_SESSION_MAX_AGE_MS,
   EncryptedCookieSessionStore,

@@ -20,11 +20,14 @@
  * @module
  */
 
-import type { Server } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { isIPv4 } from "node:net";
 
-import { serve as serveNode } from "@hono/node-server";
+import {
+  toFetchRequest,
+  sendFetchResponse,
+} from "../../adapters/express/_common.ts";
 
 import type { Client } from "../../models/client.ts";
 import {
@@ -1248,12 +1251,30 @@ export async function startDevIdentityProvider(
     }
   };
 
-  const server = serveNode({
-    fetch: handler,
-    port: config.port,
-    hostname: config.hostname,
-    overrideGlobalObjects: false,
-  }) as Server;
+  // Use the Node bridge directly so the CLI does not install a web framework.
+  const server = createServer((req, res) => {
+    async function serve(): Promise<void> {
+      let request: Request;
+      try {
+        request = toFetchRequest(req, "stream");
+      } catch {
+        await sendFetchResponse(
+          res,
+          withSecurityHeaders(jsonError(400, "invalid request")),
+        );
+        return;
+      }
+      await sendFetchResponse(res, await handler(request));
+    }
+    serve().catch(() => {
+      if (res.headersSent) res.destroy();
+      else {
+        res.statusCode = 500;
+        res.end();
+      }
+    });
+  });
+  server.listen(config.port, config.hostname);
   await new Promise<void>((resolve, reject) => {
     server.once("listening", resolve);
     server.once("error", reject);

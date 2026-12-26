@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ManualClock } from "../../../testing/clock.ts";
 import { systemClock } from "../../../utils/clock.ts";
-import { RotatedCookies } from "./_rotated-cookies.ts";
+import { RotatedCookies } from "../../_shared/bff/_rotated-cookies.ts";
 
 describe("RotatedCookies", () => {
   it("leads a replaced cookie to the one that replaced it", async () => {

@@ -1,5 +1,8 @@
 # Run an OAuth2 authorization server in Express
 
+For an Express app signing users in through an OpenID provider, see
+[Add sign-in to Express](add-sign-in.md).
+
 Mount the token handler before `express.urlencoded()`. OAuth clients send
 a form body, and the handler needs the original request stream to validate
 its parameters. Your other routes can still use [Express body parsing](https://expressjs.com/en/5x/api/express/#expressurlencoded).

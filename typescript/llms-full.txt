@@ -286,6 +286,7 @@ and examples in the [reference](https://jsr.io/@udibo/oauth2/doc).
 | `/hono/authorization-server`    | Hono authorization endpoints                                                                    |
 | `/hono/resource-server`         | Bearer authentication and scope middleware                                                      |
 | `/hono/bff`                     | BFF routes, server-held tokens, session and pending-login stores                                |
+| `/express/bff`                  | Sign-in routes, page sessions and an authenticated API proxy for Express                         |
 | `/express/authorization-server` | Express authorization endpoints                                                                 |
 | `/express/resource-server`      | Bearer authentication and scope middleware for Express                                          |
 | `/identity`                     | App-owned signup, login, password reset, email verification, passwordless, and protection hooks |
@@ -539,6 +540,9 @@ sequenceDiagram
     App->>API: Access token
     API-->>Browser: Application data, through the BFF
 ```
+
+For an Express app signing users in through an OpenID provider, see
+[Add sign-in to Express](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-sign-in.md).
 
 ### Mount the BFF
 
@@ -1196,6 +1200,9 @@ configuration.
 <!-- llms-full:source=docs/guides/express.md -->
 
 # Run an OAuth2 authorization server in Express
+
+For an Express app signing users in through an OpenID provider, see
+[Add sign-in to Express](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-sign-in.md).
 
 Mount the token handler before `express.urlencoded()`. OAuth clients send
 a form body, and the handler needs the original request stream to validate
@@ -3860,9 +3867,117 @@ but cannot check that you honored it. Any value not listed is refused with
 
 ---
 
+<!-- llms-full:source=docs/guides/add-sign-in.md -->
+
+# Add sign-in to Express
+
+Use an OpenID Connect issuer to sign users in to an Express 4 or 5 app.
+The browser gets an HttpOnly session cookie. Express exchanges the authorization
+code and keeps the tokens on the server. For Hono, see [Mount the BFF](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#mount-the-bff).
+
+Register a confidential client with the exact HTTPS callback URL
+`https://app.example.com/auth/callback`. Set `AUTH_ISSUER`, `AUTH_CLIENT_ID`
+and `AUTH_CLIENT_SECRET` in the server environment. Install the package alongside
+Express with `npm install express @udibo/oauth2`. TypeScript apps can use their
+usual Express types.
+
+## Mount the routes and protect a page
+
+```ts
+import express from "express";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  ExpressBff,
+  MemoryAuthRequestStorageFactory,
+  MemorySessionStore,
+} from "@udibo/oauth2/express/bff";
+
+const app = express();
+const bff = new ExpressBff({
+  client: new DirectClient({
+    issuer: process.env.AUTH_ISSUER!,
+    clientId: process.env.AUTH_CLIENT_ID!,
+    clientSecret: process.env.AUTH_CLIENT_SECRET!,
+    redirectUri: "https://app.example.com/auth/callback",
+  }),
+  scope: "openid profile",
+  sessionStore: new MemorySessionStore(),
+  authRequestStorage: new MemoryAuthRequestStorageFactory(),
+});
+
+app.use("/auth", bff.routes());
+app.get("/", bff.readSession(), (_req, res) => {
+  res.send(bff.getSession(res).isAuthenticated
+    ? '<a href="/account">Account</a>'
+    : '<a href="/auth/login?return_to=/account">Sign in</a>');
+});
+app.get("/account", bff.requireSession(), (_req, res) => {
+  res.json({ user: bff.getSession(res).user });
+});
+app.use("/api", bff.proxy("https://api.example.com", { stripPrefix: "/api" }));
+export default app;
+```
+
+Visiting `/account` starts sign-in and returns the visitor to that page.
+Both page middlewares accept only GET and HEAD. They set private, no-store
+caching and expose token-free state through the same BFF instance. They
+do not refresh tokens. For writes, use the proxy or configure a resource
+server and use `bff.protect()` with the required scope.
+
+The router serves login, callback, session and logout under `/auth`, plus
+back-channel logout when configured. If you mount it at `/shop/auth`, set
+`paths.basePath` to that prefix and each endpoint path to its full public
+path, such as `/shop/auth/callback`. Register that callback at the issuer.
+Behind a TLS proxy, trust only the proxy's address, preserve the original
+Host and overwrite forwarded headers. A forwarded hostname that disagrees
+with Host gets a 400. Keep callback query strings and cookies out of logs.
+
+## Call a separate API
+
+Mount the proxy **before** body parsers. From a page on the same origin, call
+the API through the mounted path with the CSRF header.
+
+```js
+const response = await fetch("/api/orders", { headers: { "x-csrf": "1" } });
+if (!response.ok) throw new Error("Could not load orders");
+const orders = await response.json();
+```
+
+Express calls `https://api.example.com/orders` with the session access token.
+The proxy ignores inbound bearer credentials and refreshes an expiring token.
+Keep the upstream URL fixed in server configuration. Only expose API paths
+the browser should be able to call. The API must authorize each operation.
+
+## Choose storage and hooks
+
+The memory stores above serve a single process and lose state on restart.
+For multiple instances, use a shared session store and shared pending sign-ins,
+or use the encrypted cookie stores. A copied encrypted session cookie can
+survive sign-out. See [BFF sessions](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#bff-sessions).
+
+```ts
+import { EncryptedCookieAuthRequestStorage } from "@udibo/oauth2/express/bff";
+const authRequestStorage = new EncryptedCookieAuthRequestStorage({
+  secret: process.env.AUTH_REQUEST_SECRET!,
+  keyContext: "https://app.example.com",
+});
+```
+
+Use a high-entropy secret shared across instances. Custom storage implements
+`forRequest(req, res)`. A shared store can use `{ forRequest: () => storage }`.
+For multi-origin deployments, `resolveOrigin(req)` must choose from trusted
+origins. To customize a refusal, return a web `Response` from
+`onCallbackError(req, error)`. Avoid sending upstream error details to users.
+An unexpected rejection reaches the Express error handler on both majors.
+
+---
+
 <!-- llms-full:source=docs/guides/add-login.md -->
 
 # Add login to an existing app
+
+For an Express app signing users in through an OpenID provider, see
+[Add sign-in to Express](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-sign-in.md).
 
 Wire sign-up, sign-in, password reset, email verification, and brute-force
 protection into an app that already has a users table. By the end you have an
@@ -14281,13 +14396,17 @@ of a few KiB, except the resource server's token search, which defaults to
   gets `413` with `error: "invalid_request"`: RFC 6749 §5.2 names no error code
   for size, and `413` tells the client that retrying the same body cannot
   succeed.
-- **The BFF** (`HonoBff`; `Bff` in Rust) caps the back-channel logout receiver with
+- **The BFF** (`HonoBff` and `ExpressBff` in TypeScript, `Bff` in Rust) caps the back-channel logout receiver with
   `backchannelLogout.maxBodyBytes`. An oversized body gets `400` with
   `error: "invalid_request"`, because OIDC Back-Channel Logout 1.0 §2.8 requires
   `400` for every failed logout request. `verifyLogoutToken` is not called. In
   TypeScript, when a middleware mounted before the receiver has already read the body (for
   example with `c.req.parseBody()`), the receiver reads Hono's parsed copy and
-  the cap does not apply, so that middleware needs its own limit.
+  the cap does not apply, so that middleware needs its own limit. Express
+  re-encodes single-valued fields from a parsed URL-encoded form and caps
+  the reconstructed body. Set a limit on the parser as well, since it already
+  read the original bytes. Mount the Express API proxy before body parsers.
+  It needs the original stream and refuses a consumed body with 400.
 - **`ResourceServer`** (and so `protect()`, `authenticate()` and an
   `AuthorizationServer`'s userinfo endpoint) looks for an RFC 6750 §2.2
   `access_token` in a form-encoded `POST` body when the request carries no
@@ -14358,7 +14477,7 @@ as well.
 ## BFF storage across instances
 
 The BFF requires `sessionStore` and `authRequestStorage` and has no default for
-either. In TypeScript, constructing `HonoBff` without one throws a `TypeError`
+either. In TypeScript, constructing `HonoBff` or `ExpressBff` without one throws a `TypeError`
 naming the option; in Rust both are arguments of `Bff::builder`.
 The memory stores, `MemorySessionStore` and `MemoryAuthRequestStorageFactory`,
 must be chosen explicitly and serve one process only: behind a load balancer a

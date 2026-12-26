@@ -4,7 +4,7 @@ import {
   type PrefixConstrainedOptions,
   resolveCookieName,
   resolvePrefixConstrainedAttributes,
-} from "./cookie-prefix.ts";
+} from "../../_shared/bff/cookie-prefix.ts";
 
 const CONSEQUENCE = "the session would silently never persist";
 

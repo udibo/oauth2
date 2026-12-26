@@ -56,6 +56,9 @@ sequenceDiagram
     API-->>Browser: Application data, through the BFF
 ```
 
+For an Express app signing users in through an OpenID provider, see
+[Add sign-in to Express](add-sign-in.md).
+
 ### Mount the BFF
 
 The following is integration wiring. `sessions` is a persistent `SessionStore`
