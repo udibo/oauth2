@@ -1303,10 +1303,14 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         )
         if missing or changed:
             await self._revoke_unbound(token, context)
-            if not changed and grant_type in ("authorization_code", "refresh_token"):
+            if not changed and grant_type in (
+                "authorization_code",
+                "refresh_token",
+                GrantType.TOKEN_EXCHANGE,
+            ):
                 _LOGGER.warning(
                     "a new DPoP-bound token was gone when read back: "
-                    "a replay revoked it, or the token store lost it"
+                    "it was revoked, as a replay does, or the token store lost it"
                 )
                 raise InvalidGrantError("grant was revoked")
             raise ServerError("token storage did not preserve the DPoP binding")

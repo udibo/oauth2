@@ -437,6 +437,46 @@ async def test_is_an_invalid_grant_when_a_replay_revokes_the_token_before_the_re
     assert len([r for r in caplog.records if "gone when read back" in r.getMessage()]) == 1
 
 
+@pytest.mark.parametrize(
+    ("kept", "status", "error"),
+    [("refresh", 500, "server_error"), ("access", 400, "invalid_grant")],
+)
+async def test_revokes_a_refreshed_pair_of_which_only_one_token_is_stored(
+    kept: str, status: int, error: str
+) -> None:
+    rotated = Recorder()
+    revoke = Recorder()
+
+    def wrap(store: Any) -> Any:
+        async def get_token(access_token: str, /) -> Any:
+            if rotated.calls and kept == "refresh":
+                return None
+            return await store.get_token(access_token)
+
+        async def get_refresh_token(refresh_token: str, /) -> Any:
+            token = await store.get_refresh_token(refresh_token)
+            if not rotated.calls or token is None:
+                return token
+            return None if kept == "access" else replace(token, confirmation=None)
+
+        return PassThrough(
+            store,
+            get_token=get_token,
+            get_refresh_token=get_refresh_token,
+            rotate=rotated.wrap(store.rotate),
+            revoke=revoke.wrap(store.revoke),
+        )
+
+    s = await setup(token_service=wrap)
+    key = generate_proof_key()
+    first = await s.post(PASSWORD, MOBILE, key)
+    refresh = {"grant_type": "refresh_token", "refresh_token": first.body["refresh_token"]}
+    response = await s.post(refresh, MOBILE, key)
+    assert response.status == status
+    assert response.body["error"] == error
+    assert len(revoke.calls) == 1
+
+
 async def test_is_a_server_error_when_the_store_loses_a_token_no_replay_can_revoke() -> None:
     async def get_token(_access_token: str, /) -> None:
         return None
@@ -483,6 +523,35 @@ class TestRefresh:
 
 
 class TestTokenExchange:
+    async def test_is_an_invalid_grant_when_the_subject_is_revoked_before_the_read_back(
+        self,
+    ) -> None:
+        subject: list[str] = []
+        reads: list[str] = []
+
+        def wrap(store: Any) -> Any:
+            async def get_token(access_token: str, /) -> Any:
+                if subject:
+                    reads.append(access_token)
+                    if len(reads) == 3:
+                        await store.revoke(subject[0], "access_token")
+                return await store.get_token(access_token)
+
+            return PassThrough(store, get_token=get_token)
+
+        s = await setup(token_service=wrap)
+        key = generate_proof_key()
+        subject.append((await s.post(PASSWORD, APP, key)).body["access_token"])
+        fields = {
+            "grant_type": TOKEN_EXCHANGE_GRANT_TYPE,
+            "subject_token": subject[0],
+            "subject_token_type": ACCESS_TOKEN_TYPE,
+        }
+        response = await s.post(fields, APP, key)
+        assert len(reads) == 3
+        assert response.status == 400
+        assert response.body["error"] == "invalid_grant"
+
     async def exchange_setup(self) -> tuple[Setup, ProofKey, str]:
         s = await setup()
         subject_key = generate_proof_key()

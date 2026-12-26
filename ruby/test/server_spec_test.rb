@@ -117,7 +117,9 @@ class ServerSpecTest < Minitest::Test
       read.call(value)
     end
 
-    assert_equal "invalid_grant", redeem.call
+    _, logged = capture_io { assert_equal "invalid_grant", redeem.call }
+
+    assert_match(/gone when read back/, logged)
     assert_equal "invalid_grant", replayed
     assert_nil read.call(issued)
   end

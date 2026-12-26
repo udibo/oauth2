@@ -1931,10 +1931,12 @@ class AuthorizationServerClass<
       await this.#revokeUnbound(token, context);
       if (
         !changed &&
-        (grantType === "authorization_code" || grantType === "refresh_token")
+        (grantType === "authorization_code" ||
+          grantType === "refresh_token" ||
+          grantType === TOKEN_EXCHANGE_GRANT_TYPE)
       ) {
         console.warn(
-          "[@udibo/oauth2] a new DPoP-bound token was gone when read back: a replay revoked it, or the token store lost it",
+          "[@udibo/oauth2] a new DPoP-bound token was gone when read back: it was revoked, as a replay does, or the token store lost it",
         );
         throw new InvalidGrantError("grant was revoked");
       }

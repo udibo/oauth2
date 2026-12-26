@@ -1773,11 +1773,11 @@ async fn assert_bound<T: OAuth2Types, C: ServerContext<T>>(
         if !changed
             && matches!(
                 grant_type,
-                GrantType::AuthorizationCode | GrantType::RefreshToken
+                GrantType::AuthorizationCode | GrantType::RefreshToken | GrantType::TokenExchange
             )
         {
             tracing::warn!(
-                "a new DPoP-bound token was gone when read back: a replay revoked it, or the token store lost it"
+                "a new DPoP-bound token was gone when read back: it was revoked, as a replay does, or the token store lost it"
             );
             return Err(OAuth2Error::new(
                 ErrorCode::InvalidGrant,

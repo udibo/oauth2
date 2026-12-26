@@ -161,7 +161,7 @@ public sealed class ClientCredentialsGrant
     }
 
     private static readonly Action<ILogger, string, Exception?> CleanupFailed = LoggerMessage.Define<string>(LogLevel.Error, new EventId(2, "CleanupFailure"), "Token cleanup failed with {ErrorType}");
-    private static readonly Action<ILogger, string, Exception?> TokenGone = LoggerMessage.Define<string>(LogLevel.Warning, new EventId(5, "IssuedTokenGone"), "A new token was gone when read back: a replay revoked it, or the token store lost it ({ErrorType})");
+    private static readonly Action<ILogger, string, Exception?> TokenGone = LoggerMessage.Define<string>(LogLevel.Warning, new EventId(5, "IssuedTokenGone"), "A new token was gone when read back: it was revoked, as a replay does, or the token store lost it ({ErrorType})");
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Cleanup cannot replace the original failure.")]
     internal static async Task VerifySavedAsync<TClient, TUser>(ITokenStore<TClient, TUser> store, IssuedToken<TClient, TUser> issued, IssuedToken<TClient, TUser> committed, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken, bool replayCanRevoke = false)
@@ -190,14 +190,11 @@ public sealed class ClientCredentialsGrant
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5), options.Clock);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
                 var stored = await store.GetTokenAsync(value, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
-                gone = stored == null;
-                if (!Preserved(stored)) throw new OAuth2Exception(ErrorCode.ServerError);
-                if (refresh != null)
-                {
-                    var pair = await store.GetRefreshTokenAsync(refresh.Credential.Expose(), linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
-                    gone = pair == null;
-                    if (!SamePair(pair)) throw new OAuth2Exception(ErrorCode.ServerError);
-                }
+                var pair = refresh == null ? null : await store.GetRefreshTokenAsync(refresh.Credential.Expose(), linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+                var missing = stored == null || (refresh != null && pair == null);
+                var changed = (stored != null && !Preserved(stored)) || (pair != null && !SamePair(pair));
+                gone = missing && !changed;
+                if (missing || changed) throw new OAuth2Exception(ErrorCode.ServerError);
             }
         }
         catch (Exception failure)

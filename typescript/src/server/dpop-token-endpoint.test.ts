@@ -523,6 +523,57 @@ describe("DPoP at the token endpoint", () => {
     },
   );
 
+  it.for([
+    { kept: "refresh", status: 500, error: "server_error" },
+    { kept: "access", status: 400, error: "invalid_grant" },
+  ])(
+    "revokes a refreshed pair of which only an $kept token is stored: $error",
+    async ({ kept, status, error }) => {
+      using _warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let faulty = false;
+      let revoke: { mock: { calls: unknown[][] } } | undefined;
+      const { post, password } = await setup({
+        tokenService: (service) => {
+          revoke = vi.spyOn(service, "revoke");
+          const getToken = service.getToken.bind(service);
+          const getRefreshToken = service.getRefreshToken.bind(service);
+          service.getToken = async (value) =>
+            faulty && kept === "refresh" ? undefined : await getToken(value);
+          const rotate = service.rotate.bind(service);
+          let rotated = false;
+          service.rotate = async (...args) => {
+            rotated = true;
+            return await rotate(...args);
+          };
+          service.getRefreshToken = async (value) => {
+            const token = await getRefreshToken(value);
+            if (!faulty || !rotated) return token;
+            if (kept === "access") return undefined;
+            if (token) delete token.confirmation;
+            return token;
+          };
+          return service;
+        },
+      });
+      const key = await generateProofKey();
+      const { body } = await post(password, mobile, key);
+      faulty = true;
+
+      const refreshed = await post(
+        {
+          grant_type: "refresh_token",
+          refresh_token: body.refresh_token as string,
+        },
+        mobile,
+        key,
+      );
+
+      expect(refreshed.status).toBe(status);
+      expect(refreshed.body.error).toBe(error);
+      expect(revoke?.mock.calls).toHaveLength(1);
+    },
+  );
+
   it("is a server error when the store loses a token no replay can revoke", async () => {
     const { post } = await setup({
       tokenService: (service) => {
@@ -595,6 +646,42 @@ describe("DPoP at the token endpoint", () => {
   });
 
   describe("token exchange", () => {
+    it("is an invalid grant when the subject is revoked before the read-back", async () => {
+      using _warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let onRead: (() => Promise<unknown>) | undefined;
+      const { post, password, tokenService } = await setup({
+        tokenService: (service) => {
+          const getToken = service.getToken.bind(service);
+          service.getToken = async (value) => {
+            await onRead?.();
+            return await getToken(value);
+          };
+          return service;
+        },
+      });
+      const key = await generateProofKey();
+      const subject = (await post(password, app, key)).body
+        .access_token as string;
+      let reads = 0;
+      onRead = async () => {
+        if (++reads === 3) await tokenService.revoke(subject, "access_token");
+      };
+
+      const { status, body } = await post(
+        {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: subject,
+          subject_token_type: ACCESS_TOKEN_TYPE,
+        },
+        app,
+        key,
+      );
+
+      expect(reads).toBe(3);
+      expect(status).toBe(400);
+      expect(body.error).toBe("invalid_grant");
+    });
+
     async function exchangeSetup() {
       const context = await setup();
       const subjectKey = await generateProofKey();

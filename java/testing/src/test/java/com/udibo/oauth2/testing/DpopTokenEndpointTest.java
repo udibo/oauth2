@@ -324,6 +324,80 @@ class DpopTokenEndpointTest {
   }
 
   @Test
+  void aPartlyStoredRefreshedPairIsRevoked() throws Exception {
+    for (boolean accessLost : List.of(true, false)) {
+      String id = accessLost ? "unbound" : "lost";
+      Token<App, Person> token =
+          Token.<App, Person>builder(Secret.of("at-" + id), SPA)
+              .user(USER)
+              .accessTokenExpiresAt(clock.instant().plus(Duration.ofMinutes(5)))
+              .confirmation(new TokenConfirmation(key.thumbprint()))
+              .build();
+      store.saveRefreshToken(RefreshToken.of(token, Secret.of(id)).withFamily(id, clock.instant()));
+      class PartialStore extends ForwardingTokenStore<App, Person>
+          implements RefreshTokenStore<App, Person> {
+        private @Nullable RefreshToken<App, Person> next;
+
+        PartialStore() {
+          super(store);
+        }
+
+        @Override
+        public @Nullable Token<App, Person> getToken(String accessToken) throws Exception {
+          return next != null && accessLost ? null : super.getToken(accessToken);
+        }
+
+        @Override
+        public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken)
+            throws Exception {
+          if (next == null) {
+            return super.getRefreshToken(refreshToken);
+          }
+          Token<App, Person> unbound =
+              Token.<App, Person>builder(next.token().accessToken(), SPA).user(USER).build();
+          return accessLost ? RefreshToken.of(unbound, next.refreshToken()) : null;
+        }
+
+        @Override
+        public @Nullable RefreshToken<App, Person> rotate(
+            RefreshToken<App, Person> current, RefreshToken<App, Person> successor)
+            throws Exception {
+          next = store.rotate(current, successor);
+          return next;
+        }
+
+        @Override
+        public boolean hasLiveRefreshToken(String familyId) throws Exception {
+          return store.hasLiveRefreshToken(familyId);
+        }
+
+        @Override
+        public boolean isWithinReplayGrace(RefreshToken<App, Person> tombstone, Duration grace)
+            throws Exception {
+          return store.isWithinReplayGrace(tombstone, grace);
+        }
+      }
+      PartialStore partial = new PartialStore();
+      Services faulty =
+          new Services(clients, partial, services.tokenPolicy(), services.tokenGenerator());
+      HttpResponse response =
+          builder(AuthorizationServerContext.builder(faulty).issuer(ISSUER).build())
+              .dpop(verifier)
+              .build()
+              .handleTokenRequest(
+                  post(
+                      "spa",
+                      "grant_type=refresh_token&client_id=spa&refresh_token=" + id,
+                      proof(key)));
+      assertEquals(accessLost ? 500 : 400, response.status(), response.bodyText());
+      assertEquals(accessLost ? "server_error" : "invalid_grant", json(response).get("error"));
+      RefreshToken<App, Person> next = partial.next;
+      assertNotNull(next);
+      assertNull(store.getToken(next.token().accessToken().expose()));
+    }
+  }
+
+  @Test
   void replayDuringCodeExchangeReadbackIsAnInvalidGrant() throws Exception {
     Secret verifier = Pkce.generateCodeVerifier();
     codes.save(

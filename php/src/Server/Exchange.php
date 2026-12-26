@@ -708,7 +708,7 @@ final readonly class Exchange
             if (!$kept || !self::sameActor($actor, $stored?->actor)) {
                 $s->tokens->revoke($persisted->accessToken->expose(), TokenTypeHint::AccessToken);
                 if ($kept && $stored === null) {
-                    $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: a replay revoked it, or the token store lost it'));
+                    $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
                     throw new OAuth2Error(ErrorCode::InvalidGrant);
                 }
                 throw new OAuth2Error(ErrorCode::ServerError);

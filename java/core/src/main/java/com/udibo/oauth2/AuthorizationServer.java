@@ -1326,11 +1326,12 @@ public final class AuthorizationServer<
       // Replay can revoke the committed pair while we are checking its DPoP binding.
       if (!changed
           && (grantType.equals(GrantType.Standard.AUTHORIZATION_CODE.value())
-              || grantType.equals(GrantType.Standard.REFRESH_TOKEN.value()))) {
+              || grantType.equals(GrantType.Standard.REFRESH_TOKEN.value())
+              || grantType.equals(GrantType.Standard.TOKEN_EXCHANGE.value()))) {
         LOG.log(
             System.Logger.Level.WARNING,
-            "[udibo-oauth2] a new DPoP-bound token was gone when read back: a replay revoked it, or"
-                + " the token store lost it");
+            "[udibo-oauth2] a new DPoP-bound token was gone when read back: it was revoked, as a"
+                + " replay does, or the token store lost it");
         throw OAuth2Exception.of(ErrorCode.Standard.INVALID_GRANT, "grant was revoked");
       }
       throw OAuth2Exception.of(

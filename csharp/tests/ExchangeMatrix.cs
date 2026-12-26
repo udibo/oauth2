@@ -53,6 +53,7 @@ public sealed class ExchangeMatrix
 
         public async Task<Token<Client, User>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
         {
+            if (outcome == "access-lost") return null;
             if (outcome == "race")
             {
                 Reading.TrySetResult(accessToken);
@@ -60,10 +61,11 @@ public sealed class ExchangeMatrix
             }
             return await inner.GetTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
         }
-        public Task<RefreshToken<Client, User>?> GetRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
+        public async Task<RefreshToken<Client, User>?> GetRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
         {
-
-            return inner.GetRefreshTokenAsync(refreshToken, cancellationToken);
+            if (outcome == "refresh-lost") return null;
+            var stored = await inner.GetRefreshTokenAsync(refreshToken, cancellationToken).ConfigureAwait(false);
+            return outcome == "access-lost" && stored != null ? new(new(stored.Token.AccessToken, stored.Token.Client, stored.Token.User), stored.Credential) : stored;
         }
         public Task<Token<Client, User>> SaveAsync(Token<Client, User> token, CancellationToken cancellationToken = default)
         {
@@ -90,6 +92,39 @@ public sealed class ExchangeMatrix
         {
             return inner.RevokeByUserAsync(userId, cancellationToken);
         }
+    }
+    [Theory]
+    [InlineData("access-lost")]
+    [InlineData("refresh-lost")]
+    public async Task PartlyStoredPairIsRevokedAsync(string outcome)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var people = new MemoryUserService<User>();
+        var user = new User("person");
+        people.Register(user, "alice", new("password"));
+        var client = new Client("client");
+        var clients = new MemoryClientService<Client, User>(people);
+        clients.Register(client, new("secret"));
+        var inner = new MemoryTokenStore<Client, User>(clients, people, clock);
+        var store = new Store(outcome, inner);
+        var options = new AuthorizationServerOptions<Client, User>
+        {
+            Services = new()
+            {
+                Clients = clients,
+                Tokens = store,
+                Policy = new DefaultTokenPolicy<Client, User>(clock),
+                Generator = new OpaqueTokenGenerator<Client, User>()
+            },
+            Clock = clock
+        };
+        var token = new Token<Client, User>(new("access"), client, user) { Confirmation = new("thumbprint") };
+        var saved = await inner.SaveRefreshTokenAsync(new(token, new("refresh")) { FamilyId = "family", FamilyCreatedAt = clock.GetUtcNow() }, ct).ConfigureAwait(true);
+        var issued = new IssuedToken<Client, User>.WithRefresh(saved);
+        var refusal = await Assert.ThrowsAsync<OAuth2Exception>(() => ClientCredentialsGrant.VerifySavedAsync(store, issued, issued, options, ct, replayCanRevoke: true)).ConfigureAwait(true);
+        Assert.Equal(outcome == "access-lost" ? ErrorCode.ServerError : ErrorCode.InvalidGrant, refusal.Code);
+        Assert.Null(await inner.GetTokenAsync("access", ct).ConfigureAwait(true));
     }
     [Theory]
     [InlineData(false)]
@@ -141,7 +176,9 @@ public sealed class ExchangeMatrix
             {
                 await codes.SaveAsync(new(new(code), clock.GetUtcNow().AddMinutes(1), client, user)
                 {
-                    DpopJkt = key.Thumbprint, Challenge = Pkce.Challenge(verifier), ChallengeMethod = "S256"
+                    DpopJkt = key.Thumbprint,
+                    Challenge = Pkce.Challenge(verifier),
+                    ChallengeMethod = "S256"
                 }, ct).ConfigureAwait(true);
                 form = $"grant_type=authorization_code&code={code}&code_verifier={verifier.Expose()}";
             }

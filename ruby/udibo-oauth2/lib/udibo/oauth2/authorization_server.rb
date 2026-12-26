@@ -457,7 +457,9 @@ module Udibo
           stored = @tokens.get_token(token.access_token.expose)
           unless stored&.actor == token.actor
             @tokens.revoke(token.access_token.expose)
-            reject!(stored ? "server_error" : "invalid_grant")
+            reject!("server_error") if stored
+            log_failure("A new token was gone when read back: it was revoked, as a replay does, or the token store lost it")
+            reject!("invalid_grant")
           end
         end
         response
