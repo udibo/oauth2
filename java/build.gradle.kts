@@ -3,10 +3,16 @@ import net.ltgt.gradle.errorprone.errorprone
 
 buildscript {
     configurations.classpath { resolutionStrategy.activateDependencyLocking() }
+    // Seven conformance jobs install only the harness. They need Error Prone, but never format code.
+    if (gradle.startParameter.taskNames == listOf(":conformance:installDist")) {
+        dependencyLocking { lockFile.set(file("harness-buildscript.lockfile")) }
+    } else {
+        val plugin = libs.plugins.spotless.get()
+        dependencies.classpath("${plugin.pluginId}:${plugin.pluginId}.gradle.plugin:${plugin.version}")
+    }
 }
 
 plugins {
-    alias(libs.plugins.spotless)
     alias(libs.plugins.errorprone) apply false
 }
 
@@ -96,11 +102,14 @@ allprojects {
     dependencyLocking { lockAllConfigurations() }
 }
 
-spotless {
-    kotlinGradle { target("*.gradle.kts", "*/*.gradle.kts") }
-    java {
-        googleJavaFormat(libs.versions.google.java.format.get())
-        target("*/src/**/*.java", "scripts/**/*.java")
+if (gradle.startParameter.taskNames != listOf(":conformance:installDist")) {
+    apply(plugin = "com.diffplug.spotless")
+    extensions.getByName("spotless").withGroovyBuilder {
+        "kotlinGradle" { "target"("*.gradle.kts", "*/*.gradle.kts") }
+        "java" {
+            "googleJavaFormat"(libs.versions.google.java.format.get())
+            "target"("*/src/**/*.java", "scripts/**/*.java")
+        }
     }
 }
 
