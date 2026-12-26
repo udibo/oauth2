@@ -132,16 +132,26 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             var source = rotation.Token;
             var view = new Token<TClient, TUser>(source.AccessToken, source.Client, source.User)
             {
-                Scope = permissions, Resource = source.Resource, Claims = source.Claims, Code = source.Code,
-                AccessTokenExpiresAt = source.AccessTokenExpiresAt, CodeVerifierHash = source.CodeVerifierHash,
-                Nonce = source.Nonce, AuthenticationContext = source.AuthenticationContext, Actor = source.Actor,
-                ExchangedFrom = source.ExchangedFrom, Confirmation = source.Confirmation
+                Scope = permissions,
+                Resource = source.Resource,
+                Claims = source.Claims,
+                Code = source.Code,
+                AccessTokenExpiresAt = source.AccessTokenExpiresAt,
+                CodeVerifierHash = source.CodeVerifierHash,
+                Nonce = source.Nonce,
+                AuthenticationContext = source.AuthenticationContext,
+                Actor = source.Actor,
+                ExchangedFrom = source.ExchangedFrom,
+                Confirmation = source.Confirmation
             };
             var prior = rotation.Refresh;
             result = new IssuedToken<TClient, TUser>.WithRefresh(new(view, prior.Credential)
             {
-                RefreshScope = permissions, FamilyId = prior.FamilyId, FamilyCreatedAt = prior.FamilyCreatedAt,
-                RefreshTokenExpiresAt = prior.RefreshTokenExpiresAt, RotatedAt = prior.RotatedAt
+                RefreshScope = permissions,
+                FamilyId = prior.FamilyId,
+                FamilyCreatedAt = prior.FamilyCreatedAt,
+                RefreshTokenExpiresAt = prior.RefreshTokenExpiresAt,
+                RotatedAt = prior.RotatedAt
             });
         }
         var token = result.Token;

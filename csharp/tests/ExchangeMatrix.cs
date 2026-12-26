@@ -144,12 +144,14 @@ public sealed class ExchangeMatrix
         {
             Services = new()
             {
-                Clients = clients, Tokens = inner,
+                Clients = clients,
+                Tokens = inner,
                 Policy = new DefaultTokenPolicy<Client, User>(clock),
                 Generator = new OpaqueTokenGenerator<Client, User>(),
                 TokenEndpoint = endpoint
             },
-            RefreshToken = new(), Clock = clock
+            RefreshToken = new(),
+            Clock = clock
         });
         var token = new Token<Client, User>(new("initial"), client, user) { Scope = Scope.Parse("read write") };
         await inner.SaveRefreshTokenAsync(new(token, new("renew")) { FamilyId = "family", FamilyCreatedAt = clock.GetUtcNow() }, ct).ConfigureAwait(true);
