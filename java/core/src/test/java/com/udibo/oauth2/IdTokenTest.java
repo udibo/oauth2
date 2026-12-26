@@ -140,6 +140,28 @@ class IdTokenTest {
   }
 
   @Test
+  void diagnosesIssuerAndClockWithoutClaimValues() throws Exception {
+    var wrong = refused(token(sign(with(c -> c.put("iss", "https://other.example")))), null);
+    assertEquals(
+        "upstream server_error: ID token issuer does not match the configured issuer",
+        wrong.getMessage());
+    for (String claim : List.of("iat", "nbf")) {
+      var early =
+          refused(
+              token(
+                  sign(
+                      with(c -> {
+                        c.put(claim, NOW + 300);
+                        c.put("exp", NOW + 600);
+                      }))),
+              null);
+      assertEquals(
+          "upstream server_error: ID token is not valid yet. Check the client and provider clocks.",
+          early.getMessage());
+    }
+  }
+
+  @Test
   void acceptsAnIssuerSignedTokenForThisClient() throws Exception {
     DirectClient client = client();
     Map<String, Object> claims =

@@ -69,7 +69,7 @@ final readonly class ProviderConfig
             if ($signingKey !== null) {
                 throw new \InvalidArgumentException('Missing signing key');
             }
-            foreach (self::strings($data->signingAlgorithms ?? ['ES256']) as $alg) {
+            foreach (self::strings($data->signingAlgorithms ?? ['ES256', 'RS256']) as $alg) {
                 $current[] = SigningKey::generate(SigningAlgorithm::from($alg));
             }
         } else {

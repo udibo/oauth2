@@ -1,21 +1,85 @@
 """Offline checks for the published example runner."""
 
 import json
+import shutil
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
+from zipfile import ZipFile
 
 from published import (
     CHECKS,
     DOWNLOAD,
+    GO_MODULE,
     Consumer,
     check,
     check_nuget,
     check_rust_version,
+    go_guides,
     sample_from_error,
 )
+
+
+@unittest.skipUnless(shutil.which("go"), "requires Go")
+class GoGuidesTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.consumer = Consumer("go", root / "consumer")
+        self.consumer.cwd.mkdir()
+        self.consumer.docs = root / "main"
+        self.consumer.version = "v0.1.0"
+        guides = self.consumer.docs / "docs/guides"
+        guides.mkdir(parents=True)
+        (guides / "guide.md").write_text("<!-- example: docs/new_test.go/TestNew -->\n")
+        (self.consumer.docs / "api.go").write_text("package oauth2\nfunc Next() {}\n")
+        # Serve a real Go module offline, without any examples or Next.
+        proxy = root / "proxy"
+        versions = proxy / GO_MODULE / "@v"
+        versions.mkdir(parents=True)
+        mod = f"module {GO_MODULE}\n\ngo 1.20\n"
+        (versions / "v0.1.0.mod").write_text(mod)
+        (versions / "v0.1.0.info").write_text(
+            '{"Version":"v0.1.0","Time":"2025-01-01T00:00:00Z"}'
+        )
+        with ZipFile(versions / "v0.1.0.zip", "w") as package:
+            package.writestr(f"{GO_MODULE}@v0.1.0/go.mod", mod)
+            package.writestr(
+                f"{GO_MODULE}@v0.1.0/api.go", "package oauth2\nfunc Released() {}\n"
+            )
+        self.consumer.env.update(
+            GOPROXY=proxy.as_uri(),
+            GOMODCACHE=str(root / "cache"),
+            GOSUMDB="off",
+            GOTOOLCHAIN="local",
+            GOFLAGS="-modcacherw",
+            GONOPROXY="none",
+        )
+
+    def sample(self, name):
+        (self.consumer.docs / "docs/new_test.go").write_text(
+            f'package docs_test\nimport ("testing"; "{GO_MODULE}")\n'
+            f"func TestNew(t *testing.T) {{ oauth2.{name}() }}\n"
+        )
+        go_guides(self.consumer)
+
+    def test_new_example_runs_with_released_api(self):
+        self.sample("Released")
+
+    def test_unreleased_function(self):
+        with self.assertRaisesRegex(RuntimeError, "undefined: oauth2.Next"):
+            self.sample("Next")
+        self.assertIn(
+            "guide is ahead of the package: oauth2.Next", self.consumer.sample
+        )
+
+    def test_broken_sample(self):
+        with self.assertRaisesRegex(RuntimeError, "undefined: oauth2.Typo"):
+            self.sample("Typo")
+        self.assertEqual(self.consumer.sample, "guide.md (docs/new_test.go)")
 
 
 class RunnerTest(unittest.TestCase):

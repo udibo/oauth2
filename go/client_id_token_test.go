@@ -63,25 +63,25 @@ func TestVerifyIDToken(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte("access"))
 	for _, tc := range []struct {
-		name, key      string
-		value          any
-		typ            string
-		wrongKey, want bool
+		name, key, hint string
+		value           any
+		typ             string
+		wrongKey, want  bool
 	}{
 		{name: "valid", want: true}, {name: "audience array", key: "aud", value: []string{"web"}, want: true},
 		{name: "bound access", key: "at_hash", value: base64.RawURLEncoding.EncodeToString(hash[:16]), want: true},
 		{name: "fractional expiry", key: "exp", value: 1000.5, want: true},
-		{name: "issuer", key: "iss", value: "https://other.example"}, {name: "audience", key: "aud", value: "other"},
+		{name: "issuer", key: "iss", value: "https://other.example", hint: "configured issuer"}, {name: "audience", key: "aud", value: "other"},
 		{name: "extra audience", key: "aud", value: []string{"web", "other"}}, {name: "party", key: "azp", value: "other"},
 		{name: "subject", key: "sub", value: ""}, {name: "expired by the tolerance", key: "exp", value: 880}, {name: "absent exp", key: "exp"},
 		{name: "expired within the tolerance", key: "exp", value: 881, want: true},
-		{name: "missing iat", key: "iat"}, {name: "issued ahead beyond the tolerance", key: "iat", value: 1121}, {name: "not yet valid beyond the tolerance", key: "nbf", value: 1121},
+		{name: "missing iat", key: "iat"}, {name: "issued ahead beyond the tolerance", key: "iat", value: 1300, hint: "clocks"}, {name: "not yet valid beyond the tolerance", key: "nbf", value: 1121, hint: "clocks"},
 		{name: "issued ahead within the tolerance", key: "iat", value: 1120, want: true}, {name: "valid from within the tolerance", key: "nbf", value: 1120, want: true},
 		{name: "missing nonce", key: "nonce"}, {name: "wrong nonce", key: "nonce", value: "another"},
 		{name: "wrong access binding", key: "at_hash", value: "wrong"}, {name: "access token type", typ: "at+jwt"}, {name: "foreign signature", wrongKey: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			claims := map[string]any{"iss": srv.URL, "aud": "web", "sub": "user", "iat": 800, "exp": 1200, "nonce": "expected"}
+			claims := map[string]any{"iss": srv.URL, "aud": "web", "sub": "user", "iat": 800, "exp": 1800, "nonce": "expected"}
 			if tc.key != "" {
 				if tc.value == nil {
 					delete(claims, tc.key)
@@ -99,6 +99,9 @@ func TestVerifyIDToken(t *testing.T) {
 			}
 			raw := signIDToken(t, signingKey, typ, claims)
 			got, err := client.VerifyIDToken(t.Context(), &oauth2.ClientToken{IDToken: oauth2.MustSecret(raw), AccessToken: oauth2.MustSecret("access")}, "expected")
+			if tc.hint != "" && (err == nil || !errors.Is(err, oauth2.ErrInvalidIDToken) || !strings.Contains(err.Error(), tc.hint) || strings.Contains(err.Error(), "other.example")) {
+				t.Errorf("expected %q in diagnostic, got %v", tc.hint, err)
+			}
 			if (err == nil) != tc.want || (got != nil) != tc.want {
 				t.Fatal("ID token acceptance", err)
 			}

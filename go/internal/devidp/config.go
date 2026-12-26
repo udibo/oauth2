@@ -180,37 +180,37 @@ func (c *config) validate() error {
 	}
 	return nil
 }
-func (c config) keys(env string) (*oauth2.SigningKeys, error) {
+func (c config) keys(env string) (*oauth2.SigningKeys, []string, error) {
 	raw := c.SigningKey
 	if env != "" {
 		raw = []byte(env)
 	} else if len(raw) > 0 && c.Algorithms != nil {
-		return nil, errors.New("choose signingKey or signingAlgorithms")
+		return nil, nil, errors.New("choose signingKey or signingAlgorithms")
 	}
 	var keys []jose.JSONWebKey
 	if len(raw) > 0 {
 		items := []json.RawMessage{raw}
 		if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("[")) {
 			if err := json.Unmarshal(raw, &items); err != nil {
-				return nil, errors.New("invalid signing key list")
+				return nil, nil, errors.New("invalid signing key list")
 			}
 		}
 		for _, item := range items {
 			k, err := oauth2.ImportSigningKey(item)
 			if err != nil {
-				return nil, errors.New("invalid private signing key")
+				return nil, nil, errors.New("invalid private signing key")
 			}
 			keys = append(keys, k)
 		}
 	} else {
 		algs := c.Algorithms
 		if algs == nil {
-			algs = []string{"ES256"}
+			algs = []string{"ES256", "RS256"}
 		}
 		for _, alg := range algs {
 			k, err := oauth2.GenerateSigningKey(alg)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			keys = append(keys, k)
 		}
@@ -218,9 +218,14 @@ func (c config) keys(env string) (*oauth2.SigningKeys, error) {
 	for _, v := range c.Clients {
 		for _, alg := range []string{v.AccessAlg, v.IDAlg} {
 			if alg != "" && !slices.ContainsFunc(keys, func(k jose.JSONWebKey) bool { return alg == k.Algorithm }) {
-				return nil, fmt.Errorf("missing signing algorithm for client %q", v.ID)
+				return nil, nil, fmt.Errorf("missing signing algorithm for client %q", v.ID)
 			}
 		}
 	}
-	return oauth2.NewSigningKeys(keys...)
+	algorithms := make([]string, len(keys))
+	for i, key := range keys {
+		algorithms[i] = key.Algorithm
+	}
+	signingKeys, err := oauth2.NewSigningKeys(keys...)
+	return signingKeys, algorithms, err
 }

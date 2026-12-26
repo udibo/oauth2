@@ -31,7 +31,7 @@ final readonly class DirectClient
      * Use discovery or supply fixed endpoints for one expected issuer.
      * For a machine client pass null for both requests and redirectUri.
      * Supply only the endpoints you use. A signed ID token always requires JWKS.
-     * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
+     * Use a trusted JWKS cache isolated to this transport policy. Issuer key sets stay fresh for up to one hour.
      * @param \Psr\SimpleCache\CacheInterface|null $jwksCache Issuer key cache. Without it the key set is kept only
      *     in this process, which under PHP-FPM means one fetch per request that verifies a token.
      * @param list<string> $idTokenAlgorithms Local allowlist for ID and logout tokens, intersected with discovery metadata.
@@ -122,6 +122,16 @@ final readonly class DirectClient
     public function usesDpop(): bool
     {
         return $this->dpop !== null;
+    }
+
+    private static function idTokenError(\Throwable $cause): OAuth2Error
+    {
+        $message = match ($cause->getMessage()) {
+            IdTokenVerifier::ISSUER_MISMATCH => IdTokenVerifier::ISSUER_MISMATCH,
+            IdTokenVerifier::NOT_YET_VALID => IdTokenVerifier::NOT_YET_VALID,
+            default => 'The ID token did not verify.',
+        };
+        return OAuth2Error::upstream(ErrorCode::ServerError, $message, $cause);
     }
 
     private function metadata(): \stdClass
@@ -357,7 +367,7 @@ final readonly class DirectClient
             $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms, $this->keyMemo);
             return $verifier->claims($idToken, $metadata->jwks_uri, $algorithms)[0];
         } catch (\Throwable $cause) {
-            throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
+            throw self::idTokenError($cause);
         }
     }
 
@@ -695,7 +705,7 @@ final readonly class DirectClient
                     $sid = $verifiedSid;
                 }
             } catch (\Throwable $cause) {
-                throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
+                throw self::idTokenError($cause);
             }
         }
         return [new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject, $sid), $raw];

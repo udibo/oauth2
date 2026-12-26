@@ -25,7 +25,7 @@
  * @module
  */
 
-import { timingSafeEqual } from "node:crypto";
+import { passwordDigestsEqual } from "./_password-equal.ts";
 
 import { decodeBase64 } from "../utils/_encoding.ts";
 
@@ -438,7 +438,7 @@ export function pbkdf2Verifier(
       );
       const derived = new Uint8Array(bits);
       if (derived.length !== parsed.expected.length) return false;
-      return timingSafeEqual(derived, parsed.expected);
+      return await passwordDigestsEqual(derived, parsed.expected);
     },
   };
 }

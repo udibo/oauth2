@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.1
+
+- fix: return invalid_grant when a replay revokes a token before its read-back (#1721)
+- fix: validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718)
+
 ## 0.3.0
 
 - feat(csharp): bind authorization codes to dpop_jkt (#1664)

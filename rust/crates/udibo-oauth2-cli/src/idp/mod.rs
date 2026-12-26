@@ -143,10 +143,10 @@ fn resolve_signing_keys(
         let value = Value::Array(keys.iter().cloned().map(Value::Object).collect());
         return Ok((import_signing_keys(&value)?, "the config file"));
     }
-    let algorithms = config
-        .signing_algorithms
-        .clone()
-        .unwrap_or_else(|| vec![udibo_oauth2::models::SigningAlgorithm::Es256]);
+    let algorithms = config.signing_algorithms.clone().unwrap_or_else(|| {
+        use udibo_oauth2::models::SigningAlgorithm;
+        vec![SigningAlgorithm::Es256, SigningAlgorithm::Rs256]
+    });
     let keys = algorithms
         .into_iter()
         .map(|alg| SigningKey::generate(alg).map_err(|error| CommandError::new(error.to_string())))
@@ -254,6 +254,15 @@ fn banner(
             listening.url
         ),
         format!("JWKS: {}/jwks", listening.url),
+        format!(
+            "ID token algorithms: {} (default {}, client option idTokenSignedResponseAlg)",
+            keys.iter()
+                .map(|key| key.alg().to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+            keys.first()
+                .map_or_else(|| "none".to_owned(), |key| key.alg().to_string())
+        ),
         format!(
             "Signing {}: {} ({key_list})",
             if keys.len() == 1 { "key" } else { "keys" },

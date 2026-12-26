@@ -111,7 +111,7 @@ module Udibo
           raise ArgumentError, "expected a request factory with server-side storage"
         end
 
-        @pending = auth_request_storage || MemoryBrowserRequests.new
+        @pending = auth_request_storage || MemoryBrowserRequests.new(clock: clock)
         @issuer = issuer.dup.freeze
         @client_id = client_id.dup.freeze
         @settings = { client_secret: client_secret,
@@ -275,7 +275,7 @@ module Udibo
       end
 
       def new_client
-        BrowserClient.new(auth_request_storage: MemoryAuthRequestStorage.new,
+        BrowserClient.new(auth_request_storage: MemoryAuthRequestStorage.new(clock: @clock),
                           refresh_token_storage: MemoryRefreshTokenStorage.new,
                           issuer: @issuer, client_id: @client_id, **@settings)
       end
@@ -459,17 +459,23 @@ module Udibo
 
       def sign_out(request, params, id, session)
         target = @origin + return_to(params)
-        if @cookies
-          target = session.client.sign_out(target, @rp) if session
-        elsif session
+        if @cookies || !session
+          target = logout_target(request, session, target)
+        else
           key = Secret.new(id.to_s)
           @sessions.with_refresh_lock(key) do
             current = lookup(id)
             @sessions.destroy(key)
-            target = current.client.sign_out(target, @rp) if current
+            target = logout_target(request, current, target)
           end
         end
         redirect(target, [cookie("session", "", 0)], status: request.method == "POST" ? 303 : 302)
+      end
+
+      def logout_target(request, session, target)
+        return target unless session || (@rp && (!@csrf || same_origin?(request)))
+
+        (session&.client || new_client).sign_out(target, @rp)
       end
 
       def signed_out

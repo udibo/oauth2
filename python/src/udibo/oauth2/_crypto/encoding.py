@@ -3,12 +3,13 @@
 The lenient decoders accept what the TypeScript ones accept (up to two ``=``
 of padding for base64, non-zero trailing bits); the canonical ones are for
 JWS, where RFC 7515 requires unpadded base64url with zero trailing bits.
-Every decoder raises :class:`ValueError` on input it refuses and never uses
-:func:`base64.b64decode`, whose leniency differs.
+Every decoder raises :class:`ValueError` on input it refuses. Validate the
+alphabet and length before using the standard library's permissive decoder.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 from typing import Final
 
@@ -94,11 +95,14 @@ def decode_base64(text: str) -> bytes:
 
 def encode_base64url(data: bytes) -> str:
     """Unpadded base64url."""
-    return _encode_bits(data, _BASE64URL, 6)
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
 def decode_base64url(text: str) -> bytes:
     """Base64url; padding optional, trailing bits ignored (TypeScript ``decodeBase64Url``)."""
+    # Keep the original padding rules and error messages for other inputs.
+    if len(text) % 4 != 1 and _BASE64URL_ALPHABET.fullmatch(text):
+        return base64.urlsafe_b64decode(_pad(text, 4))
     return _decode_bits(
         text,
         _BASE64URL_LOOKUP,
@@ -145,7 +149,7 @@ def decode_canonical_base64url(value: str) -> bytes:
     """Decode canonical unpadded base64url, or raise :class:`ValueError`."""
     if not is_canonical_base64url(value):
         raise ValueError("not canonical unpadded base64url")
-    return decode_base64url(value)
+    return base64.urlsafe_b64decode(_pad(value, 4))
 
 
 def is_canonical_compact_jws(value: str) -> bool:

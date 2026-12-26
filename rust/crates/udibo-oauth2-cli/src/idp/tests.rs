@@ -77,7 +77,7 @@ fn takes_signing_keys_from_the_environment_then_the_config_then_generates() {
     assert_eq!((keys[0].kid(), source), (key.kid(), "the config file"));
 
     config.signing_key = None;
-    config.signing_algorithms = Some(vec![SigningAlgorithm::Es256, SigningAlgorithm::Rs256]);
+    assert!(config.signing_algorithms.is_none());
     let (keys, source) = resolve_signing_keys(&config, None).unwrap();
     let algorithms: Vec<SigningAlgorithm> = keys.iter().map(SigningKey::alg).collect();
     assert_eq!(

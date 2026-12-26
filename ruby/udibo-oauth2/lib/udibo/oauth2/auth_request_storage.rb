@@ -75,9 +75,10 @@ module Udibo
       # Set the maximum number of outstanding states for this client.
       # @example
       #   Udibo::OAuth2::MemoryAuthRequestStorage.new(limit: 20)
-      def initialize(limit: 100)
+      def initialize(limit: 100, clock: Clock.new)
         raise ArgumentError, "invalid state limit" unless limit.is_a?(Integer) && limit.positive?
 
+        @clock = clock
         @limit = limit
         @lock = Mutex.new
         @records = {}
@@ -92,7 +93,15 @@ module Udibo
         key = digest(state)
         snapshot = record.transform_values { |v| v.is_a?(String) || v.is_a?(Time) ? v.dup.freeze : v }.freeze
         @lock.synchronize do
+          if @records.size >= @limit && snapshot[:created_at].is_a?(Time) && snapshot[:created_at] <= @clock.now - 600
+            return nil
+          end
+
           @records.delete(key)
+          if @records.size >= @limit
+            cutoff = @clock.now - 600
+            @records.delete_if { |_, row| row[:created_at].is_a?(Time) && row[:created_at] <= cutoff }
+          end
           @records.shift while @records.size >= @limit
           @records[key] = snapshot
         end

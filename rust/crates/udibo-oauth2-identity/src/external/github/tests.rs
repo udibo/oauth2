@@ -189,6 +189,14 @@ fn selects_the_verified_primary_email_from_user_emails() {
     );
     assert_eq!(profile.raw["login"], "octocat");
     assert!(profile.raw["emails"].is_array());
+    for url in [GITHUB_USER_URL, GITHUB_EMAILS_URL] {
+        let get = http
+            .sent()
+            .into_iter()
+            .find(|sent| sent.url == url)
+            .unwrap();
+        assert_eq!(get.header("user-agent").as_deref(), Some("udibo-oauth2"));
+    }
     let token = token_request(&http);
     assert_eq!(token.header("accept").as_deref(), Some("application/json"));
     assert_eq!(token.form("client_id").as_deref(), Some(CLIENT_ID));

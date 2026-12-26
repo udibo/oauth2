@@ -68,7 +68,9 @@ func (r GrantRequest) RequestedScope() (Scope, error) {
 }
 
 // ServerGrant handles one grant type at the token endpoint. Exchange receives
-// an authenticated client and returns the token to issue, or an *Error.
+// an authenticated client and returns the token to issue, or an *Error. A token
+// bound to a DPoP key must already be saved in ServerServices.Tokens: the
+// server reads it back and refuses it when the store lost the key.
 type ServerGrant interface {
 	GrantType() GrantType
 	Exchange(context.Context, ServerServices, *AuthenticatedClient, GrantRequest) (*Token, error)
@@ -598,7 +600,13 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 			return nil, errors.New("grant returned no access token")
 		}
 		if req.Confirmation != nil && (tok.Confirmation == nil || *req.Confirmation != *tok.Confirmation) {
-			return nil, errors.New("grant discarded requested DPoP binding")
+			_, err := services.Tokens.Revoke(ctx, tok.AccessToken.Expose(), AccessTokenHint)
+			return nil, bindingLost("grant discarded requested DPoP binding", err)
+		}
+		if typ != TokenExchangeGrantType {
+			if err := checkStoredBinding(ctx, services.Tokens, tok, typ); err != nil {
+				return nil, err
+			}
 		}
 		result := map[string]any{"access_token": tok.AccessToken.Expose(), "token_type": "Bearer"}
 		if typ == TokenExchangeGrantType {

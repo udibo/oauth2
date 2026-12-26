@@ -87,6 +87,9 @@ public final class DirectClient {
   private final @Nullable DpopKey dpopKey;
   private final Set<String> idTokenAlgorithms;
   private volatile @Nullable IdKeys idKeys;
+  private volatile @Nullable TokenNonce tokenNonce;
+
+  private record TokenNonce(String endpoint, String value) {}
 
   private static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
 
@@ -671,9 +674,13 @@ public final class DirectClient {
     } catch (OAuth2Exception e) {
       throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
     }
-    if (claims == null
-        || !(claims.get("iss") instanceof String iss && acceptedIssuer(iss, origin))
-        || !(claims.get("sub") instanceof String sub && !sub.isEmpty())
+    if (claims == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    if (!(claims.get("iss") instanceof String iss && acceptedIssuer(iss, origin))) {
+      throw new InvalidIdTokenException("ID token issuer does not match the configured issuer");
+    }
+    if (!(claims.get("sub") instanceof String sub && !sub.isEmpty())
         || !Claims.hasAudience(claims.get("aud"), List.of(clientId))
         || (claims.get("events") instanceof Map<?, ?> events && events.get(LOGOUT_EVENT) != null)) {
       throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
@@ -700,16 +707,20 @@ public final class DirectClient {
     Instant now = Instant.ofEpochSecond(clock.instant().getEpochSecond());
     Instant issued = Claims.numericDate(claims.get("iat"));
     Instant expires = Claims.numericDate(claims.get("exp"));
-    if (issued == null
-        || expires == null
-        || issued.isAfter(now)
-        || !expires.isAfter(issued)
-        || !now.isBefore(expires)) {
+    if (issued != null && issued.isAfter(now)) {
+      throw new InvalidIdTokenException(
+          "ID token is not valid yet. Check the client and provider clocks.");
+    }
+    if (issued == null || expires == null || !expires.isAfter(issued) || !now.isBefore(expires)) {
       throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
     }
     if (claims.containsKey("nbf")) {
       Instant nbf = Claims.numericDate(claims.get("nbf"));
-      if (nbf == null || nbf.isAfter(now)) {
+      if (nbf != null && nbf.isAfter(now)) {
+        throw new InvalidIdTokenException(
+            "ID token is not valid yet. Check the client and provider clocks.");
+      }
+      if (nbf == null) {
         throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
       }
     }
@@ -2023,22 +2034,25 @@ public final class DirectClient {
     }
     DpopKey key = form != null && form.containsKey("grant_type") ? dpopKey : null;
     HttpHeaders headers = builder.build().headers();
-    String nonce = null;
+    TokenNonce saved = tokenNonce;
+    String nonce = saved != null && saved.endpoint().equals(target) ? saved.value() : null;
     for (int attempt = 0; ; attempt++) {
       if (key != null) {
         builder.headers(
             headers.toBuilder().set("DPoP", key.proof(method, target, null, nonce, clock)).build());
       }
       HttpResponse response = transmit(builder.build(), limit);
-      if (key != null && attempt == 0 && (response.status() == 400 || response.status() == 401)) {
+      if (key != null) {
         List<String> nonces = response.headers().all("DPoP-Nonce");
-        Map<String, @Nullable Object> fields = jsonObject(response);
-        if (nonces.size() == 1
-            && !nonces.get(0).isEmpty()
-            && fields != null
-            && "use_dpop_nonce".equals(fields.get("error"))) {
+        if (nonces.size() == 1 && !nonces.get(0).isEmpty()) {
           nonce = nonces.get(0);
-          continue;
+          tokenNonce = new TokenNonce(target, nonce);
+          if (attempt == 0 && (response.status() == 400 || response.status() == 401)) {
+            Map<String, @Nullable Object> fields = jsonObject(response);
+            if (fields != null && "use_dpop_nonce".equals(fields.get("error"))) {
+              continue;
+            }
+          }
         }
       }
       return response;

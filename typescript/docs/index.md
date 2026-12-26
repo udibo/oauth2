@@ -9,6 +9,10 @@ To try the OAuth 2.0 client in JavaScript or TypeScript,
 The app uses `DirectClient` to discover the local issuer's endpoints.
 For a service without a browser, [call an API from a Node.js worker](quickstart.md#call-an-api-from-a-nodejs-worker).
 
+To sign in and call a separate JWT-protected API on your own machine, choose
+[Cloudflare Workers](guides/cloudflare-workers.md), [Deno](guides/deno.md)
+or [Bun](guides/bun.md). All three use the local identity provider.
+
 ## Use Udibo's identity service
 
 Udibo hosts the sign-in flow and issues tokens. Your app handles its callback,

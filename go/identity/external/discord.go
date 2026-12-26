@@ -25,8 +25,9 @@ func NewDiscordProvider(o DiscordOptions) (Provider, error) {
 		scopes = []string{"identify", "email"}
 	}
 	return NewOAuth2Provider(OAuth2Options{ID: "discord", DisplayName: "Discord", ClientID: o.ClientID, ClientSecret: o.ClientSecret,
-		DefaultScopes: scopes, Transport: o.Transport, AuthorizationEndpoint: "https://discord.com/oauth2/authorize",
-		TokenEndpoint: "https://discord.com/api/oauth2/token", UserInfoEndpoint: "https://discord.com/api/users/@me", MapProfile: discordProfile})
+		DefaultScopes: scopes, Transport: o.Transport, Issuer: "https://discord.com", RequireIssuer: true, UsesPKCE: true,
+		AuthorizationEndpoint: "https://discord.com/api/oauth2/authorize",
+		TokenEndpoint:         "https://discord.com/api/oauth2/token", UserInfoEndpoint: "https://discord.com/api/users/@me", MapProfile: discordProfile})
 }
 
 var (

@@ -6,6 +6,7 @@ module Udibo::OAuth2::Testing
     def self.parse: (Array[String]) -> Hash[String,String]
     def self.decode: (String) -> untyped
     class Provider
+      def algorithms: () -> Array[String]
       Client: untyped
       User: untyped
       CLAIMS: Hash[String,Array[String]]

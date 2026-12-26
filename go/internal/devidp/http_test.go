@@ -21,9 +21,12 @@ func TestDevelopmentProvider(t *testing.T) {
 	c.Issuer = "https://issuer.example"
 	c.Clients[0].Format = "jwt"
 	c.Clients[0].Audience = "api"
-	keys, err := c.keys("")
+	keys, algorithms, err := c.keys("")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if strings.Join(algorithms, ",") != "ES256,RS256" {
+		t.Fatalf("default signing algorithms: %v", algorithms)
 	}
 	clock := func() time.Time { return time.Unix(100000, 0) }
 	p, err := newProvider(t.Context(), c, clock, keys, "test-admin-credential")

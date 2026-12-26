@@ -161,6 +161,12 @@ module Udibo
         id = Secret.new(SecureRandom.urlsafe_base64(32))
         value = SessionRecord.snapshot(record)
         @lock.synchronize do
+          if @rows.size >= @limit
+            cutoff = @clock.now - @max_age
+            return id if value.fetch(:created_at) <= cutoff
+
+            @rows.delete_if { |_, row| row.fetch(:created_at) <= cutoff }
+          end
           @rows.shift while @rows.size >= @limit
           @rows[key(id)] = value
         end

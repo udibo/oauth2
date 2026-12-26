@@ -18,13 +18,15 @@ fragments:
       ok:
         url:
           origin: https://discord.com
-          path: /oauth2/authorize
+          path: /api/oauth2/authorize
           query:
             response_type: code
             client_id: harness-client
             redirect_uri: https://app.test/callback
             scope: { $space_set: identify email }
             state: { $type: string }
+            code_challenge: { $type: string }
+            code_challenge_method: S256
             nonce: { $absent: true }
         transient: { $type: string }
       events: []
@@ -44,17 +46,18 @@ fragments:
       redirect_uri: https://app.test/callback
       client_id: harness-client
       client_secret: harness-client-secret
+      code_verifier: { $type: string }
   user-request: &user-request
     method: GET
     url: https://discord.com/api/users/@me
     headers: { authorization: Bearer upstream-access-token-1 }
   finish: &finish
     call: external.finish
-    args: { params: { code: code-1, state: "${state}" }, transient: "${transient}" }
+    args: { params: { code: code-1, state: "${state}", iss: "https://discord.com" }, transient: "${transient}" }
 scenarios:
 
   - id: identity.external_discord.signs-in
-    title: A sign-in redeems the code with the client credentials and maps the user, preferring the global display name
+    title: The Discord issuer permits redemption with S256 PKCE and the client credentials
     configure: *discord
     steps:
       - *start
@@ -73,6 +76,26 @@ scenarios:
             raw: { username: nelly }
           events: []
           upstream: [*token-request, *user-request]
+
+  - id: identity.external_discord.iss-refused
+    title: A different issuer is refused before redemption
+    configure: *discord
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}", iss: "https://other.example" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_discord.missing-issuer
+    title: Discord advertises iss so a callback without it is refused before redemption
+    configure: *discord
+    steps:
+      - *start
+      - upstream: { <<: [*token, *user] }
+      - call: external.finish
+        args: { params: { code: code-1, state: "${state}" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
 
   - id: identity.external_discord.username-and-animated-avatar
     title: Without a global display name the username is the name, and an animated avatar is a gif
@@ -118,16 +141,6 @@ scenarios:
           "GET https://discord.com/api/users/@me": { json: { id: 80351110224678912, username: nelly } }
       - <<: *finish
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *user-request] }
-
-  - id: identity.external_discord.iss-refused
-    title: Discord sends no iss, so a callback carrying one is refused before the code is redeemed
-    configure: *discord
-    steps:
-      - *start
-      - upstream: { <<: [*token, *user] }
-      - call: external.finish
-        args: { params: { code: code-1, state: "${state}", iss: "https://discord.com" }, transient: "${transient}" }
-        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
 
   - id: identity.external_discord.user-error
     title: A refused user request is a provider error

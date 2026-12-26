@@ -53,6 +53,32 @@ final class Database
         }
     }
 
+    /** @return list<string> */
+    public static function columns(\PDO $db, string $table): array
+    {
+        $driver = $db->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'sqlite') {
+            $query = $db->prepare('SELECT name FROM pragma_table_info(?)');
+        } else {
+            $schema = $driver === 'mysql' ? 'DATABASE()' : 'current_schema()';
+            $query = $db->prepare("SELECT column_name FROM information_schema.columns WHERE table_schema = $schema AND table_name = ?");
+        }
+        $query->execute([$table]);
+        $columns = [];
+        foreach ($query->fetchAll(\PDO::FETCH_COLUMN) as $column) {
+            if (!is_string($column)) {
+                throw new \UnexpectedValueException('Invalid schema column');
+            }
+            $columns[] = $column;
+        }
+        return $columns;
+    }
+
+    public static function deadline(\DateTimeImmutable $time): int
+    {
+        return self::ms($time) + ((int) $time->format('u') % 1000 === 0 ? 0 : 1);
+    }
+
     public static function ms(\DateTimeImmutable $time): int
     {
         return $time->getTimestamp() * 1000 + (int) $time->format('v');
