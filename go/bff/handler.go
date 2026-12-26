@@ -666,8 +666,12 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 		status = http.StatusFound
 	}
 	target := h.opts.Origin + limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)
-	if h.opts.RPInitiatedLogout && s != nil {
-		target, err = h.opts.Client.EndSessionURL(r.Context(), target, s.Tokens.IDToken.Expose())
+	if h.opts.RPInitiatedLogout {
+		var hint string
+		if s != nil {
+			hint = s.Tokens.IDToken.Expose()
+		}
+		target, err = h.opts.Client.EndSessionURL(r.Context(), target, hint)
 		if err != nil {
 			return err
 		}

@@ -260,13 +260,15 @@ rules:
       at the token endpoint), clears the session cookie with the Path it was
       set with, and ends the session; without a session it revokes nothing.
       With RP-initiated logout on and an end_session_endpoint advertised it
-      redirects there with client_id and post_logout_redirect_uri, plus
-      id_token_hint when the session holds an ID token.
+      redirects there with client_id and post_logout_redirect_uri even when
+      the local session is gone. It sends id_token_hint only when the
+      session holds an ID token.
     checked_by:
       - bff.logout.post-ends-session
       - bff.logout.cleared-cookie-matches
       - bff.logout.end-session-redirect
       - bff.logout.without-session
+      - bff.logout.end-session-without-session
   - id: cookie-store
     rule: >-
       With the encrypted-cookie session store, a session survives sign-in

@@ -65,6 +65,26 @@ scenarios:
               client_id: bff
               post_logout_redirect_uri: "${origin}/"
 
+  - id: bff.logout.end-session-without-session
+    title: With RP-initiated logout on, a missing local session still redirects to the provider without an ID token hint
+    configure: { rp_initiated_logout: true }
+    steps:
+      - metadata: { end_session_endpoint: "${issuer}/end-session" }
+      - fake:
+          "POST /revoke": { status: 200 }
+      - browser: POST /auth/logout
+        initiator: same-origin
+        expect:
+          status: 303
+          location:
+            url: "${issuer}/end-session"
+            query:
+              id_token_hint: { $absent: true }
+              client_id: bff
+              post_logout_redirect_uri: "${origin}/"
+      - received: POST /revoke
+        expect: { count: 0 }
+
   - id: bff.logout.return-to-stays-on-origin
     title: A logout return_to on another site falls back to the origin's default in post_logout_redirect_uri
     configure: { rp_initiated_logout: true }
