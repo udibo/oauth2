@@ -314,10 +314,7 @@ fn sign_in_across(
 const SECRET: &str = "test-secret-at-least-32-bytes-long!!";
 
 fn shared_storages() -> Vec<(&'static str, Arc<dyn AuthRequestStorageFactory>)> {
-    let cookie = CookieOptions {
-        secure: Some(false),
-        ..CookieOptions::default()
-    };
+    let cookie = CookieOptions::default().with_secure(Some(false));
     vec![
         (
             "a shared memory store",

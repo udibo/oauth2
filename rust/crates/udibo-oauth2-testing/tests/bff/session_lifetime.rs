@@ -29,15 +29,13 @@ fn session_set_cookie(fixture: &Fixture, bff: Bff) -> String {
 }
 
 fn cookie(max_age: Option<CookieMaxAge>, name: Option<&str>) -> BffCookieOptions {
-    BffCookieOptions {
-        cookie: CookieOptions {
-            name: name.map(str::to_owned),
-            secure: Some(false),
-            ..CookieOptions::default()
-        },
-        max_age,
-        ..BffCookieOptions::default()
-    }
+    BffCookieOptions::default()
+        .with_cookie(
+            CookieOptions::default()
+                .with_name(name.map(str::to_owned))
+                .with_secure(Some(false)),
+        )
+        .with_max_age(max_age)
 }
 
 fn user() -> Map<String, Value> {

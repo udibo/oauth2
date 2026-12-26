@@ -360,11 +360,12 @@ fn supports_a_custom_header_name_and_value() {
     let app = App::new(
         fixture
             .csrf_bff()
-            .csrf(CsrfOptions {
-                enabled: true,
-                header_name: "X-Token-Handler".to_owned(),
-                header_value: Some("v1".to_owned()),
-            })
+            .csrf(
+                CsrfOptions::default()
+                    .with_enabled(true)
+                    .with_header_name("X-Token-Handler".to_owned())
+                    .with_header_value(Some("v1".to_owned())),
+            )
             .build()
             .unwrap(),
     );

@@ -22,14 +22,11 @@ use udibo_oauth2_testing::bff::{TestSession, create_test_session};
 use crate::{App, Fixture, Req, SESSION, cookie_value, fixture, fixture_with, json, run};
 
 fn app_cookie() -> BffCookieOptions {
-    BffCookieOptions {
-        cookie: CookieOptions {
-            name: Some("session_id".to_owned()),
-            secure: Some(false),
-            ..CookieOptions::default()
-        },
-        ..BffCookieOptions::default()
-    }
+    BffCookieOptions::default().with_cookie(
+        CookieOptions::default()
+            .with_name(Some("session_id".to_owned()))
+            .with_secure(Some(false)),
+    )
 }
 
 fn app_login_session(store: &MemorySessionStore) -> String {

@@ -115,13 +115,13 @@ use udibo_oauth2::client::DirectClient;
 use udibo_oauth2_axum::bff::tokio_spawn;
 
 fn local_bff(client: DirectClient, local_development_secret: &str) -> Result<Bff, Box<dyn std::error::Error>> {
-    let insecure = CookieOptions { secure: Some(false), ..CookieOptions::default() };
+    let insecure = CookieOptions::default().with_secure(Some(false));
     let pending = EncryptedCookieAuthRequestStorage::builder(local_development_secret)
         .cookie(insecure.clone())
         .build()?;
     let bff = Bff::builder(Arc::new(client), Arc::new(MemorySessionStore::new()), Arc::new(pending))
         .spawn(tokio_spawn())
-        .cookie(BffCookieOptions { cookie: insecure, ..BffCookieOptions::default() })
+        .cookie(BffCookieOptions::default().with_cookie(insecure))
         .build()?;
     Ok(bff)
 }
