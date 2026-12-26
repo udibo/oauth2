@@ -387,3 +387,24 @@ to the browser that started it.
 - **Introspection**: by default any confidential client may introspect any token. Set `CanIntrospect` if ordinary client credentials can reach the endpoint.
 
 Before deploying, work through the [deployment checklist](../../../docs/hardening-checklist.md).
+
+## Bind a code to a DPoP key
+
+With a DPoP replay store configured, send one `dpop_jkt` alongside PKCE
+at `/authorize`. Use the unpadded base64url SHA-256 JWK thumbprint of the
+public key. Malformed or repeated values give `invalid_request`. Redeem the
+code with a DPoP proof signed by that key. A missing proof or different
+key gives `invalid_grant`. A token form parameter cannot supply this binding.
+
+Persist `AuthorizationCode.DPoPJKT` exactly. The server reads it back before
+returning the code. Run `contracttest.DPoPAuthorizationCodes` to check the store.
+
+### Migrating positional code literals
+
+The optional `DPoPJKT` field changes the number of fields in
+`oauth2.AuthorizationCode`. If you supplied values without field names,
+name each field you set. For example, replace
+`oauth2.AuthorizationCode{subject, nil, false, value, "", "", "", "", "", nil, expiry}`
+with
+`oauth2.AuthorizationCode{GrantSubject: subject, Code: value, ExpiresAt: expiry}`.
+The empty thumbprint keeps the code unbound. Existing keyed literals still work.

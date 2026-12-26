@@ -107,3 +107,20 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 		})
 	}
 }
+
+// DPoPAuthorizationCodes verifies storage for servers that accept DPoP proofs.
+// Run it alongside AuthorizationCodes for each store used with DPoP.
+func DPoPAuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.AuthorizationCodeStore, oauth2.GrantSubject, oauth2.Clock)) {
+	t.Run("[contract:authorization-code-service/preserves-dpop-jkt-through-save]", func(t *testing.T) {
+		const thumbprint = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+		store, subject, now := factory(t)
+		code := oauth2.AuthorizationCode{Code: oauth2.MustSecret("bound-code"), GrantSubject: subject, ExpiresAt: now().Add(time.Minute), DPoPJKT: thumbprint}
+		if err := store.SaveAuthorizationCode(t.Context(), code); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetAuthorizationCode(t.Context(), code.Code.Expose())
+		if err != nil || got == nil || got.DPoPJKT != thumbprint {
+			t.Fatal("code store lost DPoP binding", err)
+		}
+	})
+}

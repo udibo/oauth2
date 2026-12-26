@@ -1,5 +1,4 @@
 # Contract cases Java lists but has not tagged yet, by the work that ports them.
 # The Java gate (ContractCoverageTest in java/testing) fails when an id is neither tagged
 # nor listed here, when a tag names no listed id, and when a listed id is tagged.
-ids:
-  - authorization-code-service/preserves-dpop-jkt-through-save #785
+ids: []

@@ -1,5 +1,5 @@
 //! External-provider (social sign-in) connectors: a storage-free flow that
-//! turns "Sign in with Google, GitHub or any OpenID Connect provider" into a
+//! turns "Sign in with Google, Microsoft, GitHub or any OpenID Connect provider" into a
 //! verified, normalized [`ExternalProfile`].
 //!
 //! The library stores nothing: the caller keeps the [`ExternalAuthTransient`]

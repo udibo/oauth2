@@ -264,7 +264,7 @@ func (s *AuthorizationServer) authorize(w http.ResponseWriter, r *http.Request) 
 	}
 	// Never echo a duplicate response parameter or pick between two values.
 	for name, v := range q {
-		if len(v) != 1 && name != "resource" {
+		if len(v) != 1 && name != "resource" && !(name == "dpop_jkt" && s.options.Replay != nil) {
 			_ = oauthFailure("invalid_request").Write(w, s.options.ErrorFormat)
 			return
 		}
@@ -384,6 +384,13 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if !validSubset(prompt, []string{"none", "login", "consent"}) || slices.Contains(prompt, "none") && len(prompt) != 1 {
 		return authorizationResult{}, oauthFailure("invalid_request")
 	}
+	var thumbprint string
+	if s.options.Replay != nil && q.Has("dpop_jkt") {
+		thumbprint = q.Get("dpop_jkt")
+		if len(q["dpop_jkt"]) != 1 || !validCodeThumbprint(thumbprint) {
+			return authorizationResult{}, authorizationError("invalid_request", "invalid dpop_jkt")
+		}
+	}
 	var requestedResource string
 	if grantResourcePolicy(s.options.AuthorizationCode.ResourcePolicy, s.options.Services.ResourcePolicy) != nil {
 		if requestedResource, err = ResourceIndicator(q); err != nil {
@@ -476,7 +483,7 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 	if err != nil {
 		return authorizationResult{}, err
 	}
-	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{Actor: approval.Actor, Resource: resource, GrantSubject: sub, RedirectURI: redirect, RedirectURIOmitted: !q.Has("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
+	code, err := s.saveApprovedCode(r.Context(), AuthorizationCode{DPoPJKT: thumbprint, Actor: approval.Actor, Resource: resource, GrantSubject: sub, RedirectURI: redirect, RedirectURIOmitted: !q.Has("redirect_uri"), Challenge: challenge, ChallengeMethod: method, Nonce: q.Get("nonce"), Authentication: approval.Authentication})
 	if err != nil {
 		return authorizationResult{}, err
 	}
@@ -541,7 +548,14 @@ func actorScope(scope Scope, actor *Actor) Scope {
 	return scope.Difference(offline)
 }
 
+func validCodeThumbprint(value string) bool {
+	return len(value) == 43 && canonicalBase64URL(value)
+}
+
 func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code AuthorizationCode) (*AuthorizationCode, error) {
+	if code.DPoPJKT != "" && (s.options.Replay == nil || !validCodeThumbprint(code.DPoPJKT)) {
+		return nil, oauthFailure("invalid_request")
+	}
 	expectedActor, err := copyActor(code.Actor)
 	if err != nil {
 		return nil, err
@@ -576,14 +590,14 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 	if err = store.SaveAuthorizationCode(ctx, code); err != nil {
 		return nil, err
 	}
-	if expectedActor != nil || code.Resource != "" || code.RedirectURIOmitted {
+	if code.DPoPJKT != "" || expectedActor != nil || code.Resource != "" || code.RedirectURIOmitted {
 		saved, err := store.GetAuthorizationCode(ctx, code.Code.Expose())
 		if err != nil {
 			return nil, err
 		}
-		if saved == nil || !sameActor(expectedActor, saved.Actor) || saved.Resource != code.Resource || saved.RedirectURI != code.RedirectURI || saved.RedirectURIOmitted != code.RedirectURIOmitted {
+		if saved == nil || saved.DPoPJKT != code.DPoPJKT || !sameActor(expectedActor, saved.Actor) || saved.Resource != code.Resource || saved.RedirectURI != code.RedirectURI || saved.RedirectURIOmitted != code.RedirectURIOmitted {
 			_, err = store.ConsumeAuthorizationCode(ctx, code.Code.Expose())
-			return nil, errors.Join(errors.New("authorization store lost the resource or redirect binding"), err)
+			return nil, errors.Join(errors.New("authorization store lost a code binding"), err)
 		}
 	}
 	return &code, nil
@@ -659,6 +673,9 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 	}
 	if err := checkBoundResource(grantResourcePolicy(g.ResourcePolicy, s.ResourcePolicy) != nil, r.Form, code.Resource); err != nil {
 		return refused(err)
+	}
+	if code.DPoPJKT != "" && (r.Confirmation == nil || r.Confirmation.Thumbprint != code.DPoPJKT) {
+		return refused(oauthFailure("invalid_grant"))
 	}
 	sub := code.GrantSubject
 	actor, err := copyActor(code.Actor)

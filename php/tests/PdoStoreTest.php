@@ -134,6 +134,27 @@ final class PdoStoreTest extends TestCase
         $this->connection()->exec('CREATE UNIQUE INDEX reject_next ON udibo_tokens (user_key)');
     }
 
+    public function testExchangesAuthorizationCodeSavedByComposerRelease023(): void
+    {
+        $this->users()->add(new User('u1', 'alice'), new Secret('test'));
+        $this->clients()->add(new ClientRegistration('client'));
+        $this->clock->set(new DateTimeImmutable('@1800000000'));
+        // The exact JSON bytes are part of the store contract. Only strip the file newline.
+        $payload = file_get_contents(__DIR__ . '/fixtures/authorization-code-0.2.3.json');
+        self::assertIsString($payload);
+        $this->connection()->prepare('INSERT INTO udibo_codes (code_hash, payload) VALUES (?, ?)')->execute([
+            hash('sha256', 'code'),
+            rtrim($payload, "\r\n"),
+        ]);
+        $store = $this->tokens();
+        $record = $store->authorizationCodes()->get('code');
+        self::assertNotNull($record);
+        self::assertNull($record->dpopJkt);
+        $token = new Udibo\OAuth2\Token(new Secret('access'), $record->client, $record->user, code: $record->code, codeVerifierHash: hash('sha256', 'proof'));
+        self::assertInstanceOf(Udibo\OAuth2\Store\Exchanged::class, $store->exchangeCode('code', $record, $token));
+        self::assertNotNull($this->tokens()->getToken('access'));
+    }
+
     protected function tokens(): Udibo\OAuth2\Store\PdoTokenStore
     {
         return new Udibo\OAuth2\Store\PdoTokenStore($this->connection(), $this->clients(), $this->users(), $this->clock);

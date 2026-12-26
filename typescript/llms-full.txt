@@ -37,9 +37,10 @@
   in your route before an identity flow. No provider means an unchallenged pass;
   reject a `"fail"` with `IdentityError("captcha_failed")`. Audit `degraded` and
   keep rate limits and lockout in place when a provider outage fails open.
-- Generic OIDC/Google connectors trust direct TLS exchange and validate ID-token
-  claims without signature verification. Apple verifies signatures and uses
-  form_post; its transient cookie requires SameSite=None; Secure. Never use these
+- Generic OIDC, Google, Microsoft and Apple connectors verify ID token
+  signatures and claims. Microsoft email is always unverified. Use the
+  provider and subject as the account key. Apple uses form_post and needs
+  SameSite=None and Secure on its transient cookie. Never use these
   connectors to accept arbitrary ID tokens from other channels.
 - Memory stores are development fixtures. EncryptedCookieSessionStore is stateless
   and cannot immediately revoke a copied cookie. Offline JWT validation cannot
@@ -14795,7 +14796,7 @@ has these limits:
 - **The Apple connector does not require `iss`.** It has no discovery step, and
   Apple does not advertise the parameter, so it refuses an `iss` other than
   `https://appleid.apple.com` but accepts a callback without one.
-- **The Microsoft connector (TypeScript only so far) checks `iss` twice.**
+- **The Microsoft connector checks `iss` twice.**
   Microsoft has one issuer per directory, so before redeeming the code it
   accepts any directory that `audience` allows, and afterwards requires the ID
   token's `iss`. Microsoft does not advertise the parameter today, so a callback
@@ -15100,10 +15101,10 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Every OIDC connector (generic, Google and Apple in every language, and Microsoft
-in TypeScript) verifies the ID token's signature against the provider's JWKS
-(ES256 or RS256) and refuses an unsecured token or one whose JWKS cannot be
-fetched. It checks `iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and
+In every language, the generic OIDC, Google, Apple and Microsoft connectors
+verify the ID token's signature against the provider's JWKS
+(ES256 or RS256) and refuse an unsecured token or one whose JWKS cannot be
+fetched. They check `iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and
 `exp`, `nbf` and `iat` with 120 seconds of clock tolerance. `acr` and
 `auth_time` are not checked. The connectors are still designed for a direct
 authorization-code exchange, not for ID tokens received out of band. Generic
@@ -15591,6 +15592,12 @@ semantic-release from Conventional Commits (see
 Upgrading from 0.104 or later? [Check which changes affect your
 application](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md). For 0.103 or earlier, start with
 [the cross-language upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
+
+If you use encrypted BFF cookies and upgrade from before 0.34.0, deploy
+all instances together or drain the old ones before switching traffic.
+The two versions cannot read each other's session or pending sign-in
+cookies, even with the same secret. Users must sign in again and restart
+any sign-in already in progress. See the [0.34.0 release notes](https://github.com/udibo/oauth2/blob/main/typescript/CHANGELOG.md).
 
 ### From 1.0
 

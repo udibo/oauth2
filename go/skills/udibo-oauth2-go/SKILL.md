@@ -73,7 +73,7 @@ go get github.com/udibo/oauth2/go@v0.23.0
   proxy to a separate API.
 - `.../go/identity`: sign-up, sign-in, MFA, email links and codes, rate limits
   and lockout over your database. `identity/passkey` adds WebAuthn and
-  `identity/external` adds Google, Apple, GitHub and other OpenID providers.
+  `identity/external` adds Google, Apple, Microsoft, GitHub and other OpenID providers.
 - `.../go/oauthtest`: an in-memory issuer, a settable clock and fixtures for
   tests. `.../go/contracttest`: the store contract suites.
 - Tokens, codes and secrets are `oauth2.Secret`. Printing one writes
