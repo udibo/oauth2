@@ -5,9 +5,17 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from published import Consumer, check_nuget, check_rust_version
+from published import (
+    CHECKS,
+    DOWNLOAD,
+    Consumer,
+    check,
+    check_nuget,
+    check_rust_version,
+    sample_from_error,
+)
 
 
 class RunnerTest(unittest.TestCase):
@@ -26,6 +34,82 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "found 2"):
             self.consumer.block(page.name, "rust", "example")
         self.assertIn("guide.md", self.consumer.sample)
+
+    @patch("published.time.sleep")
+    def test_download_retries_once_in_a_new_project(self, sleep):
+        projects = []
+
+        def fail(c):
+            projects.append(c.cwd)
+            c.version = "1.2.3"
+            c.sample = "README.md block 1"
+            c.run(
+                sys.executable,
+                "-c",
+                "raise SystemExit('download failed: private details')",
+            )
+
+        report = self.root / "failure.json"
+        with patch.dict(CHECKS, go=fail), self.assertRaises(SystemExit):
+            check("go", report)
+        self.assertEqual(len(set(projects)), 2)
+        sleep.assert_called_once()
+        self.assertEqual(
+            json.loads(report.read_text()),
+            {"version": "1.2.3", "sample": "README.md block 1"},
+        )
+
+    @patch("published.time.sleep")
+    def test_recovered_metadata_fetch_has_no_failure(self, sleep):
+        report = self.root / "failure.json"
+        fetch = Mock(side_effect=[TimeoutError(), None])
+        with patch.dict(CHECKS, go=fetch):
+            check("go", report)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertFalse(report.exists())
+
+    def test_registry_errors_only(self):
+        for diagnostic in (
+            "npm error code E404",
+            "failed to download from registry",
+            "NU1301",
+            "Could not GET https://repo.maven.apache.org",
+        ):
+            self.assertRegex(diagnostic, DOWNLOAD)
+        for diagnostic in (
+            "Downloaded a dependency\ncompiler error",
+            "go: downloading example.com/pkg\nundefined: app",
+            "panic at .cargo/registry/src/library.rs",
+            "localhost timed out",
+            "GET /notes 401 Unauthorized",
+            "GET http://127.0.0.1:3100/: connection refused",
+            "https://issuer.example returned 405 Method Not Allowed",
+        ):
+            self.assertNotRegex(diagnostic, DOWNLOAD)
+
+    def test_batch_label(self):
+        self.assertEqual(
+            sample_from_error(
+                "Rust guides", "test src/lib.rs - example (line 12) ... FAILED"
+            ),
+            "example (line 12)",
+        )
+        self.assertEqual(
+            sample_from_error("guide checks", "guides/sign-in-3.ts(2,1): error"),
+            "sign-in-3.ts",
+        )
+        self.assertEqual(
+            sample_from_error(
+                "C# guide checks", "api.md block 1\napi.md block 2\nfailed"
+            ),
+            "api.md block 2",
+        )
+
+    def test_application_failure_is_not_retried(self):
+        sample = Mock(side_effect=ValueError("wrong status"))
+        with patch.dict(CHECKS, go=sample), self.assertRaises(SystemExit):
+            check("go")
+        sample.assert_called_once()
 
     def test_warnings_do_not_change_package_versions(self):
         version = self.consumer.run(

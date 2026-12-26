@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: published-examples-${{ github.event_name }}
+  cancel-in-progress: false
+
 jobs:
   examples:
     name: Published examples (${{ matrix.language }})
@@ -59,4 +63,80 @@ jobs:
       - if: matrix.language == 'rust'
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Test the latest registry release in a temporary project
-        run: python3 scripts/published.py "${{ matrix.language }}"
+        run: python3 scripts/published.py "${{ matrix.language }}" --failure-report "$RUNNER_TEMP/${{ matrix.language }}.json"
+      - name: Record the outcome even if setup failed
+        if: always() && github.event_name == 'schedule'
+        run: |
+          file="$RUNNER_TEMP/${{ matrix.language }}.json"
+          if [ "${{ job.status }}" = success ]; then
+            echo '{"passed":true}' > "$file"
+          elif [ ! -s "$file" ]; then
+            echo '{"sample":"runner setup or interrupted check","version":"latest (unresolved)"}' > "$file"
+          fi
+      - name: Share the result without logs
+        if: always() && github.event_name == 'schedule'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.language }}
+          path: ${{ runner.temp }}/${{ matrix.language }}.json
+          retention-days: 3
+
+  report:
+    name: Track scheduled failures
+    needs: examples
+    if: always() && github.event_name == 'schedule' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - if: needs.examples.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: reports
+          merge-multiple: true
+      - name: Open, update or close the tracking issue
+        if: always() && !cancelled()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RESULT: ${{ needs.examples.result }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const { owner, repo } = context.repo;
+            const title = "Published package examples failed";
+            const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const issues = github.rest.issues;
+            const open = await github.paginate(issues.listForRepo, {
+              owner, repo, state: "open", per_page: 100,
+            });
+            const existing = open.find(i => !i.pull_request && i.title === title &&
+              i.user.login === "github-actions[bot]");
+            if (process.env.RESULT === "success") {
+              if (existing) {
+                await issues.createComment({owner, repo, issue_number: existing.number,
+                  body: `All published examples passed in [this run](${run}).`});
+                await issues.update({owner, repo, issue_number: existing.number, state: "closed"});
+              }
+              return;
+            }
+            if (process.env.RESULT !== "failure") return;
+            // Treat data from jobs running registry code as untrusted text.
+            const plain = value => String(value).replace(/[^a-zA-Z0-9._/ ()+:-]/g, " ").slice(0, 180);
+            const lines = [`[Scheduled run](${run}) failed.`, ""];
+            for (const language of ["typescript", "python", "go", "java", "csharp", "php", "ruby", "rust"]) {
+              try {
+                const {sample, version, passed} = JSON.parse(fs.readFileSync("reports/" + language + ".json", "utf8"));
+                if (passed === true) continue;
+                lines.push(`- ${language} \`${plain(version)}\` — \`${plain(sample)}\``);
+              } catch {
+                lines.push(`- ${language} — sample and version unavailable`);
+              }
+            }
+            const body = lines.join("\n");
+            if (existing) {
+              await issues.createComment({owner, repo, issue_number: existing.number, body});
+            } else {
+              await issues.create({owner, repo, title, body});
+            }
