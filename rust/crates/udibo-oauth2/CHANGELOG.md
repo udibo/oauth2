@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.8.1...udibo-oauth2-v0.9.0) - 2026-12-26
+
+### Added
+
+- *(rust)* add Microsoft sign-in ([#1641](https://github.com/udibo/oauth2/pull/1641))
+
+### Other
+
+- *(rust)* remove unused and repeated code ([#1635](https://github.com/udibo/oauth2/pull/1635))
+- link sign-up and stop pinning old releases ([#1626](https://github.com/udibo/oauth2/pull/1626))
+- stop releases that change nothing for users ([#1618](https://github.com/udibo/oauth2/pull/1618))
+
 ## [0.8.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.8.0...udibo-oauth2-v0.8.1) - 2026-12-24
 
 ### Fixed
