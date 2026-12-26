@@ -50,7 +50,8 @@ For a confidential client, keep the secret on the backend.
   `features.introspection.enabled` if the API checks opaque tokens by
   introspection. Restrict `features.introspection.allowedPolicy` to authorized
   callers. Register the application's `post_logout_redirect_uris`.
-- **Dex 2.46.1.** We tested refresh rotation with PostgreSQL. Request
+- **Dex 2.46.1.** With sessions off, refresh can stall inside Dex on SQLite
+  or memory. Use PostgreSQL or enable sessions. Request
   `offline_access` for refresh. For server sign-out,
   enable the experimental `DEX_SESSIONS_ENABLED=true` flag and register
   `postLogoutRedirectURIs` on the client. Check that discovery now advertises
@@ -61,6 +62,39 @@ For a confidential client, keep the secret on the backend.
   the API with the private admin endpoint `/admin/oauth2/introspect`.
   Keep it on a protected network. Never expose the admin API to browsers
   or use the admin URL as the issuer.
+- **authentik 2026.11.1.** Use the application issuer including its
+  trailing slash. Register both redirect URLs and select a signing
+  certificate. Enable the authorization code and refresh token grants,
+  include the `offline_access` scope mapping and request that scope.
+  Set the refresh token threshold to `seconds=0` to rotate on every use.
+  Introspection returned an active token without `token_type`. The API
+  reader rejects that response because the same endpoint accepts refresh
+  tokens. The default signed token also lacks the `at+jwt` type and
+  `client_id` required by the RFC 9068 reader.
+- **Authelia 4.39.28.** Get UserInfo from the OpenID configuration. The
+  OAuth metadata omits it. The local test used `/api/oidc/userinfo` with
+  Java's `endpoint("userinfo_endpoint", url)` and Go's `UserInfoEndpoint`.
+  In TypeScript use explicit `endpoints` from the trusted OpenID document,
+  including `userInfo` and `jwks`, and pin `expectedIssuer` to the configured
+  issuer. Check that the document's issuer matches before using the URLs.
+  Request `offline_access` for rotating refresh tokens. The provider does
+  not advertise an end-session URL.
+
+  For the API, configure `access_token_signed_response_alg: RS256` and
+  include the API identifier in the registered client's `audience` list.
+  Send that identifier as the `audience` parameter in the authorization
+  request too. Use the JWKS reader with the same issuer and API audience.
+  Introspection omits `token_type`, an optional field in RFC 7662 §2.2
+  that the introspection reader requires to distinguish access tokens
+  from refresh tokens.
+- **ZITADEL 4.23.2.** Register the callback and post-logout URLs, allow
+  the authorization code and refresh token grants, and request
+  `offline_access`. The tested project returned multiple ID-token
+  audiences. Check that every audience is trusted (OpenID Connect Core
+  §3.1.3.7). Java and Go default to a single audience. Their explicit
+  verification policies (`IdTokenAudiencePolicy.CONDITIONAL_AUTHORIZED_PARTY`
+  in Java and `ConditionalAuthorizedParty` in Go) can require a matching
+  `azp` for several audiences, but UserInfo repeats verification with the single-audience default.
 
 For a rotation test, sign in, publish the next public key, then switch
 signing keys while the application stays running. Keep the previous key

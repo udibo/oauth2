@@ -2,7 +2,7 @@
 
 Run a browser app on port 3100 and an orders API on port 3200, both on
 Cloudflare Workers through local Wrangler. A local Node identity provider on port 9000 signs the
-access token. You need no account or deployment. Allow about 15 minutes.
+access token. You need no account or deployment. Allow about 20 minutes.
 
 ## Set up
 
@@ -114,62 +114,24 @@ npx --no-install wrangler dev api/index.mjs --local --port 3200 --compatibility-
 
 ## Sign in through the app
 
-Save as `app/index.mjs`. The backend for frontend (BFF) handles the
+Copy [sessions.mjs](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/sessions.mjs)
+and [wrangler.json](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/wrangler.json)
+into `app/`. The binding is private to the Worker. Never expose the object
+handler as a public route. For an existing Wrangler project, add the
+`SESSIONS` binding and a new migration with an unused tag and
+`new_sqlite_classes` set to `["SessionObject"]`.
+
+Copy [index.mjs](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/index.mjs)
+into `app/`. The backend for frontend (BFF) handles the
 callback, refresh and proxy. Browser JavaScript receives the orders
-response and never handles the bearer token.
-
-```js
-import process from "node:process";
-import { Hono } from "hono";
-import { DirectClient } from "@udibo/oauth2/client";
-import {
-  EncryptedCookieAuthRequestStorage,
-  EncryptedCookieSessionStore,
-  HonoBff,
-} from "@udibo/oauth2/hono/bff";
-
-const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
-if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
-const client = new DirectClient({
-  issuer: "http://127.0.0.1:9000",
-  clientId: "web-app",
-  clientSecret: AUTH_CLIENT_SECRET,
-  redirectUri: "http://127.0.0.1:3100/auth/callback",
-});
-const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
-const cookie = { secure: false }; // Loopback HTTP only
-const bff = new HonoBff({
-  client,
-  scope: "openid profile orders:read",
-  cookie,
-  sessionStore: new EncryptedCookieSessionStore(keys),
-  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
-});
-const app = new Hono();
-app.route("/auth", bff.routes());
-app.get("/", (c) =>
-  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
-);
-app.get("/account", async (c) => {
-  c.header("Cache-Control", "no-store");
-  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
-  return c.html(`<button>Orders</button><pre></pre>
-    <a href="/auth/logout?return_to=/">Sign out</a>
-    <script>
-      document.querySelector("button").onclick = async () => {
-        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
-        document.querySelector("pre").textContent = await response.text();
-      };
-    </script>`);
-});
-app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
-export default app;
-```
+response and never handles the bearer token. The entry point exports
+`SessionObject`, reads the `SESSIONS` binding from `env` and passes
+`new DurableSessions(env.SESSIONS)` as the BFF session store.
 
 In terminal three start the app.
 
 ```sh
-cd app && npx --no-install wrangler dev index.mjs --local --port 3100 --compatibility-date 2026-12-17 --compatibility-flags=nodejs_compat --compatibility-flags=fetch_redirect_error
+cd app && npx --no-install wrangler dev --local --port 3100
 ```
 
 Open <http://127.0.0.1:3100/> and select **Sign in**. Enter
@@ -182,14 +144,33 @@ Stop all three commands with Ctrl+C.
 ## When two copies run
 
 Memory stores are wrong for Workers. A different isolate may handle the callback or the next request, and an isolate may disappear.
-Here the browser carries pending sign-in data and the session in encrypted
-HttpOnly cookies. Two copies of this app can read them with the same key
-and key context. Give each deployment its own key. Use HTTPS and restore
-secure cookies outside this loopback example.
+Use the [copyable Durable Object example](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/sessions.mjs)
+above. KV is unsuitable because two readers can both see an unspent value
+before either write becomes visible, and KV has no atomic compare-and-set.
 
-Cookies have size limits. A copied cookie can outlive sign-out, and two
-copies can race to refresh the same token. For immediate revocation or
-one refresh across instances, use a shared server-side `SessionStore`
-with `RefreshLockStore` and a stable session ID. Reread after locking
-and reject writes from an expired lock holder. See the
-[store tests](testing.md).
+The browser holds a random session ID. Each ID addresses one SQLite-backed
+object holding the session and its refresh lease. Reads reject expired
+sessions immediately and an alarm removes the record after 14 days.
+Sign-out deletes the record. A separate instance of the same class holds a
+ten-minute marker per pending state. A callback needs both the encrypted
+browser cookie and an atomic claim on that marker. All copies must share
+the namespace, cookie key and key context. Use HTTPS and secure cookies
+outside loopback.
+
+Keep `SessionClient` paired with `DurableSessions`. The client records
+its intent before contacting the provider. If the app stops after the
+provider answers but before saving the new token, the user must sign in
+again because the old refresh token is never retried. This conservative
+choice can also end a session on a network failure. Use a provider that
+rotates refresh tokens. This example has no subject index for back-channel logout.
+
+## Cost
+
+Local Wrangler needs no Cloudflare account or payment. As of December 26,
+2026, SQLite-backed Durable Objects qualify for Workers Free. The daily
+allowances include 100,000 object requests, 13,000 GB-s of duration,
+5 million rows read and 100,000 rows written, plus 5 GB total storage.
+One sign-in uses multiple operations. Lock polling and alarms count too.
+Workers Paid starts at USD 5 per account per month with usage charges
+above the included amounts. See Cloudflare's [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+and [Workers plans](https://developers.cloudflare.com/workers/platform/pricing/).

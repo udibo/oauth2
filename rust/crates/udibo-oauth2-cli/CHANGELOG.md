@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-cli-v0.10.1...udibo-oauth2-cli-v0.11.0) - 2026-12-26
+
+### Added
+
+- offer ES256 and RS256 in development identity providers ([#1762](https://github.com/udibo/oauth2/pull/1762))
+
 ## [0.10.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-cli-v0.10.0...udibo-oauth2-cli-v0.10.1) - 2026-12-26
 
 ### Other

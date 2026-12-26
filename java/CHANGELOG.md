@@ -7,6 +7,19 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.7.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.7.0) (2026-12-26)
+
+### Features
+
+- offer ES256 and RS256 in development identity providers (#1762) (59ec085d)
+
+### Bug fixes
+
+- explain ID token issuer mismatches and future timestamps after verification (#1779) (1afdace3)
+- finish sign-out when the provider omits its revocation endpoint (#1784) (6f1a1fa4)
+- retain updated DPoP nonces across token requests (#1772) (91cf0c7a)
+- return invalid_request instead of invalid_grant for refused exchange tokens (#1777) (023b5698)
+
 ## [Unreleased]
 
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
