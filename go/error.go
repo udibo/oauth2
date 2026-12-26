@@ -52,10 +52,27 @@ type ErrorOptions struct {
 
 // Error is a protocol error. Its diagnostic cause is available to errors.Is and errors.As.
 type Error struct {
-	problem   *httperror.Error
-	code, uri string
-	upstream  bool
-	protocol  *Error
+	problem           *httperror.Error
+	code, uri         string
+	upstream          bool
+	protocol          *Error
+	upstreamStatus    int
+	upstreamCode      string
+	retryAfterSeconds *int
+}
+
+// UpstreamStatus returns a refused permission check's HTTP status, or zero.
+func (e *Error) UpstreamStatus() int { return e.upstreamStatus }
+
+// UpstreamCode returns a refused permission check's short error identifier, or "".
+func (e *Error) UpstreamCode() string { return e.upstreamCode }
+
+// RetryAfterSeconds reports a single numeric delay supplied with a refusal.
+func (e *Error) RetryAfterSeconds() (int, bool) {
+	if e.retryAfterSeconds == nil {
+		return 0, false
+	}
+	return *e.retryAfterSeconds, true
 }
 
 // NewError creates a protocol error using the status and title in spec/errors.yaml.

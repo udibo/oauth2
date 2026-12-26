@@ -32,6 +32,11 @@ module Udibo
       #   Udibo::OAuth2::Error.new(code: "invalid_scope").headers
       attr_reader :headers
 
+      # Status, error identifier and numeric delay of a refused permission check.
+      # @example
+      #   Udibo::OAuth2::Error.new(code: "server_error").upstream_status
+      attr_reader :upstream_status, :upstream_code, :retry_after_seconds
+
       # Construct a local error using a recognized code.
       # @example
       #   Udibo::OAuth2::Error.new(code: "invalid_scope", message: "Unknown scope")
@@ -56,11 +61,25 @@ module Udibo
       # Wrap a failed exchange with another server. The result is never relayed.
       # @example
       #   Udibo::OAuth2::Error.upstream(code: "invalid_client")
-      def self.upstream(code:, message: nil, cause: nil)
+      def self.upstream(code:, message: nil, cause: nil, refusal: nil)
         error = Error.new(code: CATALOG.key?(code) ? code : "server_error", message: message, cause: cause)
         error.instance_variable_set(:@upstream, true)
+        error.send(:record_refusal, refusal) if refusal
         error
       end
+
+      def record_refusal(response)
+        @upstream_status = response.status
+        delays = response.values("retry-after")
+        @retry_after_seconds = delays.fetch(0).to_i if delays.one? && /\A[0-9]{1,9}\z/.match?(delays.fetch(0))
+        return if response.body.bytesize > 65_536
+
+        code = UniqueMembers.object(response.body)["error"]
+        @upstream_code = code if code.is_a?(String) && /\A[A-Za-z0-9_.-]{1,128}\z/.match?(code)
+      rescue JSON::ParserError, ArgumentError
+        nil
+      end
+      private :record_refusal
 
       # Preserve only the outermost local OAuth error.
       # @example

@@ -41,7 +41,10 @@ module Udibo
       rescue StandardError => e
         raise Error.upstream(code: "temporarily_unavailable", cause: e)
       end
-      raise Error.upstream(code: "temporarily_unavailable") if response.status >= 500
+      if response.status >= 400
+        code = response.status >= 500 ? "temporarily_unavailable" : "server_error"
+        raise Error.upstream(code: code, refusal: response)
+      end
 
       permission_answer(response, asked, target)
     rescue URI::InvalidURIError

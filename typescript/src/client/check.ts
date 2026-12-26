@@ -30,7 +30,12 @@ import { markUpstream } from "../_upstream.ts";
 
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
 import { defaultFetch } from "../utils/_default-fetch.ts";
-import { isJsonObject, receiveJson, sendGuarded } from "./_http.ts";
+import {
+  checkErrorCode,
+  isJsonObject,
+  receiveJson,
+  sendGuarded,
+} from "./_http.ts";
 
 const CHECK_ENDPOINT = "check endpoint";
 
@@ -157,19 +162,26 @@ export async function checkPermissions(
     },
     CHECK_ENDPOINT,
   );
-  if (response.status >= 500) {
-    await response.body?.cancel();
-    throw markUpstream(
-      new TemporarilyUnavailableError(
-        `check endpoint answered ${response.status}`,
-      ),
-    );
-  }
   if (!response.ok) {
-    await response.body?.cancel();
-    throw markUpstream(
-      new ServerError(`check request refused: ${response.status}`),
-    );
+    const error =
+      response.status >= 500
+        ? markUpstream(
+            new TemporarilyUnavailableError(
+              `check endpoint answered ${response.status}`,
+            ),
+          )
+        : markUpstream(
+            new ServerError(`check request refused: ${response.status}`),
+          );
+    const delay = response.headers.get("retry-after");
+    Object.defineProperties(error, {
+      upstreamStatus: { value: response.status },
+      upstreamCode: { value: await checkErrorCode(response) },
+      retryAfterSeconds: {
+        value: delay && /^[0-9]{1,9}$/.test(delay) ? Number(delay) : undefined,
+      },
+    });
+    throw error;
   }
   return readAnswer(await receiveJson(response, CHECK_ENDPOINT), options);
 }

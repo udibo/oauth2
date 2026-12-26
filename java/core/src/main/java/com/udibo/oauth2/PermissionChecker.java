@@ -94,12 +94,33 @@ public final class PermissionChecker {
       throw new UpstreamOAuth2Exception(
           ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "the check endpoint failed", null, e);
     }
-    if (response.status() >= 500) {
+    if (response.status() >= 400) {
+      int status = response.status();
+      List<String> delays = response.headers().all("Retry-After");
+      int seconds =
+          delays.size() == 1 && delays.get(0).matches("[0-9]{1,9}")
+              ? Integer.parseInt(delays.get(0))
+              : -1;
+      String identifier = null;
+      try {
+        if (Json.parse(response.body()) instanceof Map<?, ?> fields
+            && fields.get("error") instanceof String text
+            && text.matches("[A-Za-z0-9_.-]{1,128}")) {
+          identifier = text;
+        }
+      } catch (IllegalArgumentException ignored) {
+        // Preserve the HTTP status even if the error body is malformed.
+      }
       throw new UpstreamOAuth2Exception(
-          ErrorCode.Standard.TEMPORARILY_UNAVAILABLE,
-          "the check endpoint answered " + response.status(),
+          status >= 500
+              ? ErrorCode.Standard.TEMPORARILY_UNAVAILABLE
+              : ErrorCode.Standard.SERVER_ERROR,
+          "the check endpoint answered " + status,
           null,
-          null);
+          null,
+          status,
+          identifier,
+          seconds);
     }
     if (response.status() < 200 || response.status() >= 300) {
       throw malformed("refused the request: HTTP " + response.status());

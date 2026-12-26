@@ -13,6 +13,23 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
+func TestPermissionCheckRefusal(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "12")
+		w.WriteHeader(429)
+		_, _ = io.WriteString(w, `{"error":"rate_limited"}`)
+	}))
+	defer server.Close()
+	_, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, AccessToken: "fixture", Permissions: []string{"read"}, HTTPClient: server.Client()})
+	var failure *oauth2.Error
+	if !errors.As(err, &failure) || failure.UpstreamStatus() != 429 || failure.UpstreamCode() != "rate_limited" {
+		t.Fatal(err)
+	}
+	if delay, ok := failure.RetryAfterSeconds(); !ok || delay != 12 {
+		t.Fatal(delay, ok)
+	}
+}
+
 func TestPermissionCheck(t *testing.T) {
 	type answer struct {
 		status int
