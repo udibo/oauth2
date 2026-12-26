@@ -354,10 +354,14 @@ there:
 
 Run the same checks in CI without the provider's credentials by pointing the
 app at the [local identity provider](run-a-local-identity-provider.md), and
-against a test tenant of the provider on a schedule. The tagged example uses
-a proxy to add CORS headers for the local provider in version 0.51.0. From
-version 0.57.0, the local token endpoint accepts cross-origin requests from
-the HTTP or HTTPS origin of a registered redirect URI.
+against a test tenant of the provider on a schedule. In the Auth0 React
+example, step 0 needs Auth0 for its browser tests. From
+[`step-1-udibo-package`](https://github.com/udibo/migrate-from-auth0-react/blob/step-1-udibo-package/playwright.config.mjs)
+onward, Playwright starts the local provider from `e2e/idp.json`. It adds
+the app's exact origin, including the port, to `corsOrigins` and the client's
+`postLogoutRedirectUris`. The provider answers
+[browser requests](run-a-local-identity-provider.md#browser-apps-and-cors)
+directly, including requests for signing keys.
 
 Then plan phase B as a separate change:
 [Move to another authorization server](migrate-passwords.md#move-to-another-authorization-server).
