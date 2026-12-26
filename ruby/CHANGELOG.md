@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- feat(ruby): bind authorization codes to dpop_jkt (#1656)
+- feat(ruby): add Microsoft sign-in (#1649)
+
 ## 0.4.0
 
 - feat: enforce dpop_jkt in TypeScript, storage only in Ruby and PHP (#1638)
