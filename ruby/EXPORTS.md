@@ -605,6 +605,44 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | `Udibo::OAuth2::Identity::Routes#rack` (Rack 3 browser form adapter) |
 | `@udibo/oauth2/hono/log` | `redactedRequestTarget` | `Udibo::OAuth2.redacted_request_target` (Drop query values and fragments) |
 | `@udibo/oauth2/hono/log` | `requestLogger` | `Udibo::OAuth2::Rack::RequestLogger.new` (Rack middleware with Logger interface) |
+| `@udibo/oauth2/express/bff` | `AuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests#call` (Per-request factory for browser-bound pending sign-ins) |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
+| `@udibo/oauth2/express/bff` | `encryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
+| `@udibo/oauth2/express/bff` | `MemoryAuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests.new` (Bounded per BFF and browser) |
+| `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | `Udibo::OAuth2::Bff#protect` (Local ResourceServer or AuthorizationServer) |
+| `@udibo/oauth2/express/bff` | `ExpressBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
+| `@udibo/oauth2/express/bff` | `ExpressBff` | `Udibo::OAuth2::Bff` |
+| `@udibo/oauth2/express/bff` | `ExpressRequestLike` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/bff` | `ExpressResponseLike` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/bff` | `ExpressMiddleware` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/bff` | `ExpressBffCookieOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
+| `@udibo/oauth2/express/bff` | `ExpressBffPaths` | `Udibo::OAuth2::Bff#paths` (Full local paths mounted directly by Rack) |
+| `@udibo/oauth2/express/bff` | `ExpressBffCsrfOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
+| `@udibo/oauth2/express/bff` | `ExpressBffBackchannelOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
+| `@udibo/oauth2/express/bff` | `BffCallbackError` | `Udibo::OAuth2::Bff.new` (on_callback_error receives the request and a sanitized Error) |
+| `@udibo/oauth2/express/bff` | `BackchannelLogoutSubject` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
+| `@udibo/oauth2/express/bff` | `SessionCookieTooLargeError` | `Udibo::OAuth2::SessionCookieTooLargeError` (Browser storage limit) |
+| `@udibo/oauth2/express/bff` | `AuthRequestCookieOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorageOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
+| `@udibo/oauth2/express/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Udibo::OAuth2::Bff::DEFAULT_PROXY_FORWARD_HEADERS` (Default inbound header allowlist) |
+| `@udibo/oauth2/express/bff` | `ExpressBffProxyOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
+| `@udibo/oauth2/express/bff` | `BackchannelLogoutStore` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
+| `@udibo/oauth2/express/bff` | `BoundedSessionStore` | `Udibo::OAuth2::MemorySessionStore#max_age` (Seconds) |
+| `@udibo/oauth2/express/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | `Udibo::OAuth2::DEFAULT_SESSION_MAX_AGE_MS` (Default browser session lifetime) |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieSessionStore` | `Udibo::OAuth2::BrowserCookies#create` (Stateless session cookies) |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieSessionStoreOptions` | `Udibo::OAuth2::BrowserCookies#create` (Stateless session cookies) |
+| `@udibo/oauth2/express/bff` | `matchesLogout` | `Udibo::OAuth2::SessionRecord.matches_logout?` (OP session and subject selectors) |
+| `@udibo/oauth2/express/bff` | `MemorySessionStore` | `Udibo::OAuth2::MemorySessionStore` |
+| `@udibo/oauth2/express/bff` | `MemorySessionStoreOptions` | `Udibo::OAuth2::MemorySessionStore.new` (Keywords) |
+| `@udibo/oauth2/express/bff` | `RefreshLease` | `Udibo::OAuth2::MemorySessionStore::Lease` |
+| `@udibo/oauth2/express/bff` | `RefreshLockStore` | `Udibo::OAuth2::MemorySessionStore#with_refresh_lock` (Lease block) |
+| `@udibo/oauth2/express/bff` | `restoreSessionData` | `Udibo::OAuth2::SessionRecord.restore` (Rewrap session credentials) |
+| `@udibo/oauth2/express/bff` | `SessionData` | `Udibo::OAuth2::MemorySessionStore#create` (Storage protocol and session record) |
+| `@udibo/oauth2/express/bff` | `SessionStore` | `Udibo::OAuth2::MemorySessionStore#create` (Storage protocol and session record) |
+| `@udibo/oauth2/express/bff` | `sessionStoreMaxAgeMs` | `Udibo::OAuth2::BrowserCookies#max_age` (Lifetime in seconds on both stores) |
+| `@udibo/oauth2/express/bff` | `StoredSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
+| `@udibo/oauth2/express/bff` | `storedSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
+| `@udibo/oauth2/express/bff` | `supportsBackchannelLogout` | `Udibo::OAuth2::Bff.supports_backchannel_logout?` (Check the session store before enabling logout) |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |

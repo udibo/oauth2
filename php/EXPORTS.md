@@ -605,6 +605,44 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | `Identity\IdentityRoutes` |
 | `@udibo/oauth2/hono/log` | `redactedRequestTarget` | `RequestLogger::redactedRequestTarget` |
 | `@udibo/oauth2/hono/log` | `requestLogger` | `RequestLogger` |
+| `@udibo/oauth2/express/bff` | `AuthRequestStorageFactory` | `Bff\AuthRequestStorageFactoryInterface` |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorage` | `Bff\EncryptedCookieAuthRequestStorage` |
+| `@udibo/oauth2/express/bff` | `encryptedCookieAuthRequestStorage` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
+| `@udibo/oauth2/express/bff` | `MemoryAuthRequestStorageFactory` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
+| `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | `Resource\ResourceServer` |
+| `@udibo/oauth2/express/bff` | `ExpressBffOptions` | `Bff\Bff::__construct` |
+| `@udibo/oauth2/express/bff` | `ExpressBff` | `Bff\Bff` |
+| `@udibo/oauth2/express/bff` | `ExpressRequestLike` | Use PSR-7 ServerRequestInterface. |
+| `@udibo/oauth2/express/bff` | `ExpressResponseLike` | Use PSR-7 ResponseInterface. |
+| `@udibo/oauth2/express/bff` | `ExpressMiddleware` | Implement PSR-15 MiddlewareInterface. |
+| `@udibo/oauth2/express/bff` | `ExpressBffCookieOptions` | `Bff\Bff::__construct` |
+| `@udibo/oauth2/express/bff` | `ExpressBffPaths` | `Bff\BffPaths` |
+| `@udibo/oauth2/express/bff` | `ExpressBffCsrfOptions` | `Bff\Bff::__construct` |
+| `@udibo/oauth2/express/bff` | `ExpressBffBackchannelOptions` | `Bff\Bff::__construct` |
+| `@udibo/oauth2/express/bff` | `BffCallbackError` | `Bff\BffCallbackError` |
+| `@udibo/oauth2/express/bff` | `BackchannelLogoutSubject` | `Client\LogoutTokenSubject` |
+| `@udibo/oauth2/express/bff` | `SessionCookieTooLargeError` | `Bff\SessionCookieTooLarge` |
+| `@udibo/oauth2/express/bff` | `AuthRequestCookieOptions` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorageOptions` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
+| `@udibo/oauth2/express/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Bff\BffProxy::DEFAULT_FORWARD_HEADERS` |
+| `@udibo/oauth2/express/bff` | `ExpressBffProxyOptions` | `Bff\BffProxy::__construct` |
+| `@udibo/oauth2/express/bff` | `BackchannelLogoutStore` | `Bff\BackchannelLogoutStoreInterface` |
+| `@udibo/oauth2/express/bff` | `BoundedSessionStore` | `Bff\BoundedSessionStoreInterface` |
+| `@udibo/oauth2/express/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | `Bff\SessionStoreInterface::DEFAULT_MAX_AGE_SECONDS` |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieSessionStore` | `Bff\EncryptedCookieSessionStore` |
+| `@udibo/oauth2/express/bff` | `EncryptedCookieSessionStoreOptions` | `Bff\EncryptedCookieSessionStore::__construct` |
+| `@udibo/oauth2/express/bff` | `matchesLogout` | `Client\LogoutTokenSubject::matches` |
+| `@udibo/oauth2/express/bff` | `MemorySessionStore` | `Bff\MemorySessionStore` |
+| `@udibo/oauth2/express/bff` | `MemorySessionStoreOptions` | `Bff\MemorySessionStore::__construct` |
+| `@udibo/oauth2/express/bff` | `RefreshLease` | `Bff\RefreshLeaseInterface` |
+| `@udibo/oauth2/express/bff` | `RefreshLockStore` | `Bff\RefreshLockStoreInterface` |
+| `@udibo/oauth2/express/bff` | `restoreSessionData` | `Bff\StoredSessionData::restore` |
+| `@udibo/oauth2/express/bff` | `SessionData` | `Bff\SessionData` |
+| `@udibo/oauth2/express/bff` | `SessionStore` | `Bff\SessionStoreInterface` |
+| `@udibo/oauth2/express/bff` | `sessionStoreMaxAgeMs` | `Bff\BoundedSessionStoreInterface::maxAgeSeconds` |
+| `@udibo/oauth2/express/bff` | `StoredSessionData` | `Bff\StoredSessionData` |
+| `@udibo/oauth2/express/bff` | `storedSessionData` | `Bff\StoredSessionData::fromSession` |
+| `@udibo/oauth2/express/bff` | `supportsBackchannelLogout` | `Bff\BackchannelLogoutStoreInterface` |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | `Resource\ResourceServer::__construct` |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Resource\ResourceServer` |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Implement PSR-15 MiddlewareInterface. |

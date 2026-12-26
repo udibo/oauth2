@@ -487,8 +487,9 @@ for (const name of [...api.keys(), ...platform.keys()]) {
   if (!symbols.some((s) => s.name === name)) throw Error("Unknown export " + name);
 }
 for (const { name, specifier } of symbols) {
-  const target = api.get(name);
-  const status = target ? "`" + target + "`" + (notes.has(name) ? " (" + notes.get(name) + ")" : "") : platform.get(name) ?? (specifier.includes("/react") ? "Browser only" : "Pending");
+  const key = name.replace(/^ExpressBff/, "HonoBff");
+  const target = api.get(key);
+  const status = target ? "`" + target + "`" + (notes.has(key) ? " (" + notes.get(key) + ")" : "") : platform.get(key) ?? (specifier.includes("/react") ? "Browser only" : "Pending");
   if (status === "Pending") throw Error("Unmapped TypeScript export " + name);
   lines.push("| `" + specifier + "` | `" + name + "` | " + status + " |");
 }

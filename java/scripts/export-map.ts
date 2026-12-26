@@ -703,6 +703,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (Object.hasOwn(harnessPending, name)) {
     return [`${implemented[name]!}; identity harness ops pending`, `Pending ${issue(harnessPending[name]!)}`];
   }
+  // Both TypeScript HTTP adapters expose the same BFF concepts.
+  name = name.replace(/^ExpressBff/, "HonoBff");
   if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
   if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
   if (file === "errors.ts" && name.endsWith("Error")) {

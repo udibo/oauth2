@@ -1,3 +1,6 @@
+import { InvalidRequestError, ServerError } from "../../errors.ts";
+import { ExpressResourceServer } from "./resource-server.ts";
+import { Scope } from "../../models/scope.ts";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { Hono } from "hono";
 import { DirectClient, MemoryAuthRequestStorage } from "../../client/mod.ts";
@@ -9,7 +12,7 @@ import {
 import {
   type AuthRequestStorageFactory,
   ExpressBff,
-  EncryptedCookieAuthRequestStorage,
+  encryptedCookieAuthRequestStorage,
   MemoryAuthRequestStorageFactory,
   MemorySessionStore,
   type ExpressBffOptions,
@@ -46,6 +49,20 @@ function options(): ExpressBffOptions {
   };
 }
 
+async function pageCookie(
+  opts: ExpressBffOptions,
+  bff: ExpressBff,
+): Promise<string> {
+  const now = Date.now();
+  const id = await opts.sessionStore.create({
+    tokens: { accessToken: new Secret("private-token"), tokenType: "Bearer" },
+    user: { sub: "person" },
+    createdAt: now,
+    updatedAt: now,
+  });
+  return bff.cookieName + "=" + id;
+}
+
 describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
   let listening: Listening | undefined;
   afterEach(async () => {
@@ -60,7 +77,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
       secret: "a secret shared across the adapters",
       keyContext: "https://app.example",
     };
-    const storage = new EncryptedCookieAuthRequestStorage(config);
+    const storage = encryptedCookieAuthRequestStorage(config);
     const factory = vi.spyOn(storage, "forRequest");
     const bff = new ExpressBff({
       ...options(),
@@ -142,14 +159,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
       headers: { cookie: bff.cookieName + "=%E0%A4%A" },
     });
     expect(await guest.json()).toMatchObject({ isAuthenticated: false });
-    const now = Date.now();
-    const id = await opts.sessionStore.create({
-      tokens: { accessToken: new Secret("private-token"), tokenType: "Bearer" },
-      user: { sub: "person" },
-      createdAt: now,
-      updatedAt: now,
-    });
-    const headers = { cookie: bff.cookieName + "=" + id };
+    const headers = { cookie: await pageCookie(opts, bff) };
     const write = await fetch(url, { method: "POST", headers });
     expect(write.status).toBe(405);
     expect(write.headers.get("allow")).toBe("GET, HEAD");
@@ -157,7 +167,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
     expect(isolated.status).toBe(500);
     expect(errors.errors).toHaveLength(1);
     const page = await fetch(url, {
-      headers: { cookie: bff.cookieName + "=" + id },
+      headers,
       redirect: "manual",
     });
     expect(page.headers.get("cache-control")).toContain("no-store");
@@ -219,5 +229,183 @@ describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
     expect(verifyLogoutToken).not.toHaveBeenCalled();
     expect((await send("logout_token=token")).status).toBe(200);
     expect(verifyLogoutToken).toHaveBeenCalledWith("token");
+  });
+  it("uses Express hooks and lets unmatched routes fall through", async () => {
+    const app = express();
+    const bff = new ExpressBff({
+      ...options(),
+      resolveOrigin: (req) =>
+        req.headers["x-site"] === "shop"
+          ? "https://shop.example"
+          : "https://app.example",
+      onCallbackError: (req, error) =>
+        new Response(req.method + " " + error.error, { status: 422 }),
+    });
+    app.use("/auth", bff.routes());
+    app.get("/auth/other", (_, res) => res.sendStatus(204));
+    listening = await listen(app);
+    const base = listening.origin + "/auth";
+    const login = await fetch(base + "/login", {
+      headers: { "x-site": "shop" },
+      redirect: "manual",
+    });
+    expect(
+      new URL(login.headers.get("location")!).searchParams.get("redirect_uri"),
+    ).toBe("https://shop.example/auth/callback");
+    expect(await (await fetch(base + "/callback")).text()).toBe(
+      "GET invalid_request",
+    );
+    expect((await fetch(base + "/other")).status).toBe(204);
+  });
+
+  it("refuses missing middleware dependencies at construction or mount", () => {
+    const opts = options();
+    expect(
+      // @ts-expect-error JavaScript callers can omit the pending sign-in store.
+      () => new ExpressBff({ ...opts, authRequestStorage: undefined }),
+    ).toThrow(/authRequestStorage/);
+    const bff = new ExpressBff(opts);
+    expect(() => bff.protect()).toThrow(/resourceServer/);
+    expect(() => bff.requireScope("write")).toThrow(/resourceServer/);
+  });
+
+  it("passes only authenticated context to the resource server's scope middleware", async () => {
+    const getToken = vi.fn(async (value: string) =>
+      value === "private-token"
+        ? {
+            accessToken: new Secret(value),
+            accessTokenExpiresAt: new Date(Date.now() + 60000),
+            client: { id: "web" },
+            user: { id: "user" },
+            scope: new Scope("read"),
+          }
+        : undefined,
+    );
+    const resourceServer = new ExpressResourceServer({
+      services: { tokenService: { getToken } },
+    });
+    const opts = options();
+    const bff = new ExpressBff({ ...opts, resourceServer });
+    const app = express();
+    app.get("/user", bff.protect("read"), bff.requireScope("read"), (_, res) =>
+      res.json(resourceServer.getContext(res).user),
+    );
+    app.get("/write", bff.protect(), bff.requireScope("write"), (_, res) =>
+      res.sendStatus(204),
+    );
+    listening = await listen(app);
+    const cookie = await pageCookie(opts, bff);
+    const headers = { cookie, [bff.csrfHeaderName!]: "1" };
+    const user = listening.origin + "/user";
+    expect((await fetch(user, { headers: { cookie } })).status).toBe(403);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(await (await fetch(user, { headers })).json()).toEqual({
+      id: "user",
+    });
+    expect((await fetch(listening.origin + "/write", { headers })).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await fetch(user, {
+          headers: { ...headers, authorization: "Bearer wrong" },
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  it("streams a proxy request and response and refuses a consumed stream", async () => {
+    const opts = options();
+    const bff = new ExpressBff(opts);
+    const upstream = vi.fn(async (url: URL, init: RequestInit) => {
+      const request = new Request(url, init);
+      return new Response(request.body, {
+        status: 201,
+        headers: { "x-path": url.pathname },
+      });
+    });
+    const proxy = bff.proxy("https://upstream.example/v1", {
+      stripPrefix: "/api",
+      fetch: upstream,
+    });
+    const app = express();
+    app.use("/parsed", express.text(), proxy);
+    app.use("/api", proxy);
+    listening = await listen(app);
+    const headers = { cookie: await pageCookie(opts, bff), "x-csrf": "1" };
+    const init = { headers, method: "POST", body: "request body" };
+    expect((await fetch(listening.origin + "/parsed", init)).status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+    const response = await fetch(listening.origin + "/api/items", init);
+    expect(response.status).toBe(201);
+    expect(response.headers.get("x-path")).toBe("/v1/items");
+    expect(await response.text()).toBe(init.body);
+  });
+
+  it("clears the configured cookie when the app signs out behind a mount", async () => {
+    const opts = options();
+    const bff = new ExpressBff({
+      ...opts,
+      cookie: { domain: "example.com", path: "/shop", secure: false },
+    });
+    const app = express();
+    app.use("/shop/auth", bff.routes());
+    listening = await listen(app);
+    const response = await fetch(listening.origin + "/shop/auth/logout", {
+      headers: {
+        cookie: await pageCookie(opts, bff),
+        "sec-fetch-site": "same-origin",
+      },
+      redirect: "manual",
+    });
+    expect(response.headers.getSetCookie()).toContain(
+      bff.cookieName +
+        "=; Max-Age=0; Domain=example.com; Path=/shop; HttpOnly; SameSite=Lax",
+    );
+  });
+
+  it("returns a refusal after cancelling an oversized back-channel request", async () => {
+    const app = express();
+    const verifyLogoutToken = vi.fn(async () => ({ sub: "person" }));
+    const bff = new ExpressBff({
+      ...options(),
+      backchannelLogout: { maxBodyBytes: 32, verifyLogoutToken },
+    });
+    app.use("/auth", bff.routes());
+    listening = await listen(app);
+    const url = listening.origin + "/auth/backchannel";
+    for (const [size, status] of [
+      [100000, 400],
+      [4, 200],
+    ]) {
+      const response = await fetch(url, {
+        method: "POST",
+        body: new URLSearchParams({ logout_token: "a".repeat(size) }),
+      });
+      expect(response.status).toBe(status);
+      await response.body?.cancel();
+    }
+    expect(verifyLogoutToken).toHaveBeenCalledExactlyOnceWith("aaaa");
+  });
+
+  it("keeps a callback hook's internal errors private and renders a local refusal", async () => {
+    const app = express();
+    const bff = new ExpressBff({
+      ...options(),
+      onCallbackError: (req) => {
+        if (req.headers["x-refuse"])
+          throw new InvalidRequestError("local refusal");
+        throw new ServerError("private failure");
+      },
+    });
+    app.use("/auth", bff.routes());
+    listening = await listen(app);
+    const url = listening.origin + "/auth/callback";
+    const failure = await fetch(url);
+    expect(failure.status).toBe(500);
+    expect(await failure.json()).toEqual({ error: "server_error" });
+    const refusal = await fetch(url, { headers: { "x-refuse": "1" } });
+    expect(refusal.status).toBe(400);
+    expect(await refusal.json()).toMatchObject({ error: "invalid_request" });
   });
 });

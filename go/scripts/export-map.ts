@@ -373,6 +373,8 @@ function issue(n: number): string {
 
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  // Both TypeScript HTTP adapters expose the same BFF concepts.
+  name = name.replace(/^ExpressBff/, "HonoBff");
   if (Object.hasOwn(implemented, name)) return [implemented[name], "Available"];
   if (file === "errors.ts" && name.endsWith("Error") && name !== "OAuth2Error") {
     return ["Error, constructed with the corresponding OAuth error code", "Available"];

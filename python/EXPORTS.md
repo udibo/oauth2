@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 849 public TypeScript exports, grouped by import path: 727 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 887 public TypeScript exports, grouped by import path: 764 available in Python, 18 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -684,6 +684,49 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | --- | --- | --- |
 | `redactedRequestTarget` | `udibo.oauth2.log.redacted_request_target` | Available |
 | `requestLogger` | `udibo.oauth2.log.RequestLogger` (ASGI: FastAPI, Starlette, Django) and `udibo.oauth2.log.WsgiRequestLogger` (WSGI: Flask, Django) | Available |
+
+## `@udibo/oauth2/express/bff`
+
+| TypeScript export | Python API | Status |
+| --- | --- | --- |
+| `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
+| `EncryptedCookieAuthRequestStorage` | `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
+| `encryptedCookieAuthRequestStorage` | Construct EncryptedCookieAuthRequestStorage(...) directly. | Not ported |
+| `MemoryAuthRequestStorageFactory` | `udibo.oauth2.bff.MemoryAuthRequestStorageFactory` | Available |
+| `ExpressBffResourceServer` | `udibo.oauth2.server.ResourceServer` (the `resource_server` keyword of `udibo.oauth2.bff.Bff`; an own issuer passes `AuthorizationServer.resource_server`) | Available |
+| `ExpressBffOptions` | keyword arguments of `udibo.oauth2.bff.Bff` | Available |
+| `ExpressBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle`, `Bff.asgi`, `udibo.oauth2.django.bff_urls` or `udibo.oauth2.flask.bff_blueprint`) | Available |
+| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
+| `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
+| `ExpressBffCookieOptions` | `udibo.oauth2.bff.BffCookieOptions` | Available |
+| `ExpressBffPaths` | `udibo.oauth2.bff.BffPaths` | Available |
+| `ExpressBffCsrfOptions` | `udibo.oauth2.bff.BffCsrfOptions` | Available |
+| `ExpressBffBackchannelOptions` | `udibo.oauth2.bff.BackchannelLogoutOptions` | Available |
+| `BffCallbackError` | `udibo.oauth2.bff.BffCallbackError` | Available |
+| `BackchannelLogoutSubject` | `udibo.oauth2.bff.BackchannelLogoutSubject` | Available |
+| `SessionCookieTooLargeError` | `udibo.oauth2.bff.SessionCookieTooLargeError` | Available |
+| `AuthRequestCookieOptions` | `udibo.oauth2.bff.CookieOptions` | Available |
+| `EncryptedCookieAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo.oauth2.bff.DEFAULT_PROXY_FORWARD_HEADERS` (a tuple) | Available |
+| `ExpressBffProxyOptions` | keyword arguments of `udibo.oauth2.bff.Bff.proxy`, which answers a `BffProxy` | Available |
+| `BackchannelLogoutStore` | `udibo.oauth2.bff.BackchannelLogoutStore` | Available |
+| `BoundedSessionStore` | `udibo.oauth2.bff.BoundedSessionStore` | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | `udibo.oauth2.bff.DEFAULT_SESSION_MAX_AGE` (a `timedelta`) | Available |
+| `EncryptedCookieSessionStore` | `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `EncryptedCookieSessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `matchesLogout` | `udibo.oauth2.bff.matches_logout` | Available |
+| `MemorySessionStore` | `udibo.oauth2.bff.MemorySessionStore` | Available |
+| `MemorySessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.MemorySessionStore` | Available |
+| `RefreshLease` | `udibo.oauth2.bff.RefreshLease` | Available |
+| `RefreshLockStore` | `udibo.oauth2.bff.RefreshLockStore` | Available |
+| `restoreSessionData` | `udibo.oauth2.bff.restore_session_data` | Available |
+| `SessionData` | `udibo.oauth2.bff.SessionData` | Available |
+| `SessionStore` | `udibo.oauth2.bff.SessionStore` | Available |
+| `sessionStoreMaxAgeMs` | `udibo.oauth2.bff.session_store_max_age` | Available |
+| `StoredSessionData` | `udibo.oauth2.bff.StoredSessionData` | Available |
+| `storedSessionData` | `udibo.oauth2.bff.stored_session_data` | Available |
+| `supportsBackchannelLogout` | `udibo.oauth2.bff.supports_backchannel_logout` | Available |
 
 ## `@udibo/oauth2/express/resource-server`
 

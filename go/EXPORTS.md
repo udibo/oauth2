@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 849 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
+This inventory covers 887 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -696,6 +696,49 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | --- | --- | --- |
 | `redactedRequestTarget` | RedactedRequestTarget | Available |
 | `requestLogger` | RequestLogger with log/slog | Available |
+
+## `@udibo/oauth2/express/bff`
+
+| TypeScript export | Go API | Status |
+| --- | --- | --- |
+| `AuthRequestStorageFactory` | bff.Options.ResolveAuthRequests | Available |
+| `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
+| `encryptedCookieAuthRequestStorage` | bff.Options.EncryptedCookies | Available |
+| `MemoryAuthRequestStorageFactory` | bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage | Available |
+| `ExpressBffResourceServer` | bff.Handler.Protect with ResourceServerOptions | Available |
+| `ExpressBffOptions` | bff.Options and host-specific net/http routing | Available |
+| `ExpressBff` | bff.Handler | Available |
+| `ExpressRequestLike` | *http.Request | Available |
+| `ExpressResponseLike` | http.ResponseWriter | Available |
+| `ExpressMiddleware` | func(http.Handler) http.Handler | Available |
+| `ExpressBffCookieOptions` | bff.BrowserCookieOptions and bff.Options | Available |
+| `ExpressBffPaths` | bff.Paths | Available |
+| `ExpressBffCsrfOptions` | bff.CSRFOptions with origin checks | Available |
+| `ExpressBffBackchannelOptions` | bff.BackchannelLogoutOptions | Available |
+| `BffCallbackError` | bff.CallbackError | Available |
+| `BackchannelLogoutSubject` | LogoutSubject | Available |
+| `SessionCookieTooLargeError` | bff.SessionCookieTooLargeError | Available |
+| `AuthRequestCookieOptions` | bff.BrowserCookieOptions and bff.Options | Available |
+| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieOptions | Available |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | bff.DefaultProxyForwardHeaders | Available |
+| `ExpressBffProxyOptions` | bff.ProxyOptions and Options.ProxyBase | Available |
+| `BackchannelLogoutStore` | bff.BackchannelLogoutStore | Available |
+| `BoundedSessionStore` | bff.BoundedSessionStore | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | bff.DefaultSessionMaxAge | Available |
+| `EncryptedCookieSessionStore` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
+| `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieOptions and Options.SessionCookieMaxAge | Available |
+| `matchesLogout` | bff.LogoutBinding.Matches | Available |
+| `MemorySessionStore` | bff.MemorySessionStore | Available |
+| `MemorySessionStoreOptions` | clock and maximum age passed to bff.NewMemorySessionStore | Available |
+| `RefreshLease` | bff.SessionLease | Available |
+| `RefreshLockStore` | bff.SessionStore.WithRefreshLock | Available |
+| `restoreSessionData` | bff.StoredSession.Restore | Available |
+| `SessionData` | bff.Session | Available |
+| `SessionStore` | bff.SessionStore and bff.SharedSessionStore | Available |
+| `sessionStoreMaxAgeMs` | bff.SessionStoreMaxAge | Available |
+| `StoredSessionData` | bff.StoredSession | Available |
+| `storedSessionData` | bff.Session.Stored | Available |
+| `supportsBackchannelLogout` | bff.BackchannelLogoutOptions.Store (required interface) | Available |
 
 ## `@udibo/oauth2/express/resource-server`
 

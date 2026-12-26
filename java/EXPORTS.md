@@ -1,6 +1,6 @@
 # TypeScript to Java export map
 
-This inventory covers 849 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
+This inventory covers 887 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
 
 Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -684,6 +684,49 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | --- | --- | --- |
 | `redactedRequestTarget` | servlet.RequestLogFilter.redactedRequestTarget(url) | Available |
 | `requestLogger` | servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a `Consumer<String>` | Language-specific |
+
+## `@udibo/oauth2/express/bff`
+
+| TypeScript export | Java API | Status |
+| --- | --- | --- |
+| `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
+| `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |
+| `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
+| `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
+| `ExpressBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond); servlet.BffProtectFilter applies it in front of routes | Available |
+| `ExpressBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |
+| `ExpressBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; servlet.BffServlet, servlet.BffProxyServlet and servlet.BffProtectFilter serve it) | Available |
+| `ExpressRequestLike` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `ExpressResponseLike` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `ExpressMiddleware` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `ExpressBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
+| `ExpressBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
+| `ExpressBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
+| `ExpressBffBackchannelOptions` | bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes) | Available |
+| `BffCallbackError` | bff.BffCallbackError (record; bff.OnCallbackError answers it) | Available |
+| `BackchannelLogoutSubject` | bff.LogoutCriteria (what bff.LogoutTokenVerifier answers) | Available |
+| `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
+| `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
+| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock) | Available |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | bff.BffProxy.DEFAULT_FORWARD_HEADERS | Available |
+| `ExpressBffProxyOptions` | bff.ProxyOptions (stripPrefix, forwardHeaders, retryOn401, transport, timeout, maxResponseBytes); Bff.proxy(target, options) answers a bff.BffProxy | Available |
+| `BackchannelLogoutStore` | bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria)) | Available |
+| `BoundedSessionStore` | bff.BoundedSessionStore (a SessionStore subinterface: maxAge() Duration) | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration) | Available |
+| `EncryptedCookieSessionStore` | bff.EncryptedCookieSessionStore (builder(secret)...build()) | Available |
+| `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieSessionStore.Builder (previousSecret, keyContext, maxAge, clock) | Available |
+| `matchesLogout` | bff.LogoutCriteria.matches(SessionData) | Available |
+| `MemorySessionStore` | bff.MemorySessionStore (create() or builder()) | Available |
+| `MemorySessionStoreOptions` | bff.MemorySessionStore.Builder (refreshLease, refreshLockWait, clock) | Available |
+| `RefreshLease` | bff.RefreshLease | Available |
+| `RefreshLockStore` | bff.RefreshLockStore (a SessionStore subinterface: withRefreshLock(cookieValue, LockedRefresh)) | Available |
+| `restoreSessionData` | The application's deserializer builds a SessionData | Language-specific |
+| `SessionData` | bff.SessionData (record; the refresh token lives in tokens(), a ClientToken) | Available |
+| `SessionStore` | bff.SessionStore | Available |
+| `sessionStoreMaxAgeMs` | bff.SessionStore.maxAgeOf(store) (`Optional<Duration>`) | Available |
+| `StoredSessionData` | A SessionStore persists SessionData with the application's own serializer; core has no object mapper | Language-specific |
+| `storedSessionData` | The application's serializer reads the SessionData record (Secret.expose for each credential) | Language-specific |
+| `supportsBackchannelLogout` | bff.SessionStore.supportsBackchannelLogout(store) | Available |
 
 ## `@udibo/oauth2/express/resource-server`
 
