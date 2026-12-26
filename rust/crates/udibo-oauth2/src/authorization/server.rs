@@ -844,7 +844,14 @@ where
         let issued = grant
             .token(&token_request, &context, &client, binding.as_ref())
             .await?;
-        assert_bound(&issued, &client.client, binding.as_ref(), &context).await?;
+        assert_bound(
+            &issued,
+            &client.client,
+            binding.as_ref(),
+            &context,
+            grant.grant_type(),
+        )
+        .await?;
         let mut body = self.bearer_token(&issued);
         body.issued_token_type = grant
             .issued_token_type()
@@ -1728,6 +1735,7 @@ async fn assert_bound<T: OAuth2Types, C: ServerContext<T>>(
     client: &T::Client,
     binding: Option<&TokenBinding>,
     context: &C,
+    grant_type: &GrantType,
 ) -> Result<(), OAuth2Error> {
     let jkt = binding
         .and_then(|binding| binding.confirmation.as_ref())
@@ -1754,10 +1762,28 @@ async fn assert_bound<T: OAuth2Types, C: ServerContext<T>>(
         None => None,
     };
 
-    let refresh_kept = stored_refresh
-        .is_none_or(|stored| jkt_of(stored.as_ref().map(|refresh| &refresh.token)) == jkt);
-    if Some(confirmation.jkt.as_str()) != jkt || jkt_of(stored.as_ref()) != jkt || !refresh_kept {
+    let missing = stored.is_none() || matches!(stored_refresh, Some(None));
+    let changed = Some(confirmation.jkt.as_str()) != jkt
+        || stored.as_ref().is_some_and(|stored| jkt_of(stored) != jkt)
+        || stored_refresh
+            .flatten()
+            .is_some_and(|stored| jkt_of(&stored.token) != jkt);
+    if missing || changed {
         revoke_unbound(token, context).await;
+        if !changed
+            && matches!(
+                grant_type,
+                GrantType::AuthorizationCode | GrantType::RefreshToken
+            )
+        {
+            tracing::warn!(
+                "a new DPoP-bound token was gone when read back: a replay revoked it, or the token store lost it"
+            );
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidGrant,
+                "grant was revoked",
+            ));
+        }
         return Err(OAuth2Error::new(
             ErrorCode::Server,
             "token storage did not preserve the DPoP binding",
@@ -1766,9 +1792,10 @@ async fn assert_bound<T: OAuth2Types, C: ServerContext<T>>(
     Ok(())
 }
 
-fn jkt_of<T: OAuth2Types>(token: Option<&Token<T>>) -> Option<&str> {
+fn jkt_of<T: OAuth2Types>(token: &Token<T>) -> Option<&str> {
     token
-        .and_then(|token| token.confirmation.as_ref())
+        .confirmation
+        .as_ref()
         .map(|confirmation| confirmation.jkt.as_str())
 }
 

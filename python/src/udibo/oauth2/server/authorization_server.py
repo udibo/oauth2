@@ -37,6 +37,7 @@ from udibo.oauth2.errors import (
     ConsentRequiredError,
     InvalidClientError,
     InvalidDpopProofError,
+    InvalidGrantError,
     InvalidRequestError,
     InvalidScopeError,
     InvalidTargetError,
@@ -1231,7 +1232,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
                 client,
                 binding,
             )
-            await self._assert_bound(token, client.client, binding, context)
+            await self._assert_bound(token, client.client, binding, context, grant.grant_type)
             if prepared and prepared[0][0] == _id_token_basis(token):
                 id_token = prepared[0][1]
             else:
@@ -1280,6 +1281,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         client: ClientT,
         binding: TokenRequestBinding | None,
         context: AuthorizationServerContext[ClientT, UserT],
+        grant_type: str,
     ) -> None:
         jkt = None if binding is None or binding.confirmation is None else binding.confirmation.jkt
         if token.confirmation is None:
@@ -1294,21 +1296,19 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             if isinstance(token, RefreshToken)
             else None
         )
-        if (
-            token.confirmation.jkt != jkt
-            or stored is None
-            or stored.confirmation is None
-            or stored.confirmation.jkt != jkt
-            or (
-                isinstance(token, RefreshToken)
-                and (
-                    stored_refresh is None
-                    or stored_refresh.confirmation is None
-                    or stored_refresh.confirmation.jkt != jkt
-                )
-            )
-        ):
+        missing = stored is None or (isinstance(token, RefreshToken) and stored_refresh is None)
+        changed = token.confirmation.jkt != jkt or any(
+            read is not None and (read.confirmation is None or read.confirmation.jkt != jkt)
+            for read in (stored, stored_refresh)
+        )
+        if missing or changed:
             await self._revoke_unbound(token, context)
+            if not changed and grant_type in ("authorization_code", "refresh_token"):
+                _LOGGER.warning(
+                    "a new DPoP-bound token was gone when read back: "
+                    "a replay revoked it, or the token store lost it"
+                )
+                raise InvalidGrantError("grant was revoked")
             raise ServerError("token storage did not preserve the DPoP binding")
 
     @staticmethod

@@ -1327,6 +1327,10 @@ public final class AuthorizationServer<
       if (!changed
           && (grantType.equals(GrantType.Standard.AUTHORIZATION_CODE.value())
               || grantType.equals(GrantType.Standard.REFRESH_TOKEN.value()))) {
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "[udibo-oauth2] a new DPoP-bound token was gone when read back: a replay revoked it, or"
+                + " the token store lost it");
         throw OAuth2Exception.of(ErrorCode.Standard.INVALID_GRANT, "grant was revoked");
       }
       throw OAuth2Exception.of(

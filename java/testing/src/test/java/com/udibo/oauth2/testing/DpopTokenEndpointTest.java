@@ -7,12 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.AuthenticatedClient;
+import com.udibo.oauth2.AuthorizationCode;
+import com.udibo.oauth2.AuthorizationCodeGrant;
+import com.udibo.oauth2.AuthorizationCodeGrantServices;
+import com.udibo.oauth2.AuthorizationCodeTokenStore;
 import com.udibo.oauth2.AuthorizationServer;
 import com.udibo.oauth2.AuthorizationServerContext;
 import com.udibo.oauth2.AuthorizationServerEndpoint;
 import com.udibo.oauth2.BasicAuth;
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.ClientCredentialsGrant;
+import com.udibo.oauth2.CodeExchangeOutcome;
 import com.udibo.oauth2.DefaultTokenPolicy;
 import com.udibo.oauth2.DpopKey;
 import com.udibo.oauth2.DpopVerifier;
@@ -21,6 +26,7 @@ import com.udibo.oauth2.GrantServices;
 import com.udibo.oauth2.GrantType;
 import com.udibo.oauth2.IssuedToken;
 import com.udibo.oauth2.MemoryDpopReplayStore;
+import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.RefreshTokenGrant;
 import com.udibo.oauth2.RefreshTokenGrantServices;
@@ -67,14 +73,19 @@ class DpopTokenEndpointTest {
           false);
   private static final App BOUND =
       new App("bound", Set.of(GrantType.Standard.CLIENT_CREDENTIALS), true);
-  private static final App SPA = new App("spa", Set.of(GrantType.Standard.REFRESH_TOKEN), false);
+  private static final App SPA =
+      new App(
+          "spa",
+          Set.of(GrantType.Standard.AUTHORIZATION_CODE, GrantType.Standard.REFRESH_TOKEN),
+          false);
   private static final Person USER = new Person("u1");
 
   private final ManualClock clock = ManualClock.at(Instant.parse("2026-01-01T00:00:00Z"));
   private final MemoryUserService<Person> users = MemoryUserService.create();
   private final MemoryClientService<App, Person> clients = MemoryClientService.create(users);
-  private final MemoryTokenStore<App, Person> store =
-      MemoryTokenStore.create(MemoryAuthorizationCodeService.create(), clock);
+  private final MemoryAuthorizationCodeService<App, Person> codes =
+      MemoryAuthorizationCodeService.create(clock, Duration.ofMinutes(10));
+  private final MemoryTokenStore<App, Person> store = MemoryTokenStore.create(codes, clock);
   private final Services services =
       new Services(
           clients,
@@ -310,6 +321,73 @@ class DpopTokenEndpointTest {
     assertEquals("invalid_grant", json(response).get("error"));
     assertFalse(json(response).containsKey("access_token"));
     assertFalse(json(response).containsKey("refresh_token"));
+  }
+
+  @Test
+  void replayDuringCodeExchangeReadbackIsAnInvalidGrant() throws Exception {
+    Secret verifier = Pkce.generateCodeVerifier();
+    codes.save(
+        new AuthorizationCode<>(
+            Secret.of("code"),
+            clock.instant().plus(Duration.ofMinutes(1)),
+            SPA,
+            USER,
+            null,
+            null,
+            Pkce.codeChallenge(verifier),
+            Pkce.S256,
+            null,
+            null,
+            null,
+            null,
+            key.thumbprint()));
+    String body =
+        "grant_type=authorization_code&client_id=spa&code=code&code_verifier=" + verifier.expose();
+    // Force replay between the atomic exchange and reading the token back.
+    class ReplayingStore extends ForwardingTokenStore<App, Person>
+        implements AuthorizationCodeTokenStore<App, Person> {
+      ReplayingStore() {
+        super(store);
+      }
+
+      @Override
+      public CodeExchangeOutcome<App, Person> exchangeCode(
+          String code, AuthorizationCode<App, Person> record, IssuedToken<App, Person> token)
+          throws Exception {
+        CodeExchangeOutcome<App, Person> outcome = store.exchangeCode(code, record, token);
+        HttpResponse replay = codeServer(store).handleTokenRequest(post("spa", body, proof(key)));
+        assertEquals("invalid_grant", json(replay).get("error"));
+        assertNull(store.getToken(token.token().accessToken().expose()));
+        return outcome;
+      }
+
+      @Override
+      public boolean revokeCode(
+          String code, @Nullable App client, @Nullable String codeVerifierHash) throws Exception {
+        return store.revokeCode(code, client, codeVerifierHash);
+      }
+    }
+    HttpResponse response =
+        codeServer(new ReplayingStore()).handleTokenRequest(post("spa", body, proof(key)));
+    assertEquals(400, response.status(), response.bodyText());
+    assertEquals("invalid_grant", json(response).get("error"));
+    assertFalse(json(response).containsKey("access_token"));
+  }
+
+  private AuthorizationServer<App, Person, AuthorizationCodeGrantServices<App, Person>> codeServer(
+      AuthorizationCodeTokenStore<App, Person> tokens) {
+    var context =
+        AuthorizationServerContext.builder(
+                AuthorizationCodeGrantServices.of(
+                    clients, tokens, services.tokenPolicy(), services.tokenGenerator(), codes))
+            .issuer(ISSUER)
+            .build();
+    return AuthorizationServer.<App, Person, AuthorizationCodeGrantServices<App, Person>>builder(
+            context)
+        .clock(clock)
+        .grant(AuthorizationCodeGrant.<App, Person>builder().clock(clock).build())
+        .dpop(verifier)
+        .build();
   }
 
   @Test
