@@ -3988,7 +3988,7 @@ An unexpected rejection reaches the Express error handler on both majors.
 
 # Switch an Express sign-in route to ExpressBff
 
-I ran two Express 5 apps against the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md).
+Two Express 5 apps used the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md).
 Both used authorization code flow with the same client and callback. Each
 protected `/account` and had a sign-out link. These are the route changes for
 those apps. Keep the old session middleware if other pages still use it.
@@ -4075,12 +4075,13 @@ For deployment, use HTTPS, take secrets from the environment and
 
 ## What happened to signed-in browsers
 
-For each app I signed in, stopped the app and started the replacement on the
-same port without clearing Chromium's cookies. On the next visit to
-`/account`, the BFF started a new login. The local provider still had a
-session and returned a code without asking for a password. The callback
-created a new app session and returned to `/account`. With a fresh browser
-I saw the password form. The sign-out link returned me to the home page.
+With both sample apps, a browser that was already signed in started a new
+login on its first visit to `/account` after the switch. The replacement ran
+on the same port and Chromium retained the old cookies. The local provider
+still had a session and returned a code without asking for a password. The
+callback created a new app session and returned to `/account`. A fresh
+browser showed the password form. The sign-out link returned the browser
+to the home page.
 
 ---
 
