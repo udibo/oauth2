@@ -375,6 +375,9 @@ this behaviour for every language (`spec/identity.yaml`,
   (`invalid_request`). This is a deliberate CSRF-hardening choice. PKCE also
   defaults to required (`requirePKCE: true`, enforced at both the authorize and
   token endpoints), matching OAuth 2.1. Keep this default for new integrations.
+  Public code clients always need PKCE. A confidential client may omit it
+  only with the explicit override and an OpenID Connect nonce. See the
+  [authorization code upgrade](upgrades/authorization-code.md).
 - **Resource Owner Password grant ships but is discouraged.** It exists for
   migration paths; OAuth 2.1 drops it. Nothing in the adapters or examples wires
   it by default.
@@ -578,7 +581,10 @@ client registration is not implemented.
 - **Basic, with `requirePKCE: false`** (the second scheduled run): the
   claims a scope grants go in the ID token as well as UserInfo, the `claims`
   request parameter is not supported, and `idp dev` sends no `acr` claim. Each
-  of these is a warning, not a failure. Request objects are refused with
+  of these produces a warning. The code binding policy also refuses the
+  Basic module that sends neither a challenge nor a nonce. OpenID Connect
+  Core permits a code request without a nonce. This stricter policy is a
+  deliberate difference. Request objects are refused with
   `request_not_supported`, which the suite accepts.
 - **RP-Initiated Logout, with `requirePKCE: false`:** every module passes or
   asks for a screenshot of the error or signed-out page.

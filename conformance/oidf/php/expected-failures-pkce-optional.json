@@ -27,6 +27,21 @@
     "comment": "idp dev records no authentication assurance level, so acr_values gets no acr claim (SHOULD)"
   },
   {
+    "test-name": "oidcc-ensure-request-without-nonce-succeeds-for-code-flow",
+    "variant": {
+      "client_auth_type": "client_secret_basic",
+      "server_metadata": "discovery",
+      "response_type": "code",
+      "response_mode": "default",
+      "client_registration": "static_client"
+    },
+    "configuration-filename": "*/suite-config.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "The Basic request omits both PKCE and nonce. Even with requirePKCE false a confidential code client must supply a nonce when it omits PKCE. See README and authorization-code.pkce-optional.missing-nonce."
+  },
+  {
     "test-name": "oidcc-scope-email",
     "variant": "*",
     "configuration-filename": "*/suite-config.json",
