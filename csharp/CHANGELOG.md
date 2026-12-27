@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.0
+
+- feat(identity): stage Argon2id and PBKDF2 password migration in C# (#1894)
+
 ## 0.6.1
 
 - docs: guide Java and .NET callers through recompilation (#1880)
