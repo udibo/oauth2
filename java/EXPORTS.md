@@ -696,8 +696,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExpressBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond); servlet.BffProtectFilter applies it in front of routes | Available |
 | `ExpressBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |
 | `ExpressBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; servlet.BffServlet, servlet.BffProxyServlet and servlet.BffProtectFilter serve it) | Available |
-| `ExpressRequestLike` | jakarta.servlet.http.HttpServletRequest | Language-specific |
-| `ExpressResponseLike` | jakarta.servlet.http.HttpServletResponse | Language-specific |
+| `ExpressRequest` | jakarta.servlet.http.HttpServletRequest | Language-specific |
+| `ExpressResponse` | jakarta.servlet.http.HttpServletResponse | Language-specific |
 | `ExpressMiddleware` | jakarta.servlet.Filter (servlet.BffProtectFilter) | Language-specific |
 | `ExpressBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
 | `ExpressBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
@@ -736,8 +736,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExpressResourceServer` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
 | `ExpressMiddleware` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
 | `ExpressNextFunction` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
-| `ExpressRequestLike` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
-| `ExpressResponseLike` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressRequest` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
+| `ExpressResponse` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
 | `OAUTH2_CONTEXT_KEY` | servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request | Language-specific |
 
 ## `@udibo/oauth2/express/authorization-server`
@@ -752,8 +752,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExpressAuthorizationServer` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
 | `ExpressMiddleware` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
 | `ExpressNextFunction` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
-| `ExpressRequestLike` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
-| `ExpressResponseLike` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressRequest` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
+| `ExpressResponse` | servlet.AuthorizationServerServlet (udibo-oauth2-servlet): new AuthorizationServerServlet(server, authenticateUser, handleConsent); UserAuthenticator and ConsentHandler are the hooks | Language-specific |
 
 ## `@udibo/oauth2/react`
 

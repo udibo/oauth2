@@ -10,8 +10,8 @@ import type {
   CookieAttributes,
 } from "../_shared/bff/http.ts";
 import {
-  type ExpressRequestLike,
-  type ExpressResponseLike,
+  type ExpressRequest,
+  type ExpressResponse,
   type ExpressMiddleware,
   toFetchRequest,
   sendFetchResponse,
@@ -19,8 +19,8 @@ import {
 } from "./_common.ts";
 
 interface Exchange {
-  request: ExpressRequestLike;
-  response: ExpressResponseLike;
+  request: ExpressRequest;
+  response: ExpressResponse;
 }
 
 export interface ExpressContext extends Exchange, BffContext {}
