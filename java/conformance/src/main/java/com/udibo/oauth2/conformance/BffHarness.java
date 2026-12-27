@@ -430,7 +430,7 @@ public final class BffHarness {
       }
       return new LogoutCriteria(
           claims.get("sub") instanceof String sub ? sub : null,
-          claims.get("sid") instanceof String sid ? sid : null);
+          claims.get("sid") instanceof String sid ? Secret.of(sid) : null);
     }
 
     private @Nullable Map<String, @Nullable Object> verified(String token) throws Exception {

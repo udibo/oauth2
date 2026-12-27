@@ -668,7 +668,10 @@ class BffTest {
         builder()
             .backchannelLogout(
                 new BackchannelLogout(
-                    token -> token.equals("good") ? new LogoutCriteria(null, "sid-user-1") : null,
+                    token ->
+                        token.equals("good")
+                            ? new LogoutCriteria(null, Secret.of("sid-user-1"))
+                            : null,
                     64))
             .build();
     Browser browser = new Browser();

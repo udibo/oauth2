@@ -1077,12 +1077,12 @@ public final class Bff {
     }
     List<String> stillPending = new ArrayList<>(pending.hashes());
     stillPending.remove(matched);
-    String[] recordedSession = {pending.session()};
+    String[] recordedSession = {pending.exposeSession()};
     try {
       String returnTo = signIn(jar, rawQuery, redirect, origin, pending, recordedSession);
       return safeReturnTo(returnTo);
     } finally {
-      writeLoginState(jar, new LoginState(stillPending, recordedSession[0]));
+      writeLoginState(jar, new LoginState(stillPending, Secret.ofNullable(recordedSession[0])));
     }
   }
 
@@ -1142,7 +1142,8 @@ public final class Bff {
         user = resolveUser.resolveUser(exchanged.token(), claims);
       }
       Instant now = clock.instant();
-      SessionData data = new SessionData(exchanged.token(), user, sid, sub, iss, now, now);
+      SessionData data =
+          new SessionData(exchanged.token(), user, Secret.ofNullable(sid), sub, iss, now, now);
       String inbound = nonEmpty(jar.get(cookieName));
       String existing = sessionMode == SessionMode.SHARED ? inbound : null;
       if (existing == null) {
@@ -1151,7 +1152,7 @@ public final class Bff {
         List<@Nullable String> candidates = new ArrayList<>();
         candidates.add(inbound);
         candidates.add(replaces == null ? null : replaces.expose());
-        candidates.add(sessionMode == SessionMode.OWN ? pending.session() : null);
+        candidates.add(sessionMode == SessionMode.OWN ? pending.exposeSession() : null);
         for (String candidate : candidates) {
           if (candidate != null && !candidate.isEmpty() && !replaced.contains(candidate)) {
             replaced.add(candidate);
@@ -1483,7 +1484,11 @@ public final class Bff {
     return new AttachToken.Continue(authorized, jar.setCookieHeaders());
   }
 
-  record SessionEntry(String cookieValue, SessionData data) {}
+  record SessionEntry(Secret cookieValue, SessionData data) {
+    SessionEntry(String cookieValue, SessionData data) {
+      this(Secret.of(cookieValue), data);
+    }
+  }
 
   /** How a session resolved: active with its entry, gone, or unavailable for now. */
   enum Kind {
@@ -1528,28 +1533,29 @@ public final class Bff {
    */
   Refreshed refreshSessionEntry(CookieJar jar, SessionEntry entry, @Nullable String origin)
       throws InterruptedException {
-    String cookieValue = entry.cookieValue();
+    String cookieValue = entry.cookieValue().expose();
     Refreshed outcome = sharedRefresh(entry, origin);
     if (outcome.kind() == Kind.REVOKED) {
       deleteSessionCookie(jar);
       return outcome;
     }
     SessionEntry refreshed = outcome.entry();
-    if (refreshed != null && !refreshed.cookieValue().equals(cookieValue)) {
-      SessionCookieTooLargeException tooLarge = sessionCookieTooLarge(refreshed.cookieValue());
+    if (refreshed != null && !refreshed.cookieValue().matches(cookieValue)) {
+      SessionCookieTooLargeException tooLarge =
+          sessionCookieTooLarge(refreshed.cookieValue().expose());
       if (tooLarge != null) {
         deleteSessionCookie(jar);
         throw tooLarge;
       }
-      setSessionCookie(jar, refreshed.cookieValue());
-      followRecordedSession(jar, cookieValue, refreshed.cookieValue());
+      setSessionCookie(jar, refreshed.cookieValue().expose());
+      followRecordedSession(jar, cookieValue, refreshed.cookieValue().expose());
     }
     return outcome;
   }
 
   private Refreshed sharedRefresh(SessionEntry entry, @Nullable String origin)
       throws InterruptedException {
-    String key = entry.cookieValue();
+    String key = entry.cookieValue().expose();
     CompletableFuture<Refreshed> mine = new CompletableFuture<>();
     CompletableFuture<Refreshed> inFlight = refreshes.putIfAbsent(key, mine);
     if (inFlight != null) {
@@ -1575,7 +1581,7 @@ public final class Bff {
     if (memo == null) {
       return lockedRefresh(entry, origin);
     }
-    String latest = entry.cookieValue();
+    String latest = entry.cookieValue().expose();
     for (int i = 0; i < MAX_ROTATED_COOKIE_HOPS; i++) {
       String next = memo.successor(latest);
       if (next == null) {
@@ -1583,7 +1589,7 @@ public final class Bff {
       }
       latest = next;
     }
-    if (!latest.equals(entry.cookieValue())) {
+    if (!entry.cookieValue().matches(latest)) {
       try {
         SessionData data = store.read(latest);
         return data == null ? REVOKED : Refreshed.active(new SessionEntry(latest, data));
@@ -1593,13 +1599,13 @@ public final class Bff {
         return UNAVAILABLE_REFRESH;
       }
     }
-    RotatedCookies.Pending pending = memo.start(entry.cookieValue());
+    RotatedCookies.Pending pending = memo.start(entry.cookieValue().expose());
     String successor = null;
     try {
       Refreshed outcome = lockedRefresh(entry, origin);
       SessionEntry refreshed = outcome.entry();
-      if (refreshed != null && !refreshed.cookieValue().equals(entry.cookieValue())) {
-        successor = refreshed.cookieValue();
+      if (refreshed != null && !refreshed.cookieValue().matches(entry.cookieValue())) {
+        successor = refreshed.cookieValue().expose();
       }
       return outcome;
     } finally {
@@ -1620,7 +1626,7 @@ public final class Bff {
       return exchangeRefresh(entry, null, origin);
     }
     SessionData seen = entry.data();
-    String cookieValue = entry.cookieValue();
+    String cookieValue = entry.cookieValue().expose();
     try {
       return lock.withRefreshLock(
           cookieValue,
@@ -1656,7 +1662,7 @@ public final class Bff {
   private Refreshed exchangeRefresh(
       SessionEntry entry, @Nullable RefreshLease lease, @Nullable String origin)
       throws InterruptedException {
-    String cookieValue = entry.cookieValue();
+    String cookieValue = entry.cookieValue().expose();
     SessionData data = entry.data();
     Secret refreshToken = data.refreshToken();
     if (refreshToken == null) {
@@ -2006,7 +2012,11 @@ public final class Bff {
   }
 
   /** The digests of the states this browser started, and the session it had when it started. */
-  private record LoginState(List<String> hashes, @Nullable String session) {}
+  private record LoginState(List<String> hashes, @Nullable Secret session) {
+    @Nullable String exposeSession() {
+      return session == null ? null : session.expose();
+    }
+  }
 
   private LoginState readLoginState(CookieJar jar) {
     String value = jar.get(loginStateCookieName);
@@ -2025,7 +2035,7 @@ public final class Bff {
         hashes.add(part);
       }
     }
-    return new LoginState(hashes, session);
+    return new LoginState(hashes, Secret.ofNullable(session));
   }
 
   private static @Nullable String decodeRecordedSession(String encoded) {
@@ -2033,7 +2043,11 @@ public final class Bff {
       byte[] bytes = Base64Url.decodeStrict(encoded);
       String value =
           StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
-      return !value.isEmpty() && value.length() <= MAX_RECORDED_SESSION_ID_LENGTH ? value : null;
+      return !value.isEmpty()
+              && !Secret.isPlaceholder(value)
+              && value.length() <= MAX_RECORDED_SESSION_ID_LENGTH
+          ? value
+          : null;
     } catch (IllegalArgumentException | java.nio.charset.CharacterCodingException e) {
       return null;
     }
@@ -2041,13 +2055,14 @@ public final class Bff {
 
   private void followRecordedSession(CookieJar jar, String previous, String successor) {
     LoginState state = readLoginState(jar);
-    if (!previous.equals(state.session())) {
+    if (state.session() == null || !state.session().matches(previous)) {
       return;
     }
     writeLoginState(
         jar,
         new LoginState(
-            state.hashes(), recordsSessionForPendingSignIns(successor) ? successor : null));
+            state.hashes(),
+            recordsSessionForPendingSignIns(successor) ? Secret.of(successor) : null));
   }
 
   private void writeLoginState(CookieJar jar, LoginState state) {
@@ -2057,7 +2072,7 @@ public final class Bff {
     }
     int skip = Math.max(0, state.hashes().size() - MAX_PENDING_LOGIN_STATES);
     List<String> parts = new ArrayList<>(state.hashes().subList(skip, state.hashes().size()));
-    String session = state.session();
+    String session = state.exposeSession();
     if (session != null) {
       parts.add(
           LOGIN_STATE_SESSION_PREFIX

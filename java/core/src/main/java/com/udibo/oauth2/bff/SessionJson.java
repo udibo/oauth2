@@ -46,9 +46,9 @@ final class SessionJson {
     if (user != null) {
       session.put("user", user);
     }
-    String sid = data.sid();
+    Secret sid = data.sid();
     if (sid != null) {
-      session.put("sid", sid);
+      session.put("sid", sid.expose());
     }
     String sub = data.sub();
     if (sub != null) {
@@ -104,6 +104,7 @@ final class SessionJson {
         || !optionalString(idToken)
         || !optionalString(refreshToken)
         || !optionalString(sid)
+        || Secret.PLACEHOLDER.equals(sid)
         || !optionalString(sub)) {
       return null;
     }
@@ -134,7 +135,13 @@ final class SessionJson {
             scope,
             expiresAt);
     return new SessionData(
-        tokens, user, (String) sid, (String) sub, (String) iss, createdAt, updatedAt);
+        tokens,
+        user,
+        Secret.ofNullable((String) sid),
+        (String) sub,
+        (String) iss,
+        createdAt,
+        updatedAt);
   }
 
   private static boolean optionalString(@Nullable Object value) {

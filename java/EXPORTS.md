@@ -212,7 +212,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
 | `DeviceAuthorization` | DeviceAuthorization (record; deviceCode and userCode are Secrets, interval a Duration; builder and toBuilder) | Available |
 | `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered `Map<String, Object>`) | Available |
-| `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
+| `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode, userCode and verificationUriComplete are Secrets, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
 | `challengeMethods` | Pkce.CHALLENGE_METHODS | Available |
@@ -294,7 +294,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
 | `IntrospectionResult` | `Map<String, @Nullable Object>` from DirectClient.introspect | Available |
 | `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize); origin moves the authorization endpoint, and the caller passes the redirect URI at that origin | Available |
-| `LogoutTokenSubject` | bff.LogoutCriteria (record: sub, sid) | Available |
+| `LogoutTokenSubject` | bff.LogoutCriteria (record with sub and a Secret sid) | Available |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
 | `VerifyIssuerOptions` | VerifyIssuerOptions (record: origin); taken by DirectClient.callback, exchangeAuthorizationCode, refresh and verifyIdToken | Available |
@@ -517,7 +517,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | --- | --- | --- |
 | `buildOtpauthUri` | identity.Totp.otpauthUri(secret, issuer, accountName[, TotpParams]) | Available |
 | `decodeTotpSecret` | identity.Totp.decodeSecret(base32) | Available |
-| `GeneratedTotpSecret` | identity.GeneratedTotpSecret (secret() copies the bytes, base32() is a Secret) | Available |
+| `GeneratedTotpSecret` | identity.GeneratedTotpSecret (exposeBytes() decodes fresh bytes, base32() is a Secret) | Available |
 | `generateTotpCode` | identity.Totp.generateCode(secret or key, Instant, TotpParams) | Available |
 | `GenerateTotpCodeOptions` | the Totp.generateCode arguments (TotpParams holds digits, periodSeconds, algorithm) | Available |
 | `generateTotpSecret` | identity.Totp.generateSecret() | Available |

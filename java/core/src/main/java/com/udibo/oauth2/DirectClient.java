@@ -1885,7 +1885,12 @@ public final class DirectClient {
       throw serverError("the device authorization response has an invalid expires_in", e);
     }
     return new DeviceAuthorizationResponse(
-        secret(deviceCode), userCode, verificationUri, complete, expiresAt, interval);
+        secret(deviceCode),
+        secret(userCode),
+        verificationUri,
+        complete == null ? null : secret(complete),
+        expiresAt,
+        interval);
   }
 
   /**

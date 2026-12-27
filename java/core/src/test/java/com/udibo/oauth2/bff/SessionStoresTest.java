@@ -45,7 +45,23 @@ class SessionStoresTest {
             Secret.of("id-1"),
             Scope.parse("openid profile"),
             NOW.plusSeconds(3600));
-    return SessionData.of(tokens, NOW).withUser(Map.of("sub", "u1")).withSid("op-1");
+    return SessionData.of(tokens, NOW).withUser(Map.of("sub", "u1")).withSid(Secret.of("op-1"));
+  }
+
+  @Test
+  void heldSessionIdsAreRedactedAndStoredExplicitly() {
+    Secret sid = Secret.of("private-session-id");
+    SessionData data = session("r").withSid(sid).withUser(Map.of("sid", sid.expose()));
+    LogoutCriteria criteria = new LogoutCriteria(null, sid);
+    assertFalse(data.toString().contains(sid.expose()));
+    assertFalse(criteria.toString().contains(sid.expose()));
+    var saved = SessionJson.write(data);
+    assertEquals(sid.expose(), saved.get("sid"));
+    SessionData restored = SessionJson.read(saved);
+    assertNotNull(restored);
+    assertTrue(criteria.matches(restored));
+    saved.put("sid", Secret.PLACEHOLDER);
+    assertNull(SessionJson.read(saved));
   }
 
   @Test
@@ -367,15 +383,16 @@ class SessionStoresTest {
     String other =
         store.create(session("r").withSid(null).withSub("op-2").withUser(Map.of("sub", "op-1")));
     String noSid = store.create(session("r").withSid(null).withSub("op-3").withUser(null));
-    String otherSid = store.create(session("r").withSid("S2").withSub("op-3").withUser(null));
+    String otherSid =
+        store.create(session("r").withSid(Secret.of("S2")).withSub("op-3").withUser(null));
     String legacy = store.create(session("r").withSid(null).withUser(Map.of("sub", "op-4")));
     assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-1", null)));
     assertNull(store.read(resolved));
     assertNotNull(store.read(other));
-    assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-3", "S1")));
+    assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-3", Secret.of("S1"))));
     assertNull(store.read(noSid));
     assertNotNull(store.read(otherSid));
-    assertEquals(0, store.destroyByLogout(new LogoutCriteria(null, "S1")));
+    assertEquals(0, store.destroyByLogout(new LogoutCriteria(null, Secret.of("S1"))));
     assertEquals(1, store.destroyByLogout(new LogoutCriteria("op-4", null)));
     assertNull(store.read(legacy));
   }
@@ -383,12 +400,12 @@ class SessionStoresTest {
   @Test
   void memoryStoreDestroysByLogout() {
     MemorySessionStore store = MemorySessionStore.create();
-    String a = store.create(session("r").withSid("sid-a"));
-    String b = store.create(session("r").withSid("sid-b"));
+    String a = store.create(session("r").withSid(Secret.of("sid-a")));
+    String b = store.create(session("r").withSid(Secret.of("sid-b")));
     String c = store.create(session("r").withSid(null).withUser(Map.of("sub", "u2")));
     String d = store.create(session("r").withSid(null).withUser(null));
     assertEquals(0, store.destroyByLogout(new LogoutCriteria(null, null)));
-    assertEquals(1, store.destroyByLogout(new LogoutCriteria("u1", "sid-a")));
+    assertEquals(1, store.destroyByLogout(new LogoutCriteria("u1", Secret.of("sid-a"))));
     assertNull(store.read(a));
     assertEquals(1, store.destroyByLogout(new LogoutCriteria("u1", null)));
     assertNull(store.read(b));
