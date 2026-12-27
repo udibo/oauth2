@@ -1108,7 +1108,7 @@
       "note": "Capability trait over `ServerContext` adding `user_service`."
     },
     "server/grants/token-exchange.ts#TokenExchangeGrantOptions": {
-      "skip": "Replaced by builder methods on `TokenExchangeGrant`: `with_resource_indicators`, `with_max_actor_depth`, `with_issuer`, `with_signing_keys`, `with_clock`, `on_exchange` (an `OnTokenExchange` trait) and `with_policy`, whose `TokenExchangePolicy` trait holds `may_act`, `impersonation` and `allow_public_client`."
+      "skip": "Replaced by builder methods on `TokenExchangeGrant`: `with_resource_indicators`, `with_max_actor_depth`, `with_issuer`, `with_allow_missing_subject_expiry_for_issuer`, `with_signing_keys`, `with_clock`, `on_exchange` (an `OnTokenExchange` trait) and `with_policy`, whose `TokenExchangePolicy` trait holds `may_act`, `impersonation` and `allow_public_client`."
     },
     "server/grants/token-exchange.ts#TokenExchangeGrantServices": {
       "name": "ServerContext",
