@@ -50,6 +50,7 @@ class IdentityAdapterTest < Minitest::Test
 
         assert_nil result
         counts = row.equal?(weak) ? [[:pb, 1], [:pb, 2]] : [[:pb, 2], [:pb, 1]]
+
         assert_equal counts + [[:argon, 19_456], [:argon, 32_768], [:argon, 65_536]], work
       end
     end
