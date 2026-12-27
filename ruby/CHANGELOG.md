@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- fix!: require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854)
+
 ## 0.8.0
 
 - fix!: require expiry by default for signed token exchange subjects (#1855)
