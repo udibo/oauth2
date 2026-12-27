@@ -33,6 +33,7 @@ from udibo.oauth2.pkce import (
     CHALLENGE_METHODS,
     ChallengeMethod,
     get_challenge_method,
+    validate_code_challenge,
     validate_code_verifier,
 )
 from udibo.oauth2.scope import Scope
@@ -289,6 +290,7 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
         """Issue and save a code.
 
         Raises:
+            InvalidRequestError: When PKCE is invalid or the code lacks a permitted binding.
             ServerError: For a resource without resource indicators, a
                 malformed actor, or a store that drops the resource, actor or DPoP key.
 
@@ -303,6 +305,15 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             raise ServerError("authorization code actor is malformed")
         if copied is not None and scope is not None and "offline_access" in scope:
             scope = scope - Scope("offline_access")
+        await _validate_code_request(
+            self,
+            services.client_service,
+            client_id=client.id,
+            scope=scope,
+            challenge=challenge,
+            method=challenge_method,
+            nonce=nonce,
+        )
         authorization_code: AuthorizationCode[ClientT, UserT] = AuthorizationCode(
             code=Secret.of(await code_service.generate_code(client, user, scope)),
             expires_at=await code_service.expires_at(client, user, scope),
@@ -544,6 +555,40 @@ async def _assert_stored_actor(
     except Exception:
         _LOGGER.exception("could not revoke a token whose store dropped its actor")
     raise ServerError("token storage did not preserve actor")
+
+
+async def _validate_code_request(
+    grant: AuthorizationCodeGrant[ClientT, UserT],
+    client_service: ClientService[ClientT, UserT],
+    *,
+    client_id: str,
+    scope: Scope | None,
+    challenge: str | None,
+    method: str | None,
+    nonce: str | None,
+) -> None:
+    """Check PKCE or a confidential nonce binding before sign-in and before issuance."""
+    if challenge:
+        if not grant.validate_challenge_method(method):
+            raise InvalidRequestError("unsupported code_challenge_method")
+        if not validate_code_challenge(challenge, method):
+            raise InvalidRequestError(
+                "code_challenge must be 43-128 characters using "
+                "[A-Z] / [a-z] / [0-9] / - / . / _ / ~"
+            )
+        return
+    if grant.require_pkce:
+        raise InvalidRequestError("code_challenge required (PKCE is required for this grant)")
+    if method:
+        raise InvalidRequestError("code_challenge required when code_challenge_method is set")
+    if not nonce or scope is None or "openid" not in scope:
+        raise InvalidRequestError("PKCE or a confidential OpenID Connect request required")
+    registered = await fixed_answer(lambda: client_service.get(client_id))
+    if registered is None or registered[0] is None or registered[0].id != client_id:
+        raise InvalidRequestError("registered client required without PKCE")
+    public = await fixed_answer(lambda: client_service.get_authenticated(client_id, None))
+    if public is None or public[0] is not None:
+        raise InvalidRequestError("public clients require PKCE")
 
 
 def _check_dpop_jkt(expected: str | None, binding: TokenRequestBinding | None) -> None:

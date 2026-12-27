@@ -183,10 +183,37 @@ class TestVerifyCode:
 
 
 class TestGenerateAuthorizationCode:
+    @pytest.mark.parametrize(
+        ("required", "client", "scope", "nonce"),
+        [
+            (True, TEST_CLIENT, "openid", "n1"),
+            (False, PUBLIC_CLIENT, "openid", "n1"),
+            (False, Client(id="unknown"), "openid", "n1"),
+            (False, TEST_CLIENT, "read", "n1"),
+            (False, TEST_CLIENT, "openid", ""),
+        ],
+    )
+    async def test_direct_issuance_requires_a_binding(
+        self, required: bool, client: Client, scope: str, nonce: str
+    ) -> None:
+        setup = await create_test_grant(require_pkce=required)
+        with pytest.raises(InvalidRequestError):
+            await setup.grant.generate_authorization_code(
+                setup.services, client=client, user=TEST_USER, scope=Scope(scope), nonce=nonce
+            )
+
+    async def test_direct_issuance_allows_a_confidential_oidc_request(self) -> None:
+        setup = await create_test_grant(require_pkce=False)
+        code = await setup.grant.generate_authorization_code(
+            setup.services, client=TEST_CLIENT, user=TEST_USER, scope=Scope("openid"), nonce="n1"
+        )
+        assert code.challenge is None
+        assert code.nonce == "n1"
+
     async def test_generates_a_basic_code(self) -> None:
         setup = await create_test_grant()
         code = await setup.grant.generate_authorization_code(
-            setup.services, client=TEST_CLIENT, user=TEST_USER
+            setup.services, client=TEST_CLIENT, user=TEST_USER, challenge=CHALLENGE
         )
         assert isinstance(code.code.expose(), str)
         assert code.client.id == TEST_CLIENT.id
@@ -195,7 +222,11 @@ class TestGenerateAuthorizationCode:
     async def test_includes_the_scope(self) -> None:
         setup = await create_test_grant()
         code = await setup.grant.generate_authorization_code(
-            setup.services, client=TEST_CLIENT, user=TEST_USER, scope=Scope("read write")
+            setup.services,
+            client=TEST_CLIENT,
+            user=TEST_USER,
+            challenge=CHALLENGE,
+            scope=Scope("read write"),
         )
         assert str(code.scope) == "read write"
 
@@ -205,6 +236,7 @@ class TestGenerateAuthorizationCode:
             setup.services,
             client=TEST_CLIENT,
             user=TEST_USER,
+            challenge=CHALLENGE,
             redirect_uri="https://example.com/callback",
         )
         assert code.redirect_uri == "https://example.com/callback"
@@ -224,7 +256,7 @@ class TestGenerateAuthorizationCode:
     async def test_saves_the_code(self) -> None:
         setup = await create_test_grant()
         code = await setup.grant.generate_authorization_code(
-            setup.services, client=TEST_CLIENT, user=TEST_USER
+            setup.services, client=TEST_CLIENT, user=TEST_USER, challenge=CHALLENGE
         )
         saved = await setup.test.authorization_code_service.get(code.code.expose())
         assert saved is not None

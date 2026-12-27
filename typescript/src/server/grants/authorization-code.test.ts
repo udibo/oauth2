@@ -304,6 +304,7 @@ describe("AuthorizationCodeGrant", () => {
           grant.generateAuthorizationCode(
             {
               client: testClient,
+              challenge: testChallenge,
               user: testUser,
               dpopJkt: "A".repeat(43),
             },
@@ -334,13 +335,37 @@ describe("AuthorizationCodeGrant", () => {
         });
       await rejection(
         grant.generateAuthorizationCode(
-          { client: testClient, user: testUser, nonce: "before-storage" },
+          {
+            client: testClient,
+            user: testUser,
+            scope: new Scope("openid"),
+            nonce: "before-storage",
+          },
           servicesOf(grant),
         ),
         ServerError,
         "authorization code storage did not preserve nonce",
       );
       expect(revoke).toHaveBeenCalledOnce();
+    });
+
+    it("refuses direct issuance to a public client even with a nonce", async () => {
+      const { grant, clientService, authorizationCodeService } =
+        await createTestGrant();
+      await clientService.add(publicClient);
+      using save = vi.spyOn(authorizationCodeService, "save");
+      await expect(
+        grant.generateAuthorizationCode(
+          {
+            client: publicClient,
+            user: testUser,
+            scope: new Scope("openid"),
+            nonce: "direct",
+          },
+          servicesOf(grant),
+        ),
+      ).rejects.toThrow(InvalidRequestError);
+      expect(save).not.toHaveBeenCalled();
     });
 
     it("should generate basic authorization code", async () => {
@@ -350,6 +375,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
         },
         servicesOf(grant),
@@ -368,6 +394,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
           scope,
         },
@@ -384,6 +411,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
           redirectUri: "https://example.com/callback",
         },
@@ -421,6 +449,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
         },
         servicesOf(grant),

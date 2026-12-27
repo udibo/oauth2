@@ -156,7 +156,7 @@ import {
   subjectOf,
   verifyJwt,
 } from "./signing-keys.ts";
-import { validateCodeChallenge } from "../utils/pkce.ts";
+import { assertCodeChallenge } from "./_code-challenge.ts";
 import { isIdTokenType, jwtHeader } from "./_jwt-header.ts";
 import { oauth2ErrorResponse } from "./_error-response.ts";
 import { fixedAnswer } from "./_fixed-answer.ts";
@@ -2533,7 +2533,7 @@ class AuthorizationServerClass<
     this.#validateResponseType(params.responseType);
     const requestedScope = parseScope(params.scope);
     this.#assertScopeSupported(requestedScope, { scopesSupported });
-    this.#validateChallenge(grant, params);
+    assertCodeChallenge(grant, params);
     if (!params.challenge) {
       if (
         !params.nonce ||
@@ -2758,31 +2758,6 @@ class AuthorizationServerClass<
     // RFC 6749 §4.1.2.1: unsupported response_type is unsupported_response_type, not invalid_request.
     if (responseType !== "code") {
       throw new UnsupportedResponseTypeError("response_type not supported");
-    }
-  }
-
-  #validateChallenge(
-    grant: AuthorizationCodeGrant<App>,
-    params: AuthorizeParameters,
-  ): void {
-    const { challenge, challengeMethod } = params;
-    if (grant.requirePKCE && !challenge) {
-      throw new InvalidRequestError(
-        "code_challenge required (PKCE is required for this grant)",
-      );
-    }
-    if (challengeMethod && !challenge) {
-      throw new InvalidRequestError(
-        "code_challenge required when code_challenge_method is set",
-      );
-    }
-    if (challenge && !grant.validateChallengeMethod(challengeMethod)) {
-      throw new InvalidRequestError("unsupported code_challenge_method");
-    }
-    if (challenge && !validateCodeChallenge(challenge, challengeMethod)) {
-      throw new InvalidRequestError(
-        "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~",
-      );
     }
   }
 

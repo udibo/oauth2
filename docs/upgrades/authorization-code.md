@@ -28,6 +28,11 @@ and compare its nonce with the pending request before using **any** tokens.
 Reject a missing ID token, a missing nonce or a mismatch. Never add a nonce
 parameter to the token request as a substitute for this check.
 
+The direct generation helpers also enforce the registration, challenge,
+scope and nonce requirements. In TypeScript pass `clientService` alongside
+`authorizationCodeService` if you need the exception. For a PKCE request,
+pass the challenge to the helper with the existing service.
+
 Upgrade clients first. Verify server signing and issuer settings, and check
 that custom stores preserve the nonce and PKCE fields. Let outstanding codes
 expire before deploying the server. An ineligible request returns

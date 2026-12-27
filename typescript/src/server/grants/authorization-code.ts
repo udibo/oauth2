@@ -44,6 +44,7 @@ import {
 import { sha256Hash } from "../utils/hash.ts";
 import type { ClientService } from "../services/client.ts";
 import { fixedAnswer } from "../_fixed-answer.ts";
+import { assertCodeChallenge } from "../_code-challenge.ts";
 import type { AuthorizationCodeService } from "../services/authorization-code.ts";
 import type { AccessTokenExtensions } from "../services/token.ts";
 import type { Clock } from "../../utils/clock.ts";
@@ -405,7 +406,10 @@ class AuthorizationCodeGrantClass<
 
   /**
    * Generates and saves an authorization code with the request's
-   * `authorizationCodeService`.
+   * `authorizationCodeService`. For the confidential OpenID Connect exception,
+   * also pass `clientService` to check the registration at issuance.
+   *
+   * @throws {InvalidRequestError} If a code without a challenge is ineligible.
    *
    * With an `actor`, `offline_access` is dropped from the code's scope: a
    * token with an actor never gets a refresh token.
@@ -424,7 +428,7 @@ class AuthorizationCodeGrantClass<
     services: Pick<
       AuthorizationCodeGrantServices<App>,
       "authorizationCodeService"
-    >,
+    > & { clientService?: ClientService<App> },
   ): Promise<AuthorizationCode<App>> {
     const authenticationContext = snapshotAuthenticationContext(
       options.authenticationContext,
@@ -451,6 +455,27 @@ class AuthorizationCodeGrantClass<
       actor && options.scope?.has("offline_access")
         ? options.scope.difference(new Scope("offline_access"))
         : options.scope;
+
+    assertCodeChallenge(this, options);
+    if (!challenge) {
+      const { clientService } = services;
+      if (
+        challenge != null ||
+        challengeMethod != null ||
+        !nonce ||
+        !scope?.has("openid") ||
+        !clientService
+      ) {
+        throw new InvalidRequestError("code_challenge required");
+      }
+      const registered = await fixedAnswer(() => clientService.get(client.id));
+      const probe = await fixedAnswer(() =>
+        clientService.getAuthenticated(client.id),
+      );
+      if (registered?.value?.id !== client.id || !probe || probe.value) {
+        throw new InvalidRequestError("code_challenge required");
+      }
+    }
 
     const authorizationCode: AuthorizationCode<App> = {
       code: Secret.from(

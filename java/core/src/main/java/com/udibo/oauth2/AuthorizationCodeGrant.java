@@ -166,6 +166,45 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     return ClientAuthentication.authenticate(credentials, services.clientService());
   }
 
+  void validateCodeRequest(
+      ClientService<C, U> clients,
+      String clientId,
+      @Nullable Scope scope,
+      @Nullable String challenge,
+      @Nullable String method,
+      @Nullable String nonce)
+      throws InterruptedException {
+    if (challenge != null && !challenge.isEmpty()) {
+      if (!validateChallengeMethod(method)) {
+        throw invalidRequest("unsupported code_challenge_method");
+      }
+      if (!Pkce.isValidCodeChallenge(challenge, method)) {
+        throw invalidRequest(
+            "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
+      }
+      return;
+    }
+    if (requirePkce) {
+      throw invalidRequest("code_challenge required (PKCE is required for this grant)");
+    }
+    if (method != null && !method.isEmpty()) {
+      throw invalidRequest("code_challenge required when code_challenge_method is set");
+    }
+    if (nonce == null || nonce.isEmpty() || scope == null || !scope.contains("openid")) {
+      throw invalidRequest("PKCE or a confidential OpenID Connect request required");
+    }
+    FixedAnswer.Answer<C> registered = FixedAnswer.run(() -> clients.get(clientId));
+    C client = registered == null ? null : registered.value();
+    if (client == null || !clientId.equals(client.id())) {
+      throw invalidRequest("registered client required without PKCE");
+    }
+    FixedAnswer.Answer<C> publicClient =
+        FixedAnswer.run(() -> clients.getAuthenticated(clientId, null));
+    if (publicClient == null || publicClient.value() != null) {
+      throw invalidRequest("public clients require PKCE");
+    }
+  }
+
   /**
    * Issues and saves an authorization code. An actor's code never carries {@code offline_access}. A
    * code bound to a resource, an actor or a DPoP key is read back, and refused with {@code
@@ -174,8 +213,9 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
    * @param request what to issue
    * @param services the services
    * @return the saved code
-   * @throws OAuth2Exception {@code server_error} when a resource is given without resource
-   *     indicators, or the store does not keep the resource, actor or DPoP key
+   * @throws OAuth2Exception {@code invalid_request} for invalid PKCE or a missing binding, {@code
+   *     server_error} when a resource is given without resource indicators, or the store does not
+   *     keep the resource, actor or DPoP key
    * @throws Exception when a service fails
    */
   public AuthorizationCode<C, U> generateAuthorizationCode(
@@ -198,6 +238,8 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     String challenge = request.challenge();
     String challengeMethod = request.challengeMethod();
     String nonce = request.nonce();
+    validateCodeRequest(
+        services.clientService(), client.id(), scope, challenge, challengeMethod, nonce);
     AuthorizationCode<C, U> code =
         AuthorizationCode.builder(
                 Secret.of(codes.generateCode(client, user, scope)),
@@ -492,6 +534,10 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
       case IssuedToken.WithRefresh<C, U> w ->
           new IssuedToken.WithRefresh<>(w.refresh().withToken(access));
     };
+  }
+
+  private static OAuth2Exception invalidRequest(String description) {
+    return OAuth2Exception.of(ErrorCode.Standard.INVALID_REQUEST, description);
   }
 
   private static OAuth2Exception invalidGrant(String description) {

@@ -783,21 +783,11 @@ public final class AuthorizationServer<
     assertScopeSupported(requestedScope, context);
     String challenge = emptyToNull(params.first("code_challenge"));
     String challengeMethod = emptyToNull(params.first("code_challenge_method"));
-    validateChallenge(grant, challenge, challengeMethod);
     String nonce = emptyToNull(params.first("nonce"));
-    if (challenge == null) {
-      if (nonce == null
-          || requestedScope == null
-          || !requestedScope.contains("openid")
-          || !isOidcEnabled()
-          || context.issuer() == null) {
-        throw invalidRequest("PKCE or a confidential OpenID Connect request required");
-      }
-      FixedAnswer.Answer<C> publicClient =
-          FixedAnswer.run(() -> services.clientService().getAuthenticated(clientId, null));
-      if (publicClient == null || publicClient.value() != null) {
-        throw invalidRequest("public clients require PKCE");
-      }
+    grant.validateCodeRequest(
+        services.clientService(), clientId, requestedScope, challenge, challengeMethod, nonce);
+    if (challenge == null && (!isOidcEnabled() || context.issuer() == null)) {
+      throw invalidRequest("OpenID Connect signing and issuer required without PKCE");
     }
     String dpopJkt = dpop == null ? null : params.first("dpop_jkt");
     if (dpopJkt != null
@@ -924,25 +914,6 @@ public final class AuthorizationServer<
       throw invalidRequest("redirect_uri required when every registered redirect_uri is a pattern");
     }
     return only;
-  }
-
-  private static void validateChallenge(
-      AuthorizationCodeGrant<?, ?> grant,
-      @Nullable String challenge,
-      @Nullable String challengeMethod) {
-    if (grant.requirePkce() && challenge == null) {
-      throw invalidRequest("code_challenge required (PKCE is required for this grant)");
-    }
-    if (challengeMethod != null && challenge == null) {
-      throw invalidRequest("code_challenge required when code_challenge_method is set");
-    }
-    if (challenge != null && !grant.validateChallengeMethod(challengeMethod)) {
-      throw invalidRequest("unsupported code_challenge_method");
-    }
-    if (challenge != null && !Pkce.isValidCodeChallenge(challenge, challengeMethod)) {
-      throw invalidRequest(
-          "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
-    }
   }
 
   private HttpResponse authorizeErrorResponse(Exception error, RedirectTarget target) {
