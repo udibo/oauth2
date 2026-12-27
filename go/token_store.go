@@ -137,14 +137,15 @@ type CodeExchange struct {
 	Refusal *Error
 }
 
-// SettleCodeExchange classifies the result of an adapter call before either
+// SettleCodeExchange treats only a directly returned local OAuth error below
+// 500 as a refusal. Wrapping the error reports an operational failure.
+// It classifies the result of an adapter call before either
 // grant applies spec/exchange.yaml. Refused tells the grant to consume the
 // presented code. An operational failure preserves its cause and lets the
 // grant return a public OAuth error. Only the store knows whether it committed.
 func SettleCodeExchange(result CodeExchange, err error) (CodeExchange, error) {
 	if err != nil {
-		var refusal *Error
-		if errors.As(err, &refusal) && refusal != nil && !refusal.IsUpstream() {
+		if refusal, ok := err.(*Error); ok && refusal != nil && !refusal.IsUpstream() {
 			if refusal.StatusCode() < 500 {
 				return CodeExchange{Kind: Refused, Refusal: refusal}, nil
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -71,6 +72,7 @@ func TestDeviceExchangeAfterStoreFailure(t *testing.T) {
 		commit       bool
 		first, retry string
 	}{
+		{"wrapped refusal", fmt.Errorf("store: %w", denied), false, "server_error", "slow_down"},
 		{"before commit", errors.New("storage unavailable"), false, "server_error", "slow_down"},
 		{"after commit", errors.New("ack lost"), true, "server_error", "invalid_grant"},
 		{"refused", denied, false, "invalid_scope", "invalid_grant"},

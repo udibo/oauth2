@@ -6,13 +6,10 @@
 #
 # One rule settles a store's error, whether the store returned it as
 # `refused` or failed with it (a thrown error in TypeScript, an `Err` in
-# Rust): an OAuth2 error with a status below 500 refuses the exchange and
-# spends the code; anything else is a failure, which saves nothing, leaves
-# the code claimable for a retry and is answered with the error itself.
-# Where the language has a standard way to wrap errors (Go's errors.As),
-# classification looks through the wrapping: an OAuth2 error a Go adapter
-# wrapped is classified by its own status. TypeScript and Rust classify the
-# value the store failed with, without following `cause` or `source`.
+# Rust): a directly returned local OAuth error below 500 refuses the exchange
+# and spends the code. Wrapped and upstream errors produce server_error.
+# Inspect only the outermost value. Never follow cause, source or Unwrap.
+# A store intending a refusal returns the local OAuth error directly.
 #
 # A failure leaves the code claimable when the store committed nothing: after
 # a row that consumes nothing and answers with the store's error or

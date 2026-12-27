@@ -270,8 +270,9 @@ callback validation, transport timeouts and ID token verification. Callers
 can use `Error.IsUpstream` to inspect the mark and `errors.Is` to inspect an
 underlying diagnostic. A canceled request returns its context error. Endpoint conversion and response writing redact those
 errors to `server_error`. Wrapped service errors retain the cause privately.
-The exchange classifier inspects wrapped local OAuth errors as specified in
-`spec/exchange.yaml`; an upstream error never spends the presented code.
+Exchange stores must return a local refusal directly. A wrapped error or an
+upstream failure is operational under `spec/exchange.yaml`. A precommit
+failure leaves the presented code claimable.
 The BFF callback maps access denial and token refusal to fixed public codes.
 
 ## Authorization server
