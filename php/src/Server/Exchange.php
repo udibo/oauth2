@@ -231,6 +231,26 @@ final readonly class Exchange
         return array_values(array_unique(array_diff(explode(' ', $field), [''])));
     }
 
+    /**
+     * Check the request before sign-in and the approved scope before saving.
+     * @param ServerServices<TClient,TUser> $services
+     */
+    public static function checkNonceGrant(ServerServices $services, string $clientId, ?Scope $scope, ?string $nonce): void
+    {
+        if ($services->keys === null || $nonce === null || $nonce === '' || $scope?->contains(new Scope('openid')) !== true) {
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
+        }
+        // Only a definite refusal without a secret identifies a confidential registration.
+        try {
+            $public = $services->clients->getAuthenticated($clientId);
+        } catch (\Throwable $failure) {
+            throw new OAuth2Error(ErrorCode::ServerError, previous: $failure);
+        }
+        if ($public !== null) {
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
+        }
+    }
+
     public function authorize(): string
     {
         [$fields,$targets] = Parameters::form($this->request, $this->limit, true, false, collectResources: true, bindCode: $this->s->dpop !== null);
@@ -262,6 +282,9 @@ final readonly class Exchange
             $method = $fields['code_challenge_method'] ?? ($challenge === null ? null : 'S256');
             if ($challenge === null ? ($method !== null || $s->authorizationCode->requirePkce) : ($method !== 'S256' || !Pkce::valid($challenge))) {
                 throw new OAuth2Error(ErrorCode::InvalidRequest);
+            }
+            if ($challenge === null) {
+                self::checkNonceGrant($s, $id, $requested, $fields['nonce'] ?? null);
             }
             $dpopJkt = $s->dpop === null ? null : ($fields['dpop_jkt'] ?? null);
             Parameters::checkDpopJkt($dpopJkt);
@@ -723,6 +746,10 @@ final readonly class Exchange
             }
         }
         $actual = $saved instanceof RefreshToken ? $saved->token : $saved;
+        if ($authorization !== null && $authorization->challenge === null
+            && ($actual->nonce !== $authorization->nonce || $actual->user === null || $actual->scope?->contains(new Scope('openid')) !== true)) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
         $reuse = self::basis($actual) === $basis;
         if ($saved === $issued && $reuse) {
             return $body + $additional;
@@ -825,6 +852,10 @@ final readonly class Exchange
             }
             if (($record->challenge === null ? $verifier !== null : ($record->challengeMethod !== 'S256' || !Pkce::verify($verifier, $record->challenge)))
                 || $record->client->registration()->id !== $client->registration()->id || $record->redirectUri !== ($fields['redirect_uri'] ?? null)) {
+                throw new OAuth2Error(ErrorCode::InvalidGrant);
+            }
+            if ($record->challenge === null && ($this->s->authorizationCode->requirePkce || !$confidential || $this->s->keys === null
+                || $record->nonce === null || $record->nonce === '' || $record->scope?->contains(new Scope('openid')) !== true)) {
                 throw new OAuth2Error(ErrorCode::InvalidGrant);
             }
             if ($record->dpopJkt !== null && $record->dpopJkt !== $binding?->jkt) {

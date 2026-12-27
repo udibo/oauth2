@@ -5,6 +5,8 @@ import { decodeBase64Url } from "../utils/_encoding.ts";
 import { Scope } from "../models/scope.ts";
 import type { RefreshToken } from "../models/token.ts";
 import {
+  testVerifier,
+  testChallenge,
   basicAuthHeader,
   exchangeToken,
   MemoryAuthorizationCodeService,
@@ -114,6 +116,7 @@ async function createOidcServer(
   const exchange = async (): Promise<Response> => {
     const code = await grant.generateAuthorizationCode(
       {
+        challenge: testChallenge,
         client,
         user: testUser,
         scope: new Scope("openid"),
@@ -125,6 +128,7 @@ async function createOidcServer(
       tokenRequest(
         {
           grant_type: "authorization_code",
+          code_verifier: testVerifier,
           code: code.code.expose(),
           redirect_uri: "https://example.com/callback",
         },
@@ -161,6 +165,7 @@ async function exchangeCodeWithNonce(
 ) {
   const code = await grant.generateAuthorizationCode(
     {
+      challenge: testChallenge,
       client: testClient,
       user: testUser,
       scope: new Scope(scope),
@@ -174,6 +179,7 @@ async function exchangeCodeWithNonce(
     tokenRequest(
       {
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: code.code.expose(),
         redirect_uri: "https://example.com/callback",
       },

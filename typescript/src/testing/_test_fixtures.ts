@@ -148,3 +148,7 @@ export {
   MemoryTokenStore,
   MemoryUserService,
 } from "./services.ts";
+
+// RFC 7636 Appendix B pair for tests concerned with other aspects of a code flow.
+export const testVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+export const testChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";

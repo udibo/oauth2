@@ -14,7 +14,9 @@ import pytest
 from ada_url import URL, URLSearchParams
 
 from tests._server_fixtures import (
+    CHALLENGE,
     TEST_USER,
+    VERIFIER,
     TestServer,
     basic_auth_header,
     body_of,
@@ -32,6 +34,7 @@ from udibo.oauth2.server import (
 )
 
 AUTHORIZE = "http://localhost/authorize"
+CODE_REQUEST = f"response_type=code&code_challenge={CHALLENGE}"
 
 
 def location(response: Response) -> URL:
@@ -139,7 +142,7 @@ class TestHandleAuthorizeRequest:
         self, setup: TestServer
     ) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"), SignIn()
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"), SignIn()
         )
         assert response.status == 302
         assert params_of(response).has("code")
@@ -196,7 +199,7 @@ class TestHandleAuthorizeRequest:
         )
         response = await setup.server.handle_authorize_request(
             get_request(
-                f"{AUTHORIZE}?response_type=code&client_id=preview-client"
+                f"{AUTHORIZE}?{CODE_REQUEST}&client_id=preview-client"
                 "&redirect_uri=https://myapp-a1b2.myorg.deno.net/auth/callback&state=xyz"
             ),
             SignIn(),
@@ -341,7 +344,7 @@ class TestHandleAuthorizeRequest:
 
     async def test_requires_authentication(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=None),
         )
         assert response.status == 302
@@ -349,7 +352,7 @@ class TestHandleAuthorizeRequest:
 
     async def test_issues_a_code(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"), SignIn()
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"), SignIn()
         )
         params = params_of(response)
         assert params.has("code")
@@ -391,7 +394,7 @@ class TestHandleAuthorizeRequest:
 
     async def test_does_not_leak_an_internal_server_error_message(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=ServerError("db dsn=postgres://secret@host")),
         )
         assert response.status == 302
@@ -401,7 +404,7 @@ class TestHandleAuthorizeRequest:
 
     async def test_does_not_leak_an_unexpected_exception(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=RuntimeError("db dsn=postgres://secret@host")),
         )
         # As in TypeScript, an error that is not an OAuth error is answered
@@ -413,7 +416,7 @@ class TestHandleAuthorizeRequest:
     async def test_asks_for_consent(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
             get_request(
-                f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&scope=read%20write"
+                f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&scope=read%20write"
             ),
             SignIn(result=AuthenticatedUser(user=TEST_USER, authorized_scope=Scope("read"))),
             Consent(ConsentDecision(approved=True, scope=Scope("read write"))),
@@ -424,7 +427,7 @@ class TestHandleAuthorizeRequest:
         # An empty Scope is falsy in Python; it must still narrow the grant.
         response = await setup.server.handle_authorize_request(
             get_request(
-                f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&scope=read%20write"
+                f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&scope=read%20write"
             ),
             SignIn(result=AuthenticatedUser(user=TEST_USER, authorized_scope=Scope("read"))),
             Consent(ConsentDecision(approved=True, scope=Scope(""))),
@@ -438,7 +441,7 @@ class TestHandleAuthorizeRequest:
 
     async def test_refuses_when_the_user_denies_consent(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&scope=write"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&scope=write"),
             SignIn(result=AuthenticatedUser(user=TEST_USER, authorized_scope=Scope("read"))),
             Consent(ConsentDecision(approved=False)),
         )
@@ -447,7 +450,7 @@ class TestHandleAuthorizeRequest:
     async def test_answers_the_response_authenticate_user_returns(self, setup: TestServer) -> None:
         login = Response(status=302, headers=(("location", "/login?return_to=%2Fauthorize"),))
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=login),
         )
         assert response is login
@@ -457,7 +460,7 @@ class TestHandleAuthorizeRequest:
             status=200, headers=(("content-type", "text/html"),), body=b"<html>consent</html>"
         )
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&scope=write"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&scope=write"),
             SignIn(result=AuthenticatedUser(user=TEST_USER, authorized_scope=Scope(""))),
             Consent(page),
         )
@@ -468,7 +471,7 @@ class TestHandleAuthorizeRequest:
     ) -> None:
         consent = Consent(Response(status=200, body=b"<html>consent</html>"))
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=AuthenticatedUser(user=TEST_USER)),
             consent,
         )
@@ -481,7 +484,7 @@ class TestHandleAuthorizeRequest:
     ) -> None:
         consent = Consent(ConsentDecision(approved=True))
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=AuthenticatedUser(user=TEST_USER)),
             consent,
         )
@@ -493,7 +496,7 @@ class TestHandleAuthorizeRequest:
         self, setup: TestServer
     ) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&prompt=none"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&prompt=none"),
             SignIn(result=AuthenticatedUser(user=TEST_USER)),
             Consent(Response(status=200)),
         )
@@ -506,7 +509,7 @@ class TestHandleAuthorizeRequest:
     ) -> None:
         consent = Consent(ConsentDecision(approved=False))
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz"),
             SignIn(result=AuthenticatedUser(user=TEST_USER, authorized_scope=Scope("read"))),
             consent,
         )
@@ -515,7 +518,7 @@ class TestHandleAuthorizeRequest:
 
     async def test_assumes_consent_without_a_consent_handler(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&scope=write"),
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&scope=write"),
             SignIn(result=AuthenticatedUser(user=TEST_USER, authorized_scope=Scope("read"))),
         )
         params = params_of(response)
@@ -569,7 +572,7 @@ class TestWhatAuthenticateUserIsTold:
         sign_in = SignIn()
         response = await with_clients.server.handle_authorize_request(
             get_request(
-                f"{AUTHORIZE}?response_type=code&client_id=other&state=xyz&scope=write%20read"
+                f"{AUTHORIZE}?{CODE_REQUEST}&client_id=other&state=xyz&scope=write%20read"
                 "&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond"
             ),
             sign_in,
@@ -585,7 +588,7 @@ class TestWhatAuthenticateUserIsTold:
     ) -> None:
         sign_in = SignIn()
         await with_clients.server.handle_authorize_request(
-            get_request(f"{AUTHORIZE}?response_type=code&client_id=trusted&state=xyz"), sign_in
+            get_request(f"{AUTHORIZE}?{CODE_REQUEST}&client_id=trusted&state=xyz"), sign_in
         )
         authentication = sign_in.calls[0][1]
         assert authentication.redirect_uri == "https://trusted.example.com/callback"
@@ -599,7 +602,7 @@ class TestWhatAuthenticateUserIsTold:
         response = await with_clients.server.handle_authorize_request(
             get_request(
                 f"{AUTHORIZE}?client_id%5B%5D=trusted&scope%5B%5D=read&{filler}"
-                "&response_type=code&client_id=other"
+                f"&{CODE_REQUEST}&client_id=other"
                 "&redirect_uri=https%3A%2F%2Fother.example.com%2Fcallback"
                 "&scope=read%20write&state=xyz"
             ),
@@ -671,7 +674,7 @@ class TestFormPost:
     ) -> None:
         response = await setup.server.handle_authorize_request(
             form_post(
-                "response_type=code&client_id=client-1"
+                f"{CODE_REQUEST}&client_id=client-1"
                 "&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&state=xyz&scope=read"
             ),
             SignIn(),
@@ -691,6 +694,7 @@ class TestFormPost:
                 {
                     "grant_type": "authorization_code",
                     "code": code,
+                    "code_verifier": VERIFIER,
                     "redirect_uri": "https://example.com/callback",
                 },
                 basic_auth_header("client-1", "secret"),
@@ -703,7 +707,7 @@ class TestFormPost:
         sign_in = SignIn()
         await setup.server.handle_authorize_request(
             form_post(
-                "response_type=code&client_id=client-1&state=xyz",
+                f"{CODE_REQUEST}&client_id=client-1&state=xyz",
                 url=f"{AUTHORIZE}?ui_locales=fr",
             ),
             sign_in,
@@ -711,7 +715,7 @@ class TestFormPost:
         seen = sign_in.calls[0][0]
         assert seen.method == "GET"
         assert seen.url == (
-            f"{AUTHORIZE}?ui_locales=fr&response_type=code&client_id=client-1&state=xyz"
+            f"{AUTHORIZE}?ui_locales=fr&{CODE_REQUEST}&client_id=client-1&state=xyz"
         )
         assert seen.header("cookie") == "session=abc"
         assert seen.header("content-type") is None
@@ -720,7 +724,7 @@ class TestFormPost:
     async def test_drops_the_bodys_framing_headers_from_the_get_form(
         self, setup: TestServer
     ) -> None:
-        body = "response_type=code&client_id=client-1&state=xyz"
+        body = f"{CODE_REQUEST}&client_id=client-1&state=xyz"
         sign_in = SignIn()
         await setup.server.handle_authorize_request(
             Request(
@@ -761,7 +765,7 @@ class TestFormPost:
     ) -> None:
         original = form_post(
             "consent=approve&scope=read&state=form",
-            url=f"{AUTHORIZE}?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+            url=f"{AUTHORIZE}?{CODE_REQUEST}&client_id=client-1&state=xyz&scope=read%20write",
         )
         sign_in = SignIn()
         response = await setup.server.handle_authorize_request(original, sign_in)
@@ -800,7 +804,7 @@ class TestFormPost:
     ) -> None:
         response = await setup.server.handle_authorize_request(
             form_post(
-                "response_type=code&client_id=client-1&state=xyz",
+                f"{CODE_REQUEST}&client_id=client-1&state=xyz",
                 content_type="Application/X-WWW-Form-Urlencoded; charset=UTF-8",
             ),
             SignIn(),

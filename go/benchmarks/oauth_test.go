@@ -158,7 +158,7 @@ func grants(b *testing.B, name string) func(int) {
 	store, err := oauth2.NewMemoryTokenStore(time.Now, lookup)
 	check(b, err)
 	service := oauth2.ServerServices{Clock: time.Now, Clients: clients{}, Tokens: store, RefreshTokens: store, AuthorizationCodes: store}
-	api, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: issuer, Services: service, IsPublicSuffix: oauth2.IsPublicSuffix, AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: true, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+	api, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: issuer, Services: service, IsPublicSuffix: oauth2.IsPublicSuffix, AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
 		return oauth2.AuthorizationApproval{}, nil
 	}}, RefreshToken: &oauth2.RefreshTokenGrant{}, ClientCredentials: &oauth2.ClientCredentialsGrant{}})
 	check(b, err)
@@ -169,8 +169,9 @@ func grants(b *testing.B, name string) func(int) {
 		body := "grant_type=client_credentials"
 		switch name {
 		case "Code":
-			check(b, store.SaveAuthorizationCode(b.Context(), oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret(v), RedirectURI: origin + "/cb", RedirectURIOmitted: true, ExpiresAt: time.Now().Add(10 * time.Minute)}))
-			body = "grant_type=authorization_code&code=" + v
+			verifier := oauth2.NewVerifier()
+			check(b, store.SaveAuthorizationCode(b.Context(), oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret(v), Challenge: oauth2.S256Challenge(verifier), ChallengeMethod: "S256", RedirectURI: origin + "/cb", RedirectURIOmitted: true, ExpiresAt: time.Now().Add(10 * time.Minute)}))
+			body = "grant_type=authorization_code&code=" + v + "&code_verifier=" + verifier
 		case "Refresh":
 			check(b, store.Save(b.Context(), oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret(rand.Text()), Refresh: &oauth2.RefreshCredential{Value: oauth2.MustSecret(v), FamilyID: rand.Text(), FamilyCreatedAt: new(time.Now())}}))
 			body = "grant_type=refresh_token&refresh_token=" + v

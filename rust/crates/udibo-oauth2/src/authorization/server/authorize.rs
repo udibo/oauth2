@@ -155,6 +155,21 @@ where
         let requested_scope = parse_scope(params.scope.as_deref())?;
         self.assert_scope_supported(requested_scope.as_ref(), &context)?;
         validate_challenge(grant, &params)?;
+        if params.challenge.is_none() {
+            if !self.is_oidc_enabled() {
+                return Err(invalid_request(
+                    "code_challenge required without OpenID Connect",
+                ));
+            }
+            grant
+                .validate_nonce_grant(
+                    &client,
+                    requested_scope.as_ref(),
+                    params.nonce.as_deref(),
+                    &context,
+                )
+                .await?;
+        }
         let dpop_jkt = if self.dpop.is_some() {
             let mut values = query.get_all("dpop_jkt");
             let first = values.next();
@@ -464,6 +479,9 @@ fn validate_challenge<T: OAuth2Types, C>(
         return Err(invalid_request(
             "code_challenge required when code_challenge_method is set",
         ));
+    }
+    if params.challenge.is_some() && challenge.is_none() {
+        return Err(invalid_request("code_challenge cannot be empty"));
     }
     if let Some(challenge) = challenge {
         if grant.challenge_methods().get(method).is_none() {

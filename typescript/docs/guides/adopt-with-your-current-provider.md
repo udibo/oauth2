@@ -290,7 +290,9 @@ change first:
 
 - **PKCE, `state` and grants.** The authorization code grant requires an S256
   `code_challenge` from every client, confidential ones included, unless you
-  construct it with `requirePKCE: false`. With PKCE required, the authorization
+  opt in to the confidential OpenID Connect exception with
+  `requirePKCE: false`. The client must send a fresh nonce and verify it in the
+  ID token before using the tokens. With PKCE required, the authorization
   endpoint refuses to issue a code without a challenge, and the token endpoint
   requires the matching `code_verifier` to redeem the code. The authorization
   endpoint refuses any request without `state` and accepts only `response_type=code`, so an

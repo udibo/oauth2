@@ -267,7 +267,7 @@ export async function idpDev(
       `PKCE: ${
         config.requirePKCE
           ? "required"
-          : "optional (requirePKCE is false; a client may omit code_challenge)"
+          : "optional only for confidential OpenID Connect clients using a nonce"
       }`,
       "",
       adminTokenSource

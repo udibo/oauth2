@@ -35,7 +35,14 @@ from udibo.oauth2.testing import (
     MemoryTokenStore,
 )
 
-from ._server_fixtures import ISSUER, basic_auth_header, create_test_services, token_request
+from ._server_fixtures import (
+    CHALLENGE,
+    ISSUER,
+    VERIFIER,
+    basic_auth_header,
+    create_test_services,
+    token_request,
+)
 from ._shared import spec
 
 EXCHANGE = spec("exchange.yaml")
@@ -100,7 +107,13 @@ async def exchange_fixture(
     await services.client_service.add(CLIENT, "secret", USER.id)
     expires_at = clock.now() + timedelta(minutes=1)
     await codes.save(
-        AuthorizationCode(code=Secret("spec-code"), expires_at=expires_at, client=CLIENT, user=USER)
+        AuthorizationCode(
+            code=Secret("spec-code"),
+            challenge=CHALLENGE,
+            expires_at=expires_at,
+            client=CLIENT,
+            user=USER,
+        )
     )
     await devices.save(
         DeviceAuthorization(
@@ -124,7 +137,7 @@ async def exchange_fixture(
     server: AuthorizationServer[Client, User] = AuthorizationServer(
         resolve=lambda _request: context,
         grants=AuthorizationServerGrants(
-            authorization_code=AuthorizationCodeGrant(require_pkce=False, clock=clock),
+            authorization_code=AuthorizationCodeGrant(clock=clock),
             device_code=DeviceAuthorizationGrant(clock=clock),
         ),
         clock=clock,
@@ -157,7 +170,7 @@ async def request(fixture: Fixture, *, device: bool) -> Response:
     form = (
         {"grant_type": DEVICE_GRANT_TYPE, "device_code": "spec-device-code"}
         if device
-        else {"grant_type": "authorization_code", "code": "spec-code"}
+        else {"grant_type": "authorization_code", "code": "spec-code", "code_verifier": VERIFIER}
     )
     return await fixture.server.handle_token_request(
         token_request(form, basic_auth_header("client-1", "secret"))

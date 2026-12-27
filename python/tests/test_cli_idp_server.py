@@ -97,7 +97,9 @@ class TestDevIdentityProvider:
     async def test_completes_the_code_flow_without_pkce_when_require_pkce_is_false(self) -> None:
         async with running_idp(config=config_with(require_pkce=False)) as idp:
             browser = Browser()
-            begin = authorize_url(idp, "unused", code_challenge=None, code_challenge_method=None)
+            begin = authorize_url(
+                idp, "unused", code_challenge=None, code_challenge_method=None, nonce="n1"
+            )
             await sign_in(browser, idp, path_of(begin))
 
             authorized = await browser.fetch(begin)

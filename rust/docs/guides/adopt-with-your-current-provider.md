@@ -99,9 +99,14 @@ stores most often get wrong, such as two requests redeeming one code.
 Plan the cutover as its own step, since clients that work today may need to
 change first:
 
-- **PKCE, `state` and grants.** The code grant requires an S256
-  `code_challenge` from every client unless built with
-  `with_require_pkce(false)`. The authorization endpoint refuses a request
+- **PKCE, `state` and grants.** Keep S256 PKCE enabled. Public clients
+  must always send a challenge. With `with_require_pkce(false)`, only a
+  confidential client can omit it. The server needs an issuer and signing
+  keys. The request and the approved scope must include `openid`. Send a
+  fresh nonce at authorization and bind it to the browser session.
+  Authenticate at redemption, then verify the signed ID token and compare
+  its nonce with the saved value before using any tokens. The authorization
+  endpoint refuses a request
   without `state` and accepts only `response_type=code`, so an implicit-flow
   client is refused. The password grant (`PasswordGrant`) is not
   recommended and is removed in OAuth 2.1; keep it only while you move

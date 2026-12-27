@@ -26,6 +26,7 @@ import {
   type TestUser,
   withServices,
   servicesOf,
+  testChallenge,
 } from "../../testing/_test_fixtures.ts";
 
 import {
@@ -235,6 +236,7 @@ describe("HonoAuthorizationServer", () => {
 
       const url = new URL("http://localhost/oauth2/authorize");
       url.searchParams.set("response_type", "code");
+      url.searchParams.set("code_challenge", testChallenge);
       url.searchParams.set("client_id", "client-1");
       url.searchParams.set("state", "xyz");
       url.searchParams.set("scope", "read");
@@ -270,7 +272,7 @@ describe("HonoAuthorizationServer", () => {
       );
 
       const res = await app.request(
-        "/oauth2/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+        `/oauth2/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write&code_challenge=${testChallenge}`,
       );
 
       expect(res.status).toBe(302);
@@ -303,6 +305,7 @@ describe("HonoAuthorizationServer", () => {
 
       const url = new URL("http://localhost/oauth2/authorize");
       url.searchParams.set("response_type", "code");
+      url.searchParams.set("code_challenge", testChallenge);
       url.searchParams.set("client_id", "client-1");
       url.searchParams.set("state", "xyz");
       url.searchParams.set("scope", "write");
@@ -328,6 +331,7 @@ describe("HonoAuthorizationServer", () => {
 
       const url = new URL("http://localhost/oauth2/authorize");
       url.searchParams.set("response_type", "code");
+      url.searchParams.set("code_challenge", testChallenge);
       url.searchParams.set("client_id", "client-1");
       url.searchParams.set("state", "xyz");
       url.searchParams.set("redirect_uri", "https://example.com/callback");
@@ -355,6 +359,7 @@ describe("HonoAuthorizationServer", () => {
 
       const url = new URL("http://localhost/oauth2/authorize");
       url.searchParams.set("response_type", "code");
+      url.searchParams.set("code_challenge", testChallenge);
       url.searchParams.set("client_id", "client-1");
       url.searchParams.set("state", "xyz");
       url.searchParams.set("scope", "write");

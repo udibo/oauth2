@@ -9,6 +9,8 @@ import type {
 } from "../models/authentication.ts";
 import { Scope } from "../models/scope.ts";
 import {
+  testVerifier,
+  testChallenge,
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -110,6 +112,7 @@ function authorizeRequest(extra: Record<string, string> = {}): Request {
   url.search = new URLSearchParams({
     client_id: client.id,
     response_type: "code",
+    code_challenge: testChallenge,
     redirect_uri: CALLBACK,
     scope: "openid",
     state: "xyz",
@@ -166,7 +169,12 @@ async function idTokenClaims(
   assert.exists(code);
   const exchange = await server.handleTokenRequest(
     tokenRequest(
-      { grant_type: "authorization_code", code, redirect_uri: CALLBACK },
+      {
+        grant_type: "authorization_code",
+        code_verifier: testVerifier,
+        code,
+        redirect_uri: CALLBACK,
+      },
       basicAuthHeader(client.id, "secret"),
     ),
   );

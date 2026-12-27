@@ -14,7 +14,7 @@ use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
 use crate::authorization::client_authentication::fixed_answer;
 use crate::authorization::{
-    AuthenticatedClient, AuthorizationCodeContext, ClientAuthMethod, Form,
+    AuthenticatedClient, AuthorizationCodeContext, ClientAuthMethod,
     authenticate_client_credentials, extract_client_credentials,
 };
 use crate::clock::{Clock, SystemClock, is_stored_expired};
@@ -115,9 +115,9 @@ impl<'a, T: OAuth2Types> GenerateAuthorizationCode<'a, T> {
 ///
 /// PKCE is required for every client by default, confidential ones
 /// included, as OAuth 2.1 requires;
-/// [`with_require_pkce(false)`](Self::with_require_pkce) only interoperates
-/// with legacy clients that cannot send a `code_challenge`. A confidential
-/// client authenticates with its secret alongside PKCE.
+/// [`with_require_pkce(false)`](Self::with_require_pkce) allows only confidential
+/// OpenID clients to omit the challenge. Such a client must authenticate and
+/// verify the nonce in the signed ID token before using any returned token.
 ///
 /// The grant claims the code and saves its tokens in one call to
 /// [`exchange_code`](AuthorizationCodeTokenStore::exchange_code), and acts on
@@ -195,7 +195,7 @@ impl<T: OAuth2Types, C> AuthorizationCodeGrant<T, C> {
     }
 
     /// Whether every code needs a PKCE challenge. Defaults to `true`; turn it
-    /// off only for legacy clients that cannot send a `code_challenge`.
+    /// off only for confidential OpenID clients that verify their nonce.
     #[must_use]
     pub fn with_require_pkce(mut self, require: bool) -> Self {
         self.require_pkce = require;
@@ -304,6 +304,37 @@ where
         accept_scope(context.token_policy(), client, Some(user), scope).await
     }
 
+    // Run before user interaction, and again on the effective scope for callers
+    // that generate codes directly. A failed lookup never authorizes omission.
+    pub(crate) async fn validate_nonce_grant(
+        &self,
+        client: &T::Client,
+        scope: Option<&Scope>,
+        nonce: Option<&str>,
+        context: &C,
+    ) -> Result<(), OAuth2Error> {
+        if self.require_pkce
+            || nonce.is_none_or(str::is_empty)
+            || !scope.is_some_and(|scope| scope.contains("openid"))
+            || context.issuer().is_none_or(str::is_empty)
+            || !matches!(
+                fixed_answer(
+                    context
+                        .client_service()
+                        .get_authenticated(client.id(), None)
+                        .await
+                )?,
+                Some(None)
+            )
+        {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidRequest,
+                "code_challenge required without a confidential OpenID client and nonce",
+            ));
+        }
+        Ok(())
+    }
+
     /// Generates and saves an authorization code through the context's code
     /// service. With an actor, `offline_access` is dropped from the code's
     /// scope: a token with an actor never gets a refresh token. A code bound to a DPoP key, resource or actor is read back after
@@ -312,6 +343,8 @@ where
     ///
     /// # Errors
     ///
+    /// `invalid_request` for a missing challenge without a confidential OpenID
+    /// client and nonce, or when PKCE is required.
     /// `server_error` when a resource is given to a grant without resource
     /// indicators, the actor is malformed (a level with an empty `sub` or
     /// `client_id`, or deeper than 8 levels), or the store does not keep
@@ -352,6 +385,21 @@ where
             }
             scope => scope,
         };
+        if challenge.is_none() {
+            if challenge_method.is_some() {
+                return Err(OAuth2Error::new(
+                    ErrorCode::InvalidRequest,
+                    "code_challenge required when code_challenge_method is set",
+                ));
+            }
+            self.validate_nonce_grant(client, scope.as_ref(), nonce, context)
+                .await?;
+        } else if challenge == Some("") {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidRequest,
+                "code_challenge cannot be empty",
+            ));
+        }
         let codes = context.authorization_code_service();
         let mut code = AuthorizationCode::new(
             codes.generate_code(client, user, scope.as_ref()).await?,
@@ -414,10 +462,11 @@ where
     fn check_exchange(
         &self,
         code: &AuthorizationCode<T>,
-        client: &T::Client,
-        form: &Form,
+        client: &AuthenticatedClient<T>,
+        request: &TokenRequest<'_>,
         binding: Option<&TokenBinding>,
     ) -> Result<(), OAuth2Error> {
+        let form = request.form;
         if let Some(verifier) = form.get("code_verifier") {
             if !validate_code_verifier(verifier) {
                 return Err(OAuth2Error::new(
@@ -438,9 +487,18 @@ where
                 ErrorCode::InvalidRequest,
                 "PKCE is required for this grant",
             ));
+        } else if !client.method.verified_secret()
+            || !request.can_issue_id_token()
+            || code.nonce.as_deref().is_none_or(str::is_empty)
+            || !code
+                .scope
+                .as_ref()
+                .is_some_and(|scope| scope.contains("openid"))
+        {
+            return Err(invalid_grant("invalid code"));
         }
 
-        if client.id() != code.client.id() {
+        if client.client.id() != code.client.id() {
             return Err(invalid_grant("code was issued to another client"));
         }
 
@@ -697,30 +755,29 @@ where
         }
 
         let resource = authorization_code.resource.as_deref();
-        let generated =
-            match self.check_exchange(&authorization_code, &client.client, form, binding) {
-                Ok(()) => {
-                    let mut generate = GenerateTokenRequest::new(&client.client);
-                    generate.user = Some(&authorization_code.user);
-                    generate.scope = authorization_code.scope.clone();
-                    generate.authentication_context =
-                        authorization_code.authentication_context.as_ref();
-                    generate.resource = resource;
-                    generate.extensions = binding_extensions(binding);
-                    generate
-                        .extensions
-                        .actor
-                        .clone_from(&authorization_code.actor);
-                    generate_token(
-                        context.token_policy(),
-                        context.token_generator(),
-                        generate,
-                        self.allow_refresh_token.then_some(&*self.clock),
-                    )
-                    .await
-                }
-                Err(error) => Err(error),
-            };
+        let generated = match self.check_exchange(&authorization_code, client, request, binding) {
+            Ok(()) => {
+                let mut generate = GenerateTokenRequest::new(&client.client);
+                generate.user = Some(&authorization_code.user);
+                generate.scope = authorization_code.scope.clone();
+                generate.authentication_context =
+                    authorization_code.authentication_context.as_ref();
+                generate.resource = resource;
+                generate.extensions = binding_extensions(binding);
+                generate
+                    .extensions
+                    .actor
+                    .clone_from(&authorization_code.actor);
+                generate_token(
+                    context.token_policy(),
+                    context.token_generator(),
+                    generate,
+                    self.allow_refresh_token.then_some(&*self.clock),
+                )
+                .await
+            }
+            Err(error) => Err(error),
+        };
         let mut token = match generated {
             Ok(token) => token,
             Err(error) => {
@@ -752,6 +809,19 @@ where
                 return Err(error);
             }
         };
+        if authorization_code.challenge.is_none()
+            && (saved.token().user.is_none()
+                || !saved
+                    .token()
+                    .scope
+                    .as_ref()
+                    .is_some_and(|scope| scope.contains("openid")))
+        {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "token store did not preserve the OpenID grant",
+            ));
+        }
         if resource.is_some() || self.resource_policy.is_some() {
             assert_stored_resource(store, &saved, resource).await?;
         }

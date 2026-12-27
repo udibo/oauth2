@@ -7,6 +7,8 @@ import { OAuth2Error, ServerError } from "../errors.ts";
 import { ResourceServer } from "./resource-server.ts";
 import type { Token } from "../models/token.ts";
 import {
+  testVerifier,
+  testChallenge,
   basicAuthHeader,
   formRequest,
   MemoryAuthorizationCodeService,
@@ -819,6 +821,7 @@ describe("AuthorizationServer", () => {
       it("answers invalid_grant, not a client authentication failure, for another client's code", async () => {
         await authorizationCodeService.save({
           code: new Secret("their-code"),
+          challenge: testChallenge,
           expiresAt: new Date(Date.now() + 300000),
           client: otherClient,
           user: testUser,
@@ -826,7 +829,11 @@ describe("AuthorizationServer", () => {
 
         const response = await server.handleTokenRequest(
           tokenRequest(
-            { grant_type: "authorization_code", code: "their-code" },
+            {
+              grant_type: "authorization_code",
+              code_verifier: testVerifier,
+              code: "their-code",
+            },
             basicAuthHeader("client-1", "secret"),
           ),
         );
@@ -909,6 +916,7 @@ describe("AuthorizationServer", () => {
     it("should handle authorization-code grant", async () => {
       const authCode = {
         code: new Secret("auth-code-123"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -918,6 +926,7 @@ describe("AuthorizationServer", () => {
       const request = tokenRequest(
         {
           grant_type: "authorization_code",
+          code_verifier: testVerifier,
           code: "auth-code-123",
         },
         basicAuthHeader("client-1", "secret"),
@@ -989,7 +998,7 @@ describe("AuthorizationServer", () => {
     it("forbids storing the redirect that carries the code", async () => {
       const response = await server.handleAuthorizeRequest(
         new Request(
-          "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+          `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
         ),
         authenticateUser,
       );
@@ -1042,7 +1051,7 @@ describe("AuthorizationServer", () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         const response = await server.handleAuthorizeRequest(
           new Request(
-            "http://localhost/authorize?response_type=code&client_id=other&state=xyz&scope=write%20read&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond",
+            `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=other&state=xyz&scope=write%20read&redirect_uri=https%3A%2F%2Fother.example.com%2Fsecond`,
           ),
           signIn,
         );
@@ -1060,7 +1069,7 @@ describe("AuthorizationServer", () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         await server.handleAuthorizeRequest(
           new Request(
-            "http://localhost/authorize?response_type=code&client_id=trusted&state=xyz",
+            `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=trusted&state=xyz`,
           ),
           signIn,
         );
@@ -1080,7 +1089,7 @@ describe("AuthorizationServer", () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         const response = await server.handleAuthorizeRequest(
           new Request(
-            `http://localhost/authorize?client_id%5B%5D=trusted&scope%5B%5D=read&${filler}&response_type=code&client_id=other&redirect_uri=https%3A%2F%2Fother.example.com%2Fcallback&scope=read%20write&state=xyz`,
+            `http://localhost/authorize?client_id%5B%5D=trusted&scope%5B%5D=read&${filler}&response_type=code&code_challenge=${testChallenge}&client_id=other&redirect_uri=https%3A%2F%2Fother.example.com%2Fcallback&scope=read%20write&state=xyz`,
           ),
           signIn,
         );
@@ -1169,7 +1178,7 @@ describe("AuthorizationServer", () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         const response = await server.handleAuthorizeRequest(
           formPost(
-            "response_type=code&client_id=client-1&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&state=xyz&scope=read",
+            `response_type=code&code_challenge=${testChallenge}&client_id=client-1&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&state=xyz&scope=read`,
           ),
           signIn,
         );
@@ -1194,6 +1203,7 @@ describe("AuthorizationServer", () => {
             },
             body: new URLSearchParams({
               grant_type: "authorization_code",
+              code_verifier: testVerifier,
               code: code ?? "",
               redirect_uri: "https://example.com/callback",
             }),
@@ -1206,23 +1216,26 @@ describe("AuthorizationServer", () => {
       it("gives authenticateUser the GET form, whose URL carries the parameters and whose headers are the original's", async () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         await server.handleAuthorizeRequest(
-          formPost("response_type=code&client_id=client-1&state=xyz", {
-            url: "http://localhost/authorize?ui_locales=fr",
-          }),
+          formPost(
+            `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
+            {
+              url: "http://localhost/authorize?ui_locales=fr",
+            },
+          ),
           signIn,
         );
 
         const seen = signIn.mock.calls[0]?.[0];
         expect(seen?.method).toBe("GET");
         expect(seen?.url).toBe(
-          "http://localhost/authorize?ui_locales=fr&response_type=code&client_id=client-1&state=xyz",
+          `http://localhost/authorize?ui_locales=fr&response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
         );
         expect(seen?.headers.get("cookie")).toBe("session=abc");
         expect(seen?.headers.has("content-type")).toBe(false);
       });
 
       it("drops the body's framing headers from the GET form", async () => {
-        const body = "response_type=code&client_id=client-1&state=xyz";
+        const body = `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`;
         const signIn = vi.fn<SignIn>(authenticateUser);
         await server.handleAuthorizeRequest(
           new Request("http://localhost/authorize", {
@@ -1262,7 +1275,7 @@ describe("AuthorizationServer", () => {
           new Request("http://localhost/authorize", {
             method: "POST",
             headers: { "content-type": "application/x-www-form-urlencoded" },
-            body: "response_type=code&client_id=client-1&state=xyz",
+            body: `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
             signal: controller.signal,
           }),
           signIn,
@@ -1275,9 +1288,12 @@ describe("AuthorizationServer", () => {
       it("refuses a parameter given in both the query and the body as repeated", async () => {
         const signIn = vi.fn<SignIn>(authenticateUser);
         const response = await server.handleAuthorizeRequest(
-          formPost("response_type=code&client_id=client-1&state=xyz", {
-            url: "http://localhost/authorize?state=other",
-          }),
+          formPost(
+            `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
+            {
+              url: "http://localhost/authorize?state=other",
+            },
+          ),
           signIn,
         );
 
@@ -1291,7 +1307,7 @@ describe("AuthorizationServer", () => {
 
       it("leaves the original body readable", async () => {
         const request = formPost(
-          "response_type=code&client_id=client-1&state=xyz",
+          `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
         );
         const response = await server.handleAuthorizeRequest(
           request,
@@ -1300,7 +1316,7 @@ describe("AuthorizationServer", () => {
 
         expect(response.status).toBe(302);
         expect(await request.text()).toBe(
-          "response_type=code&client_id=client-1&state=xyz",
+          `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
         );
       });
 
@@ -1312,7 +1328,7 @@ describe("AuthorizationServer", () => {
           return await authenticateUser();
         });
         const original = formPost(consentForm, {
-          url: "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+          url: `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz&scope=read%20write`,
         });
         const response = await server.handleAuthorizeRequest(original, signIn);
 
@@ -1355,9 +1371,12 @@ describe("AuthorizationServer", () => {
 
       it("accepts the form content type with a charset in any case", async () => {
         const response = await server.handleAuthorizeRequest(
-          formPost("response_type=code&client_id=client-1&state=xyz", {
-            contentType: "Application/X-WWW-Form-Urlencoded; charset=UTF-8",
-          }),
+          formPost(
+            `response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
+            {
+              contentType: "Application/X-WWW-Form-Urlencoded; charset=UTF-8",
+            },
+          ),
           authenticateUser,
         );
 
@@ -1509,7 +1528,7 @@ describe("AuthorizationServer", () => {
       });
 
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=preview-client&redirect_uri=https://myapp-a1b2.myorg.deno.net/auth/callback&state=xyz",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=preview-client&redirect_uri=https://myapp-a1b2.myorg.deno.net/auth/callback&state=xyz`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1740,7 +1759,7 @@ describe("AuthorizationServer", () => {
       const leakyAuth = () =>
         Promise.reject(new ServerError("db dsn=postgres://secret@host"));
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
       );
       const response = await server.handleAuthorizeRequest(request, leakyAuth);
 
@@ -1766,7 +1785,7 @@ describe("AuthorizationServer", () => {
         });
 
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=read%20write",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz&scope=read%20write`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1794,7 +1813,7 @@ describe("AuthorizationServer", () => {
         });
 
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=write",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz&scope=write`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1819,7 +1838,7 @@ describe("AuthorizationServer", () => {
         );
 
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1848,7 +1867,7 @@ describe("AuthorizationServer", () => {
         );
 
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=write",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz&scope=write`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1867,7 +1886,7 @@ describe("AuthorizationServer", () => {
         Promise.resolve(new Response("<html>consent</html>")),
       );
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1886,7 +1905,7 @@ describe("AuthorizationServer", () => {
         Promise.resolve({ approved: true }),
       );
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1907,7 +1926,7 @@ describe("AuthorizationServer", () => {
         Promise.resolve(new Response("<html>consent</html>")),
       );
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&prompt=none",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz&prompt=none`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1929,7 +1948,7 @@ describe("AuthorizationServer", () => {
           authorizedScope: new Scope("read"),
         });
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
       );
 
       const response = await server.handleAuthorizeRequest(
@@ -1954,7 +1973,7 @@ describe("AuthorizationServer", () => {
         });
 
       const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz&scope=write",
+        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz&scope=write`,
       );
 
       const response = await result.server.handleAuthorizeRequest(
@@ -2608,6 +2627,7 @@ describe("AuthorizationServer", () => {
       await result.clientService.add(publicClient);
       await result.authorizationCodeService.save({
         code: new Secret("public-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: publicClient,
         user: testUser,
@@ -2627,6 +2647,7 @@ describe("AuthorizationServer", () => {
       const response = await result.server.handleTokenRequest(
         tokenRequest({
           grant_type: "authorization_code",
+          code_verifier: testVerifier,
           code: "public-code",
           client_id: "public-client",
         }),
@@ -4113,7 +4134,9 @@ describe("authorization response issuer (RFC 9207)", () => {
     query: Record<string, string>,
     origin = "https://auth.example.com",
   ): Request {
-    return new Request(`${origin}/authorize?${new URLSearchParams(query)}`);
+    return new Request(
+      `${origin}/authorize?${new URLSearchParams({ code_challenge: testChallenge, ...query })}`,
+    );
   }
 
   function redirectParams(response: Response): URLSearchParams {

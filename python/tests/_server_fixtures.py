@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 
 from udibo.oauth2 import Client, Scope, Token, User, encode_basic_auth
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.pkce import s256_challenge
 from udibo.oauth2.server import (
     AuthenticatedClient,
     AuthorizationCodeGrant,
@@ -43,6 +44,9 @@ from udibo.oauth2.testing import (
     MemoryUserService,
 )
 from udibo.oauth2.transport import HttpLimits
+
+VERIFIER = "a" * 43
+CHALLENGE = s256_challenge(VERIFIER)
 
 ISSUER = "https://auth.example.com"
 TOKEN_ENDPOINT = "http://localhost/token"

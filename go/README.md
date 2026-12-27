@@ -10,7 +10,7 @@ go get github.com/udibo/oauth2/go@latest
 
 Releases are tagged `go/vX.Y.Z` from `main` automatically when a merged change alters the module. Versions before 1.0 may change the API in a minor release; the [GitHub releases](https://github.com/udibo/oauth2/releases) list what each one changed.
 
-The Go authorization server requires PKCE for every authorization-code client unless `AuthorizationCodeGrant.PKCEOptional` is set for legacy clients. Confidential clients must also authenticate at the token endpoint. See the [porting notes](PORTING.md) for migration details.
+The Go authorization server requires PKCE by default. With `AuthorizationCodeGrant.PKCEOptional`, only a confidential OpenID Connect client can omit the challenge. It must authenticate at the token endpoint and verify its nonce in the signed ID token before using any token. See the [porting notes](PORTING.md) for migration details.
 
 Tokens, codes and secrets are `oauth2.Secret` values. Printing, logging or JSON-encoding one writes `[REDACTED]`; read the value with `Expose` only where it must leave the process, and wrap configuration with `oauth2.NewSecret` (for example `oauth2.NewSecret(os.Getenv("CLIENT_SECRET"))`). A store writes the plain values with the `Stored` forms and wraps them again with `Restore`. A `Secret` handed to a database driver fails instead of storing the placeholder. See [Secrets](PORTING.md#secrets).
 

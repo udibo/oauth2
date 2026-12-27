@@ -282,6 +282,8 @@ final readonly class ServerServices
             }
         } elseif ($grant->requirePkce || $challengeMethod !== null) {
             throw new OAuth2Error(ErrorCode::InvalidRequest);
+        } else {
+            Exchange::checkNonceGrant($this, $client->registration()->id, $scope, $nonce);
         }
         if ($actor !== null && $scope !== null) {
             $scope = $scope->difference(new Scope('offline_access'));

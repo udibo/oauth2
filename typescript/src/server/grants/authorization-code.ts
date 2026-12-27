@@ -114,8 +114,8 @@ export interface AuthorizationCodeGrantOptions<
    *
    * Per OAuth 2.1 and security best practices, PKCE is required for all OAuth
    * clients, including confidential clients. Defaults to `true`; set it to
-   * `false` only to interoperate with legacy clients that cannot send a
-   * `code_challenge`.
+   * `false` only for confidential OpenID Connect clients that send a nonce
+   * and verify it in the ID token before using any returned tokens.
    *
    * @default true
    * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1#section-7.5.2
@@ -475,9 +475,19 @@ class AuthorizationCodeGrantClass<
 
     const saved = await authorizationCodeService.save(authorizationCode);
     const readBack =
-      resource != null || actor || dpopJkt != null
+      resource != null || actor || dpopJkt != null || (!challenge && nonce)
         ? await authorizationCodeService.get(authorizationCode.code.expose())
         : undefined;
+    if (
+      !challenge &&
+      nonce &&
+      (saved.nonce !== nonce || readBack?.nonce !== nonce)
+    ) {
+      await this.#revokeUnsaved(authorizationCodeService, authorizationCode);
+      throw new ServerError(
+        "authorization code storage did not preserve nonce",
+      );
+    }
     if (
       dpopJkt != null &&
       (saved.dpopJkt !== dpopJkt || readBack?.dpopJkt !== dpopJkt)
@@ -592,7 +602,7 @@ class AuthorizationCodeGrantClass<
     const resource = authorizationCode.resource ?? undefined;
     let token: Token<App>;
     try {
-      await this.#checkExchange(authorizationCode, client, body);
+      await this.#checkExchange(authorizationCode, { client, method }, body);
       if (
         authorizationCode.dpopJkt != null &&
         authorizationCode.dpopJkt !== binding?.confirmation?.jkt
@@ -666,7 +676,7 @@ class AuthorizationCodeGrantClass<
 
   async #checkExchange(
     authorizationCode: AuthorizationCode<App>,
-    client: App["client"],
+    { client, method }: AuthenticatedClient<App["client"]>,
     body: FormData,
   ): Promise<void> {
     const codeVerifier = body.get("code_verifier");
@@ -683,6 +693,12 @@ class AuthorizationCodeGrantClass<
       throw new InvalidRequestError("code_verifier required");
     } else if (this.requirePKCE) {
       throw new InvalidRequestError("PKCE is required for this grant");
+    } else if (
+      method === "none" ||
+      !authorizationCode.nonce ||
+      !authorizationCode.scope?.has("openid")
+    ) {
+      throw new InvalidGrantError("invalid code");
     }
 
     if (client.id !== authorizationCode.client.id) {
@@ -800,7 +816,7 @@ export interface AuthorizationCodeGrantConstructor {
  *
  * PKCE (Proof Key for Code Exchange) is **required by default** for all
  * clients, including confidential ones, per OAuth 2.1. Set `requirePKCE: false`
- * only to interoperate with legacy clients that cannot send a `code_challenge`.
+ * only for confidential OpenID Connect clients that check a nonce at redemption.
  *
  * @see https://datatracker.ietf.org/doc/html/rfc6749#section-4.1
  * @see https://datatracker.ietf.org/doc/html/rfc7636

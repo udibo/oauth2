@@ -258,6 +258,18 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             var method = parameters.ChallengeMethod;
             if (grant.RequirePkce && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required (PKCE is required for this grant)");
             if (method != null && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required when code_challenge_method is set");
+            if (challenge == null)
+            {
+                if (string.IsNullOrEmpty(parameters.Nonce) || scope?.Tokens.Contains("openid") != true ||
+                    issuer == null || services.SigningKeys == null && services.PrepareIdTokenAsync == null)
+                    throw Invalid("code_challenge required without an OpenID Connect nonce");
+                // A public client resolves without a secret under the client service contract.
+                TClient? identified;
+                try { identified = await services.Clients.GetAuthenticatedAsync(id, null, cancellationToken).ConfigureAwait(false); }
+                catch (OAuth2Exception e) when (e.Status < 500) { throw Invalid("code_challenge required"); }
+                catch (OAuth2Exception e) { throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = e }); }
+                if (identified != null) throw Invalid("code_challenge required for public clients");
+            }
             if (challenge != null && !grant.ChallengeMethods.ContainsKey(method ?? "S256")) throw Invalid("unsupported code_challenge_method");
             if (challenge != null && !Pkce.IsValidChallenge(challenge, method)) throw Invalid("code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
             string? dpopJkt = null;
@@ -328,6 +340,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             if (services.AcceptResourceAsync != null && !await services.AcceptResourceAsync(client, user, resource, scope, GrantType.AuthorizationCode, cancellationToken).ConfigureAwait(false))
                 throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
             if (login.Actor != null && scope != null) scope = scope.Except(Scope.Parse("offline_access"));
+            if (challenge == null && scope?.Tokens.Contains("openid") != true) throw Invalid("code_challenge required without openid");
             var codes = services.Codes!;
             var value = await codes.GenerateCodeAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
             var expiry = await codes.ExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);

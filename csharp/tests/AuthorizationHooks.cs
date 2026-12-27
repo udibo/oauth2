@@ -84,7 +84,7 @@ public sealed class AuthorizationHooks
         var server = new AuthorizationServer<Client, User>(new()
         {
             Clock = clock,
-            AuthorizationCode = new() { RequirePkce = false },
+            AuthorizationCode = new(),
             Services = new()
             {
                 Clients = clients,
@@ -107,7 +107,7 @@ public sealed class AuthorizationHooks
         });
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri("https://issuer.example/authorize"))
         {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string> { { "client_id", "web" }, { "response_type", "code" }, { "state", "test" }, { "scope", "read write" }, { "prompt", "none" } })
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { { "client_id", "web" }, { "response_type", "code" }, { "state", "test" }, { "scope", "read write" }, { "prompt", "none" }, { "code_challenge", Pkce.Challenge(Pkce.GenerateVerifier()) } })
         };
         message.Options.Set(option, "app");
         message.Headers.Add("X-Context", "one");

@@ -108,6 +108,8 @@ class DevIdentityProviderTest {
                     REDIRECT,
                     "scope",
                     "openid",
+                    "nonce",
+                    "n-1",
                     "state",
                     "st"));
     assertEquals(200, page.status(), page.headers().first("location").orElse(""));

@@ -79,11 +79,7 @@ class AuthorizationServerServletTest {
             .clock(CLOCK)
             .maxBodyBytes(256)
             .grant(ClientCredentialsGrant.<App, Person>builder().clock(CLOCK).build())
-            .grant(
-                AuthorizationCodeGrant.<App, Person>builder()
-                    .requirePkce(false)
-                    .clock(CLOCK)
-                    .build())
+            .grant(AuthorizationCodeGrant.<App, Person>builder().clock(CLOCK).build())
             .build();
   }
 
@@ -168,7 +164,9 @@ class AuthorizationServerServletTest {
   void passesTheAuthenticatorsReplyThrough() throws Exception {
     OAuth2FilterTest.FakeRequest request = at("GET", "/authorize");
     request.query =
-        "response_type=code&client_id=svc&redirect_uri=https%3A%2F%2Frp.example%2Fcb&state=s";
+        "response_type=code&client_id=svc&redirect_uri=https%3A%2F%2Frp.example%2Fcb&state=s"
+            + "&code_challenge="
+            + "A".repeat(43);
     OAuth2FilterTest.FakeResponse response = run(servlet(), request);
     assertEquals(401, response.status, String.valueOf(response.header("Location")));
     assertEquals("sign in", response.body());
@@ -178,7 +176,9 @@ class AuthorizationServerServletTest {
   void restoresTheInterruptFlagInsteadOfAnswering() throws Exception {
     OAuth2FilterTest.FakeRequest request = at("GET", "/authorize");
     request.query =
-        "response_type=code&client_id=svc&redirect_uri=https%3A%2F%2Frp.example%2Fcb&state=s";
+        "response_type=code&client_id=svc&redirect_uri=https%3A%2F%2Frp.example%2Fcb&state=s"
+            + "&code_challenge="
+            + "A".repeat(43);
     AuthorizationServerServlet<App, Person, Services> interrupted =
         servlet((r, a) -> {
           throw new InterruptedException();

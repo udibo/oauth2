@@ -380,7 +380,7 @@ to the browser that started it.
 
 ## Enable more
 
-- **Authorization code** (`AuthorizationCodeGrant`): you supply `Approve`, which signs the user in and asks for consent in your own pages. PKCE is required unless you set `PKCEOptional` for legacy clients.
+- **Authorization code** (`AuthorizationCodeGrant`): you supply `Approve`, which signs the user in and asks for consent in your own pages. PKCE is required by default. With `PKCEOptional`, a confidential client can omit the challenge if it receives the `openid` scope and sends a fresh `nonce` at authorization. It must verify that nonce in the signed ID token before using any token.
 - **Refresh tokens** (`RefreshTokenGrant`): rotation and reuse detection are on by default.
 - **OpenID Connect**: set `SigningKeys` to issue ID tokens and serve UserInfo and JWKS. `UserClaims` adds profile claims for the scopes granted.
 - **Device code**, **token exchange** and **password**: see their option types in the package documentation.

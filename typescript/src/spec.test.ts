@@ -69,6 +69,8 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
+  testChallenge,
+  testVerifier,
 } from "./testing/_test_fixtures.ts";
 import {
   DEFAULT_MAX_BODY_BYTES,
@@ -1598,6 +1600,7 @@ describe("TypeScript matches spec/exchange.yaml", () => {
     await clientService.add(client, "secret", user.id);
     await authorizationCodeService.save({
       code: new Secret("spec-code"),
+      challenge: testChallenge,
       expiresAt: new Date(Date.now() + 60_000),
       client,
       user,
@@ -1627,7 +1630,7 @@ describe("TypeScript matches spec/exchange.yaml", () => {
         issuer: ISSUER,
       }),
       grants: {
-        authorizationCode: new AuthorizationCodeGrant({ requirePKCE: false }),
+        authorizationCode: new AuthorizationCodeGrant(),
         deviceCode: new DeviceAuthorizationGrant(),
       },
     });
@@ -1725,7 +1728,11 @@ describe("TypeScript matches spec/exchange.yaml", () => {
         const request = () =>
           fixture.server.handleTokenRequest(
             tokenRequest(
-              { grant_type: "authorization_code", code: "spec-code" },
+              {
+                grant_type: "authorization_code",
+                code: "spec-code",
+                code_verifier: testVerifier,
+              },
               basicAuthHeader("client-1", "secret"),
             ),
           );

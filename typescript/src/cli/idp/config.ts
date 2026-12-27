@@ -180,8 +180,8 @@ export interface DevIdpConfig {
   consent: "auto" | "prompt";
   /**
    * Whether every authorization request must carry a PKCE `code_challenge`.
-   * Defaults to `true`. `false` also lets a public client skip PKCE, so set
-   * it only to test a client that cannot send one.
+   * Defaults to `true`. Set `false` only to test a confidential OpenID Connect
+   * client that sends a nonce and checks it in the verified ID token.
    */
   requirePKCE: boolean;
   /** Scope vocabulary advertised in discovery. */

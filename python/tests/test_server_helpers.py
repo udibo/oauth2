@@ -346,7 +346,7 @@ class TestAuthenticationEventPropagation:
         authorize = await server.handle_authorize_request(
             get_request(
                 "https://auth.example/authorize?client_id=context-client&response_type=code"
-                "&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=openid&state=state"
+                "&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=openid&state=state&nonce=n1"
             ),
             authenticate,
         )

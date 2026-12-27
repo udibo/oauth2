@@ -67,7 +67,7 @@ When your app is its own authorization server built on another library, phase A 
 
 Plan the cutover as its own step, since clients that work today may need to change first:
 
-- **PKCE, `state` and grants.** The code grant requires an S256 `code_challenge` from every client unless you set `PKCEOptional` on `AuthorizationCodeGrant`. The authorization endpoint refuses a request without `state` and accepts only `response_type=code`, so an implicit-flow client is refused. The password grant (`PasswordGrant`) is not recommended and is removed in OAuth 2.1. Keep it only while you move clients off it.
+- **PKCE, `state` and grants.** The code grant requires an S256 `code_challenge` by default. With `AuthorizationCodeGrant.PKCEOptional`, only confidential clients can omit the challenge. They must request and receive the `openid` scope, send a fresh `nonce` at authorization, authenticate at exchange and verify that nonce in the signed ID token before using any token. The authorization endpoint refuses a request without `state` and accepts only `response_type=code`, so an implicit-flow client is refused. The password grant (`PasswordGrant`) is not recommended and is removed in OAuth 2.1. Keep it only while you move clients off it.
 - **Stored secrets and tokens.** If the new stores keep digests where the old ones kept plain values, migrate the rows in one transaction. Treat backups from before the cutover as live credentials until their tokens expire.
 - **Users' passwords.** Keep their hashes and upgrade them at sign-in, as [Migrate passwords](migrate-passwords.md) shows.
 - **Rollback.** Keep the previous deployment and a backup until the new one has run through a full refresh-token lifetime.

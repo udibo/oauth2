@@ -489,6 +489,9 @@ public final class AuthorizationServer<
       // token still has the same basis.
       AtomicReference<@Nullable PreparedIdToken> prepared = new AtomicReference<>();
       Grant<C, U, ? super S> issuing = grant;
+      boolean needsIdToken =
+          grant.grantType().equals(AuthorizationCodeGrant.GRANT_TYPE)
+              && body.first("code_verifier") == null;
       TokenRequest tokenRequest =
           new TokenRequest(
               request,
@@ -498,9 +501,12 @@ public final class AuthorizationServer<
                     prepared.set(null);
                     @SuppressWarnings("unchecked")
                     Token<C, U> typed = (Token<C, U>) token;
-                    prepared.set(
-                        new PreparedIdToken(
-                            idTokenBasis(typed), responseIdToken(issuing, typed, context)));
+                    String signed = responseIdToken(issuing, typed, context);
+                    if (needsIdToken && signed == null) {
+                      throw OAuth2Exception.of(
+                          ErrorCode.Standard.INVALID_GRANT, "ID token required without PKCE");
+                    }
+                    prepared.set(new PreparedIdToken(idTokenBasis(typed), signed));
                   }
                   : null);
       AuthenticatedClient<C> client = grant.authenticateClient(tokenRequest, services);
@@ -520,6 +526,10 @@ public final class AuthorizationServer<
             ready != null && ready.basis().equals(idTokenBasis(issued.token()))
                 ? ready.idToken()
                 : responseIdToken(grant, issued.token(), context);
+      }
+      if (needsIdToken && idToken == null) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.INVALID_GRANT, "ID token required without PKCE");
       }
       return noStoreJson(tokenResponse(issued, grant.issuedTokenType(), idToken));
     } catch (InterruptedException e) {
@@ -774,6 +784,21 @@ public final class AuthorizationServer<
     String challenge = emptyToNull(params.first("code_challenge"));
     String challengeMethod = emptyToNull(params.first("code_challenge_method"));
     validateChallenge(grant, challenge, challengeMethod);
+    String nonce = emptyToNull(params.first("nonce"));
+    if (challenge == null) {
+      if (nonce == null
+          || requestedScope == null
+          || !requestedScope.contains("openid")
+          || !isOidcEnabled()
+          || context.issuer() == null) {
+        throw invalidRequest("PKCE or a confidential OpenID Connect request required");
+      }
+      FixedAnswer.Answer<C> publicClient =
+          FixedAnswer.run(() -> services.clientService().getAuthenticated(clientId, null));
+      if (publicClient == null || publicClient.value() != null) {
+        throw invalidRequest("public clients require PKCE");
+      }
+    }
     String dpopJkt = dpop == null ? null : params.first("dpop_jkt");
     if (dpopJkt != null
         && (params.all("dpop_jkt").size() != 1
@@ -840,6 +865,9 @@ public final class AuthorizationServer<
         }
       }
     }
+    if (challenge == null && (scope == null || !scope.contains("openid"))) {
+      throw invalidRequest("openid scope required without PKCE");
+    }
     if (resourcePolicy != null
         && !resourcePolicy.acceptedResource(
             client,
@@ -857,7 +885,7 @@ public final class AuthorizationServer<
                 .redirectUri(requestedRedirectUri)
                 .challenge(challenge, challengeMethod)
                 .dpopJkt(dpopJkt)
-                .nonce(emptyToNull(params.first("nonce")))
+                .nonce(nonce)
                 .resource(resource)
                 .authenticationContext(signedIn.authenticationContext())
                 .actor(actor)

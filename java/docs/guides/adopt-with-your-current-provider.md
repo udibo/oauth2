@@ -132,7 +132,11 @@ Plan the cutover as its own step, since clients that work today may need to
 change first:
 
 - **PKCE, `state` and grants.** The code grant requires an S256
-  `code_challenge` from every client unless built with `requirePkce(false)`.
+  `code_challenge` by default. With `requirePkce(false)`,
+  only confidential clients can omit the challenge. They must request and
+  receive the `openid` scope, send a fresh `nonce` at authorization,
+  authenticate at exchange and verify that nonce in the signed ID token
+  before using any token.
   The authorization endpoint refuses a request without `state` and accepts
   only `response_type=code`, so an implicit-flow client is refused. The
   password grant (`PasswordGrant`) is not recommended and is removed in

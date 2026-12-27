@@ -1830,15 +1830,22 @@ class AuthorizationServerClass<
         context,
       );
       let prepared: { basis: string; idToken: string | undefined } | undefined;
+      const responseIdToken = async (issued: Token<App>) => {
+        const idToken = await this.#responseIdToken(issued, context, grant);
+        if (
+          grant.grantType === AUTHORIZATION_CODE_GRANT_TYPE &&
+          !body.has("code_verifier") &&
+          !idToken
+        ) {
+          throw new InvalidGrantError("invalid code");
+        }
+        return idToken;
+      };
       const prepareResponse = async (issued: Token<OAuth2Types>) => {
         prepared = undefined;
         prepared = {
           basis: idTokenBasis(issued),
-          idToken: await this.#responseIdToken(
-            issued as Token<App>,
-            context,
-            grant,
-          ),
+          idToken: await responseIdToken(issued as Token<App>),
         };
       };
       const token = await grant.token(
@@ -1860,7 +1867,7 @@ class AuthorizationServerClass<
         grant,
         prepared?.basis === idTokenBasis(token)
           ? prepared.idToken
-          : await this.#responseIdToken(token, context, grant),
+          : await responseIdToken(token),
       );
     } catch (error) {
       return this.#handleEndpointError(
@@ -2527,6 +2534,27 @@ class AuthorizationServerClass<
     const requestedScope = parseScope(params.scope);
     this.#assertScopeSupported(requestedScope, { scopesSupported });
     this.#validateChallenge(grant, params);
+    if (!params.challenge) {
+      if (
+        !params.nonce ||
+        !requestedScope?.has("openid") ||
+        !issuer ||
+        !this.signingKeys
+      ) {
+        throw new InvalidRequestError(
+          "code_challenge required without an OpenID Connect nonce",
+        );
+      }
+      // The client-service contract resolves public clients without a secret.
+      const probe = await fixedAnswer(() =>
+        services.clientService.getAuthenticated(client.id),
+      );
+      if (!probe || probe.value) {
+        throw new InvalidRequestError(
+          "code_challenge required for public clients",
+        );
+      }
+    }
     const thumbprints = this.#dpop
       ? new URL(request.url).searchParams.getAll("dpop_jkt")
       : [];
@@ -2592,6 +2620,9 @@ class AuthorizationServerClass<
       authentication: actor ? { ...authentication, actor } : authentication,
     });
     if (consented instanceof Response) return consented;
+    if (!params.challenge && !consented.scope?.has("openid")) {
+      throw new InvalidRequestError("code_challenge required without openid");
+    }
     if (
       resourcePolicy &&
       (await resourcePolicy.acceptedResource(

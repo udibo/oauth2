@@ -31,7 +31,7 @@ final readonly class AuthorizationCodeGrant
         public \Closure $user,
         /** Application consent callback. */
         public \Closure $approve,
-        /** Require a verifier challenge even for confidential clients. */
+        /** Set false only for confidential OpenID clients that verify the nonce in the signed ID token. */
         public bool $requirePkce = true,
         /** Source of verified authentication facts. */
         public ?\Closure $authentication = null,

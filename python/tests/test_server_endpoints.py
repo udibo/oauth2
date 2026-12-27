@@ -17,11 +17,13 @@ import pytest
 from ada_url import URL, URLSearchParams
 
 from tests._server_fixtures import (
+    CHALLENGE,
     DEVICE_GRANT_TYPE,
     ENDPOINTS,
     ISSUER,
     TEST_CLIENT,
     TEST_USER,
+    VERIFIER,
     Endpoint,
     TestServer,
     basic_auth_header,
@@ -727,6 +729,7 @@ class TestGetMetadata:
                 expires_at=setup.services.clock.now() + timedelta(minutes=5),
                 client=public,
                 user=TEST_USER,
+                challenge=CHALLENGE,
             )
         )
         response = await setup.server.handle_token_request(
@@ -734,6 +737,7 @@ class TestGetMetadata:
                 {
                     "grant_type": "authorization_code",
                     "code": "public-code",
+                    "code_verifier": VERIFIER,
                     "client_id": "public-client",
                 }
             )
@@ -1137,7 +1141,12 @@ class TestHandleDeviceAuthorizationRequest:
 
 # Authorization endpoint edge cases and the issuer (RFC 9207) ----------------
 
-AUTHORIZE_QUERY = {"response_type": "code", "client_id": "client-1", "state": "xyz"}
+AUTHORIZE_QUERY = {
+    "code_challenge": CHALLENGE,
+    "response_type": "code",
+    "client_id": "client-1",
+    "state": "xyz",
+}
 
 
 def authorize_request(query: dict[str, str], origin: str = ISSUER) -> Request:

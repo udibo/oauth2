@@ -21,6 +21,12 @@ final class ServerAdapterTest extends TestCase
     private MemoryTokenStore $tokens;
     private Psr17Factory $http;
     private const ISSUER = 'https://issuer.example/app';
+    private const VERIFIER = 'abcdefghijklmnopqrstuvwxyz0123456789abcdefg';
+
+    private static function challenge(): string
+    {
+        return Udibo\OAuth2\Pkce::challenge(new Secret(self::VERIFIER));
+    }
 
     protected function setUp(): void
     {
@@ -121,7 +127,7 @@ final class ServerAdapterTest extends TestCase
             });
             $services = $this->services(tokens: $store, devices: $pending);
         } else {
-            $code = new AuthorizationCode($raw, $expiry, $this->client, $this->user, new Scope('openid read'), authenticationContext: $auth);
+            $code = new AuthorizationCode($raw, $expiry, $this->client, $this->user, new Scope('openid read'), nonce: 'request', authenticationContext: $auth);
             $pending->expects(self::exactly($attempts))->method('get')->willReturn($code);
             $store->expects(($lost || $committed || $expected['replay_check'] === true) ? self::once() : self::never())->method('revokeCode')->willReturn(true);
             $calls = 0;
@@ -147,7 +153,7 @@ final class ServerAdapterTest extends TestCase
             }
             $tried = true;
             return match ($outcome) {
-                'exchanged' => new Exchanged($device ? $token : new Token($token->accessToken, $token->client, $token->user, $token->accessTokenExpiresAt, new Scope('read openid'), authenticationContext: clone $auth)),
+                'exchanged' => new Exchanged($device ? $token : new Token($token->accessToken, $token->client, $token->user, $token->accessTokenExpiresAt, new Scope('read openid'), nonce: $token->nonce, authenticationContext: clone $auth)),
                 'claimed' => Claimed::AlreadyUsed,
                 'refused','refused_server_error' => new Refused($error),
                 'failed_client_error','failed_server_error' => throw $error,
@@ -425,7 +431,7 @@ final class ServerAdapterTest extends TestCase
         $dpop = new Udibo\OAuth2\Resource\DpopVerifier($this->clock, new Udibo\OAuth2\Store\MemoryDpopReplayStore($this->clock));
         $server = $this->services(authorizationCode: $grant, dpop: $dpop);
         try {
-            $server->generateAuthorizationCode($this->client, $this->user, dpopJkt: str_repeat('A', 43));
+            $server->generateAuthorizationCode($this->client, $this->user, challenge: self::challenge(), dpopJkt: str_repeat('A', 43));
             self::fail();
         } catch (OAuth2Error $error) {
             self::assertSame(ErrorCode::ServerError, $error->error);
@@ -476,7 +482,7 @@ final class ServerAdapterTest extends TestCase
     {
         $target = 'https://api.test';
         $codes = $this->createStub(AuthorizationCodeServiceInterface::class);
-        $record = new AuthorizationCode(new Secret('presented'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, resource: $target);
+        $record = new AuthorizationCode(new Secret('presented'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, challenge: self::challenge(), challengeMethod: 'S256', resource: $target);
         $codes->method('get')->willReturn($record);
         foreach (['returned','stored','missing'] as $fault) {
             $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
@@ -486,7 +492,7 @@ final class ServerAdapterTest extends TestCase
             $store->expects(self::once())->method('revoke')->willReturn(true);
             $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
             $server = $this->services(authorizationCode: $grant, tokens: $store, resources: [$target]);
-            [$status, $body] = $this->post($server, ['grant_type' => 'authorization_code','code' => 'presented']);
+            [$status, $body] = $this->post($server, ['grant_type' => 'authorization_code','code' => 'presented','code_verifier' => self::VERIFIER]);
             self::assertSame($fault === 'missing' ? 400 : 500, $status);
             self::assertObjectNotHasProperty('access_token', $body);
         }
@@ -609,9 +615,9 @@ final class ServerAdapterTest extends TestCase
     public function testReplayDuringActorReadbackIsAnInvalidGrant(): void
     {
         $codes = $this->tokens->authorizationCodes();
-        $codes->save(new AuthorizationCode(new Secret('code'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, actor: new Udibo\OAuth2\ActorClaim('support', 'console')));
+        $codes->save(new AuthorizationCode(new Secret('code'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, challenge: self::challenge(), challengeMethod: 'S256', actor: new Udibo\OAuth2\ActorClaim('support', 'console')));
         $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
-        $fields = ['grant_type' => 'authorization_code','code' => 'code'];
+        $fields = ['grant_type' => 'authorization_code','code' => 'code','code_verifier' => self::VERIFIER];
         $issued = $replay = null;
         $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
         $store->method('getToken')->willReturnCallback($this->tokens->getToken(...));
@@ -639,7 +645,7 @@ final class ServerAdapterTest extends TestCase
         $bound = new Token(new Secret('parent-access'), $this->client, $this->user, confirmation: new Udibo\OAuth2\TokenConfirmation($jkt));
         $this->tokens->saveRefreshToken(new RefreshToken($bound, new Secret('parent'), familyId: 'family', familyCreatedAt: $this->clock->now()));
         $codes = $this->tokens->authorizationCodes();
-        $codes->save(new AuthorizationCode(new Secret('code'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user));
+        $codes->save(new AuthorizationCode(new Secret('code'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, challenge: self::challenge(), challengeMethod: 'S256'));
         $fault = fn(string $how, ?Token $token): ?Token => $how === 'gone' || $token === null ? null : ($how === 'kept' ? $token
             : new Token($token->accessToken, $token->client, $token->user, $token->accessTokenExpiresAt, $token->scope, confirmation: $how === 'rekeyed' ? new Udibo\OAuth2\TokenConfirmation(str_repeat('A', 43)) : null));
         $issued = null;
@@ -664,7 +670,7 @@ final class ServerAdapterTest extends TestCase
         $grants = $grant === 'authorization_code' ? ['authorizationCode' => new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false)] : ['refreshToken' => new RefreshTokenGrant()];
         $services = $this->services(...$grants, tokens: $store, clientCredentials: true, dpop: $dpop);
         $server = new AuthorizationServer($services, $this->http, $this->http);
-        $response = $server->handle(new ServerRequest('POST', $url, ['Content-Type' => 'application/x-www-form-urlencoded','DPoP' => $proof->sign('POST', $url, $this->clock)->expose()], http_build_query(['grant_type' => $grant,'refresh_token' => 'parent','code' => 'code','client_id' => 'app','client_secret' => 'test-only'])));
+        $response = $server->handle(new ServerRequest('POST', $url, ['Content-Type' => 'application/x-www-form-urlencoded','DPoP' => $proof->sign('POST', $url, $this->clock)->expose()], http_build_query(['grant_type' => $grant,'refresh_token' => 'parent','code' => 'code','code_verifier' => self::VERIFIER,'client_id' => 'app','client_secret' => 'test-only'])));
         $body = json_decode((string) $response->getBody());
         self::assertSame([$status,$code], [$response->getStatusCode(),$body->error ?? null]);
         self::assertSame($code !== null, !isset($body->access_token));
@@ -700,7 +706,7 @@ final class ServerAdapterTest extends TestCase
         );
         $services = $this->services(authorizationCode: $grant, scopes: new Scope('read'));
         $server = new AuthorizationServer($services, $this->http, $this->http);
-        $response = $server->handle(new ServerRequest('GET', self::ISSUER . '/authorize?prompt=login&max_age=0&client_id=app&response_type=code&state=0'));
+        $response = $server->handle(new ServerRequest('GET', self::ISSUER . '/authorize?prompt=login&max_age=0&client_id=app&response_type=code&state=0&code_challenge=' . self::challenge()));
         self::assertStringContainsString('code=', $response->getHeaderLine('Location'));
         $request = new ServerRequest('POST', self::ISSUER . '/token', ['Content-Type' => 'application/x-www-form-urlencoded'], str_repeat('a', 65537));
         self::assertSame(413, $server->handle($request)->getStatusCode());
@@ -739,14 +745,14 @@ final class ServerAdapterTest extends TestCase
         $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
         $store->expects(self::never())->method('exchangeCode');
         $codes = $this->createStub(AuthorizationCodeServiceInterface::class);
-        $codes->method('get')->willReturnCallback(fn($raw) => new AuthorizationCode(new Secret($raw), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, new Scope('openid')));
+        $codes->method('get')->willReturnCallback(fn($raw) => new AuthorizationCode(new Secret($raw), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, new Scope('openid'), challenge: self::challenge(), challengeMethod: 'S256'));
         $keys = new SigningKeys([self::key()]);
         $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
         $services = $this->services(tokens: $store, authorizationCode: $grant, keys: $keys, claims: static fn() => (object) ['profile' => str_repeat('a', 4000)]);
-        self::assertSame(500, $this->post($services, ['grant_type' => 'authorization_code','code' => 'issued'])[0]);
+        self::assertSame(500, $this->post($services, ['grant_type' => 'authorization_code','code' => 'issued','code_verifier' => self::VERIFIER])[0]);
         $jwt = new JwtTokenGenerator(self::ISSUER, str_repeat('a', 8000), $keys, $this->clock);
         $services = $this->services(tokens: $store, authorizationCode: $grant, generator: $jwt);
-        self::assertSame(500, $this->post($services, ['grant_type' => 'authorization_code','code' => 'issued'])[0]);
+        self::assertSame(500, $this->post($services, ['grant_type' => 'authorization_code','code' => 'issued','code_verifier' => self::VERIFIER])[0]);
     }
     public function testUserInfoClaimsFailuresStayPrivate(): void
     {
@@ -882,7 +888,7 @@ final class ServerAdapterTest extends TestCase
         }, false, fn() => new AuthenticationContext($this->clock->now()), static fn() => new Udibo\OAuth2\ActorClaim('support', 'console'));
         $services = $this->services(authorizationCode: $grant, promptValuesSupported: ['select_account','select_account']);
         $server = new AuthorizationServer($services, $this->http, $this->http);
-        $request = new ServerRequest('GET', self::ISSUER . '/authorize?client_id=app&response_type=code&state=s&prompt=select_account&max_age=5&acr_values=high++0+high');
+        $request = new ServerRequest('GET', self::ISSUER . '/authorize?client_id=app&response_type=code&state=s&prompt=select_account&max_age=5&acr_values=high++0+high&code_challenge=' . self::challenge());
         self::assertSame(302, $server->handle($request)->getStatusCode());
         self::assertSame(['select_account'], $seen->prompt);
         self::assertSame(['high','0'], $seen->acrValues);

@@ -810,6 +810,7 @@ mod generating {
         let user = TestUser("user-1".to_owned());
         let mut options = GenerateAuthorizationCode::new(&client, &user);
         options.redirect_uri = Some("");
+        options.challenge = Some(VERIFIER);
         options.nonce = Some("");
         let code = block_on(
             fixture
@@ -851,6 +852,7 @@ mod generating {
         let user = TestUser("user-1".to_owned());
         let mut options = GenerateAuthorizationCode::new(&client, &user);
         options.resource = Some(RESOURCE);
+        options.challenge = Some(VERIFIER);
         let code = block_on(
             fixture
                 .grant
@@ -1186,7 +1188,7 @@ mod pkce {
     }
 
     #[test]
-    fn exchanges_a_code_without_a_challenge_when_pkce_is_optional() {
+    fn refuses_a_code_without_a_challenge_when_no_id_token_can_be_returned() {
         let fixture = fixture_with(Options {
             no_pkce: true,
             ..Options::default()
@@ -1194,9 +1196,14 @@ mod pkce {
         let code = seed(&fixture, "app", |code| {
             code.challenge = None;
             code.challenge_method = None;
+            code.scope = Some("openid".parse().unwrap());
+            code.nonce = Some("request".to_owned());
         });
-        let issued = app(&fixture, &form(&code, &format!("&redirect_uri={REDIRECT}"))).unwrap();
-        assert_eq!(issued.token().code_verifier_hash, None);
+        assert_refused(
+            app(&fixture, &form(&code, &format!("&redirect_uri={REDIRECT}"))),
+            ErrorCode::InvalidGrant,
+            "invalid code",
+        );
     }
 
     #[test]

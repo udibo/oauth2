@@ -53,6 +53,21 @@ class ClientTest < Minitest::Test
     assert_equal ["invalid_request"], codes
   end
 
+  def test_nonce_requires_an_id_token_before_committing_the_session
+    transport = lambda do |_, **|
+      OAuth::Response.new(status: 200, body: '{"access_token":"example","token_type":"Bearer"}')
+    end
+    client = Client.new(**OPTIONS, transport: transport, auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
+    url = client.authorize(scope: "openid", extra: { "nonce" => "request" })
+    state = URI.decode_www_form(URI.parse(url).query).to_h.fetch("state")
+
+    assert_raises(OAuth::TransportError) do
+      client.callback("#{OPTIONS.fetch(:redirect_uri)}&state=#{state}&code=example")
+    end
+    refute client.session.fetch(:authenticated)
+  end
+
   def test_two_threads_claim_one_callback
     calls = Queue.new
     transport = lambda do |request, **|

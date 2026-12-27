@@ -268,7 +268,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     String resource = authorizationCode.resource();
     IssuedToken<C, U> token;
     try {
-      checkExchange(authorizationCode, client, body);
+      checkExchange(authorizationCode, authenticated, body);
       String expectedJkt = authorizationCode.dpopJkt();
       TokenConfirmation confirmation = binding.confirmation();
       if (expectedJkt != null
@@ -331,7 +331,8 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
         : withAccess(saved, saved.token().toBuilder().nonce(nonce).build());
   }
 
-  private void checkExchange(AuthorizationCode<C, U> code, C client, Form body) {
+  private void checkExchange(
+      AuthorizationCode<C, U> code, AuthenticatedClient<C> authenticated, Form body) {
     String codeVerifier = body.first("code_verifier");
     if (codeVerifier != null) {
       if (!Pkce.isValidCodeVerifier(codeVerifier)) {
@@ -347,8 +348,14 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     } else if (requirePkce) {
       throw OAuth2Exception.of(
           ErrorCode.Standard.INVALID_REQUEST, "PKCE is required for this grant");
+    } else if (authenticated.method() == ClientAuthenticationMethod.NONE
+        || code.nonce() == null
+        || code.nonce().isEmpty()
+        || code.scope() == null
+        || !code.scope().contains("openid")) {
+      throw invalidGrant("invalid OpenID Connect binding");
     }
-    if (!client.id().equals(code.client().id())) {
+    if (!authenticated.client().id().equals(code.client().id())) {
       throw invalidGrant("code was issued to another client");
     }
     String redirectUri = body.first("redirect_uri");
@@ -563,7 +570,9 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     }
 
     /**
-     * Whether every code request must carry a PKCE challenge. {@code true} by default.
+     * Whether every code request must carry a PKCE challenge. {@code true} by default. When false,
+     * only confidential OpenID Connect clients may use a nonce instead. They must verify it in the
+     * signed ID token before using any token.
      *
      * @param value whether PKCE is required
      * @return this builder
