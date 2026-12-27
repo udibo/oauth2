@@ -90,6 +90,27 @@ public sealed partial class SignInHooks
         }
     }
     [Fact]
+    public async Task NativePasswordFormatRollback()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var password = new Secret("test owl");
+        var hooks = new Dependencies { Stored = await new PasswordIdentityService(1000).HashAsync(password, ct) };
+        IdentityService<User> Service(IPasswordHasher policy) => new(new() { Users = hooks, Passwords = policy });
+        var forward = Service(PasswordIdentityService.Mixed(writeArgon2id: true));
+        Assert.NotNull(await forward.SignInAsync("abc", password, ct));
+        var upgraded = hooks.Stored;
+        Assert.Equal("argon2id", upgraded?.Parameters?.Algorithm);
+        Assert.NotNull(await Service(PasswordIdentityService.Mixed()).SignInAsync("abc", password, ct));
+        Assert.Same(upgraded, hooks.Stored);
+        var reverse = Service(PasswordIdentityService.Mixed(migrateFromArgon2id: true));
+        Assert.Null(await reverse.SignInAsync("abc", new Secret("wrong"), ct));
+        Assert.Same(upgraded, hooks.Stored);
+        Assert.NotNull(await reverse.SignInAsync("abc", password, ct));
+        Assert.Equal(PasswordIdentityService.Algorithm, hooks.Stored?.Parameters?.Algorithm);
+        Assert.NotNull(await Service(new PasswordIdentityService()).SignInAsync("abc", password, ct));
+    }
+
+    [Fact]
     public async Task CustomProtectionAndHashUpgrade()
     {
         var ct = TestContext.Current.CancellationToken;
