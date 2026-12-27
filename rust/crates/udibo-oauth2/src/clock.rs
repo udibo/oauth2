@@ -56,7 +56,7 @@ pub fn is_stored_expired(now: SystemTime, expires_at: SystemTime, skew: Duration
 /// compared as is. An `exp` that is not a number, or whose sum with `skew`
 /// is not finite, has expired. A missing `exp` has expired when `required`,
 /// which it is for access tokens and ID tokens; only a general JWT reader
-/// (an `id_token_hint` or a signed `subject_token`) passes `false`.
+/// (for example, an `id_token_hint`) or an explicit issuer exception passes `false`.
 pub fn is_jwt_expired(
     now: SystemTime,
     exp: Option<&serde_json::Value>,

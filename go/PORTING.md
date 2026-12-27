@@ -295,7 +295,9 @@ authorization code, device code, refresh token, client credentials, password and
 resolves each grant's dependencies once and requires its atomic store slice.
 Token exchange requires an explicit `MayAct` decision. Public clients and
 impersonation each require an additional policy opt-in. A retained verification
-key can validate signed subject tokens during rotation. Delegated credentials
+key can validate signed subject tokens during rotation. Only the exact verified
+issuer named by `TokenExchangeGrant.AllowMissingSubjectExpiryForIssuer` may
+omit `exp`. A present expiry is always checked. Delegated credentials
 retain the subject authentication event and both input expiry ceilings.
 
 The authorization callback reports active authentication with

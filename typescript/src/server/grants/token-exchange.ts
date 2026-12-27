@@ -31,6 +31,7 @@ import {
   verifyJwt,
 } from "../signing-keys.ts";
 import { sha256Hash } from "../utils/hash.ts";
+import { isSubjectExpired } from "../../utils/_expiry.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { ResourcePolicy } from "../services/token.ts";
 import {
@@ -173,11 +174,15 @@ export interface TokenExchangeGrantOptions<
    */
   allowPublicClient?: (client: App["client"]) => boolean | Promise<boolean>;
   /**
-   * Keys this server signs access tokens with. A signed subject token whose
-   * claims the token service does not return is verified with them so its
-   * `may_act` is enforced. Without them, such a subject token is refused.
+   * Keys for verifying signed subject tokens, including tokens with stored
+   * claims. A signed subject token is refused without them.
    */
   signingKeys?: SigningKeyProvider;
+  /**
+   * Permit a missing `exp` only when the signed subject's verified `iss` matches
+   * this one issuer exactly. An expired or malformed `exp` is always refused.
+   */
+  allowMissingSubjectExpiryForIssuer?: string;
   /**
    * Called once for every exchange, issued or refused, after the outcome is
    * known. A rejection is logged and never changes the outcome.
@@ -564,12 +569,7 @@ class TokenExchangeGrantClass<
     return accepted;
   }
 
-  async #subjectClaims(
-    subjectToken: string,
-    subject: Token<App>,
-  ): Promise<Record<string, unknown> | undefined> {
-    if (subject.claims) return subject.claims;
-    if (subjectToken.split(".").length !== 3) return undefined;
+  async #subjectClaims(subjectToken: string): Promise<Record<string, unknown>> {
     const signingKeys = this.#options.signingKeys;
     if (!signingKeys) {
       throw new ServerError(
@@ -579,7 +579,17 @@ class TokenExchangeGrantClass<
     const { keys } = await signingKeys.getPublicJwks();
     for (const key of keys) {
       const claims = await verifyJwt(subjectToken, key, { clock: this.clock });
-      if (claims) return claims;
+      if (!claims) continue;
+      if (
+        !isSubjectExpired(
+          claims,
+          this.clock.now(),
+          this.#options.allowMissingSubjectExpiryForIssuer,
+        )
+      ) {
+        return claims;
+      }
+      break;
     }
     throw new InvalidRequestError("invalid token exchange");
   }
@@ -589,8 +599,13 @@ class TokenExchangeGrantClass<
     subject: Token<App>,
     actor: ActorClaim,
   ): Promise<void> {
-    const claims = await this.#subjectClaims(subjectToken, subject);
-    const mayAct = claims?.may_act;
+    this.#checkActorClaim(subject.claims?.may_act, actor);
+    if (subjectToken.split(".").length !== 3) return;
+    const claims = await this.#subjectClaims(subjectToken);
+    this.#checkActorClaim(claims.may_act, actor);
+  }
+
+  #checkActorClaim(mayAct: unknown, actor: ActorClaim): void {
     if (mayAct === undefined) return;
     if (typeof mayAct !== "object" || mayAct === null) {
       throw new InvalidRequestError("invalid token exchange");
@@ -709,9 +724,8 @@ export interface TokenExchangeGrantConstructor {
  * `Token.exchangedFrom`, and treat a token as revoked once the token it was
  * exchanged from is revoked. The grant reads the saved token back and
  * refuses it when either was lost; `runTokenExchangeContractTests` checks a
- * token service. A subject token's `may_act` is read from the claims the
- * token service returns, or by verifying a signed subject token with
- * `signingKeys`; a signed subject token is refused when neither is available.
+ * token service. For signed subjects configure `signingKeys` and include an
+ * expiry. The grant enforces `may_act` from both the store and the signature.
  * `onExchange` receives every outcome for audit.
  *
  * @example
