@@ -542,7 +542,7 @@ final class IdpDev {
         "PKCE: "
             + (config.requirePkce
                 ? "required"
-                : "optional (requirePKCE is false; a client may omit code_challenge)"));
+                : "optional only for confidential OpenID Connect clients using a nonce"));
     lines.add("");
     if (adminTokenSource != null) {
       lines.add("Admin token: from " + adminTokenSource + " (not printed)");

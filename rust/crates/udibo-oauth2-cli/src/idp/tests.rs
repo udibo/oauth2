@@ -192,7 +192,8 @@ async fn prints_only_a_generated_admin_token_and_no_key_material() {
     assert!(!text.contains(d));
 
     let token = "chosen-admin-token-0123";
-    let (chosen, config, keys) = listening(Some(token)).await;
+    let (chosen, mut config, keys) = listening(Some(token)).await;
+    config.require_pkce = false;
     let text = banner(
         &chosen,
         &config,
@@ -201,6 +202,7 @@ async fn prints_only_a_generated_admin_token_and_no_key_material() {
         Some(ADMIN_TOKEN_VARIABLE),
         true,
     );
+    assert!(text.contains("PKCE: optional only for confidential OpenID Connect clients"));
     assert!(text.contains("Admin token: from IDP_ADMIN_TOKEN (not printed)"));
     assert!(!text.contains(token));
 }

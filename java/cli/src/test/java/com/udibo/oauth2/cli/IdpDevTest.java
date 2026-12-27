@@ -242,7 +242,7 @@ class IdpDevTest {
     assertTrue(banner.contains("Signing keys: loaded from the config file (ES256 kid "));
     assertTrue(banner.contains("RS256 kid " + rsa.kid()));
     assertTrue(banner.contains("Consent: prompted"));
-    assertTrue(banner.contains("PKCE: optional (requirePKCE is false"));
+    assertTrue(banner.contains("PKCE: optional only for confidential OpenID Connect clients"));
     assertTrue(banner.contains("Admin token: from --admin-token (not printed)"));
     assertTrue(banner.contains("Users:\n  (none)"));
     assertTrue(banner.contains("Clients:\n  (none)"));

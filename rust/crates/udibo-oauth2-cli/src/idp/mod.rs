@@ -284,7 +284,7 @@ fn banner(
             if config.require_pkce {
                 "required"
             } else {
-                "optional (requirePKCE is false; a client may omit code_challenge)"
+                "optional only for confidential OpenID Connect clients using a nonce"
             }
         ),
         String::new(),
