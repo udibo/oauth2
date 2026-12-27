@@ -18,6 +18,8 @@ Every language follows one shared [spec](../spec/) and passes one shared
 whichever you pick. Each language's API is idiomatic to that language, so each
 has its own guides.
 
+Already using the library? Follow the [ordered upgrade notes](upgrades/README.md) for your language before installing a newer minor release.
+
 ## Choose your language
 
 | Language                  | Install                                    | Guides                                               | API reference                                               |
