@@ -511,6 +511,9 @@ public final class AuthorizationServer<
                     prepared.set(null);
                     @SuppressWarnings("unchecked")
                     Token<TClient, TUser> typed = (Token<TClient, TUser>) token;
+                    if (issuing.grantType().equals(GrantType.Standard.REFRESH_TOKEN.value())) {
+                      assertScopeSupported(typed.scope(), context);
+                    }
                     String signed = responseIdToken(issuing, typed, context);
                     if (needsIdToken && signed == null) {
                       throw OAuth2Exception.of(
@@ -1038,6 +1041,9 @@ public final class AuthorizationServer<
       return Map.of("active", false);
     }
     Token<TClient, TUser> token = resolved.token();
+    if (resolved.refresh() != null && resolved.refresh().refreshScope() != null) {
+      token = token.toBuilder().scope(resolved.refresh().refreshScope()).build();
+    }
     Instant expiresAt =
         resolved.refresh() != null
             ? resolved.refresh().refreshTokenExpiresAt()

@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  *     or {@code null}
  * @param familyCreatedAt when the family was first issued, anchoring its absolute expiry; stores
  *     must persist and restore it; or {@code null}
+ * @param refreshScope original grant, or {@code null} when the access scope applies
  * @param rotatedAt when the refresh grant rotated this token out, or {@code null}
  * @param <TClient> the application's client type
  * @param <TUser> the application's user type
@@ -26,7 +27,40 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
     @Nullable Instant refreshTokenExpiresAt,
     @Nullable String familyId,
     @Nullable Instant familyCreatedAt,
-    @Nullable Instant rotatedAt) {
+    @Nullable Instant rotatedAt,
+    @Nullable Scope refreshScope) {
+
+  /**
+   * Uses the accompanying access scope as the original grant.
+   *
+   * @param token the access token and its scope
+   * @param refreshToken the refresh credential
+   * @param refreshTokenExpiresAt the refresh expiry, or {@code null}
+   * @param familyId the rotation family identifier, or {@code null}
+   * @param familyCreatedAt the original family creation time, or {@code null}
+   * @param rotatedAt the rotation time, or {@code null} for a live credential
+   */
+  public RefreshToken(
+      Token<TClient, TUser> token,
+      Secret refreshToken,
+      @Nullable Instant refreshTokenExpiresAt,
+      @Nullable String familyId,
+      @Nullable Instant familyCreatedAt,
+      @Nullable Instant rotatedAt) {
+    this(token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt, null);
+  }
+
+  /**
+   * Returns this pair with the original grant stored separately from the access scope.
+   *
+   * @param value the original grant, or {@code null} to use the access scope
+   * @return a copy with the supplied refresh scope
+   */
+  public RefreshToken<TClient, TUser> withRefreshScope(@Nullable Scope value) {
+    return new RefreshToken<>(
+        token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt, value);
+  }
+
   /** Checks the required fields. */
   public RefreshToken {
     Objects.requireNonNull(token, "token");
@@ -55,7 +89,13 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
    */
   public RefreshToken<TClient, TUser> withToken(Token<TClient, TUser> value) {
     return new RefreshToken<>(
-        value, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt);
+        value,
+        refreshToken,
+        refreshTokenExpiresAt,
+        familyId,
+        familyCreatedAt,
+        rotatedAt,
+        refreshScope);
   }
 
   /**
@@ -65,7 +105,8 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
    * @return the copy
    */
   public RefreshToken<TClient, TUser> withRefreshTokenExpiresAt(@Nullable Instant value) {
-    return new RefreshToken<>(token, refreshToken, value, familyId, familyCreatedAt, rotatedAt);
+    return new RefreshToken<>(
+        token, refreshToken, value, familyId, familyCreatedAt, rotatedAt, refreshScope);
   }
 
   /**
@@ -76,7 +117,8 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
    * @return the copy
    */
   public RefreshToken<TClient, TUser> withFamily(@Nullable String id, @Nullable Instant createdAt) {
-    return new RefreshToken<>(token, refreshToken, refreshTokenExpiresAt, id, createdAt, rotatedAt);
+    return new RefreshToken<>(
+        token, refreshToken, refreshTokenExpiresAt, id, createdAt, rotatedAt, refreshScope);
   }
 
   /**
@@ -87,6 +129,6 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
    */
   public RefreshToken<TClient, TUser> withRotatedAt(@Nullable Instant value) {
     return new RefreshToken<>(
-        token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, value);
+        token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, value, refreshScope);
   }
 }
