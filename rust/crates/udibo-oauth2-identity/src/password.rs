@@ -14,6 +14,16 @@ use udibo_oauth2::crypto::{self, HashAlgorithm};
 
 use crate::encoding::hex;
 
+#[cfg(feature = "argon2")]
+mod native;
+#[cfg(feature = "argon2")]
+pub use native::{Argon2idPasswordHasher, MixedPasswordHasher};
+
+#[cfg(all(feature = "argon2", test))]
+thread_local! {
+    pub(crate) static DERIVATIONS: std::cell::RefCell<Vec<(&'static str, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// The PBKDF2-SHA-256 iteration count new credentials are minted at, matching
 /// current OWASP guidance.
 pub const DEFAULT_PBKDF2_ITERATIONS: u32 = 600_000;
@@ -40,6 +50,9 @@ pub struct PasswordHashParams {
     /// reads as 0, which never verifies, as TypeScript reads them.
     #[serde(default = "legacy_iterations", deserialize_with = "lenient_iterations")]
     pub iterations: u32,
+    /// Algorithm-specific settings preserved for exact conditional writes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<String>,
 }
 
 fn legacy_iterations() -> u32 {
@@ -65,6 +78,7 @@ impl PasswordHashParams {
     pub fn new(algorithm: impl Into<String>, iterations: u32) -> Self {
         Self {
             algorithm: algorithm.into(),
+            settings: None,
             iterations,
         }
     }
@@ -163,6 +177,8 @@ pub fn hash_password(password: &str, salt: &str, iterations: u32) -> String {
         return String::new();
     };
     let mut out = [0; 32];
+    #[cfg(all(feature = "argon2", test))]
+    DERIVATIONS.with_borrow_mut(|calls| calls.push(("pb", iterations.get())));
     crypto::pbkdf2(
         HashAlgorithm::Sha256,
         password.as_bytes(),
@@ -273,7 +289,13 @@ impl PasswordHasher for PasswordIdentityService {
 
     async fn verify(&self, password: &str, credential: &PasswordCredential) -> bool {
         let iterations = match &credential.params {
-            Some(params) if params.algorithm != PBKDF2_SHA256 => 0,
+            Some(params)
+                if params.algorithm != PBKDF2_SHA256
+                    || params.settings.is_some()
+                    || params.iterations > self.iterations.max(10_000_000) =>
+            {
+                0
+            }
             Some(params) => params.iterations,
             None => LEGACY_PBKDF2_ITERATIONS,
         };

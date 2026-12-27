@@ -335,3 +335,59 @@ fn holds_request_answers_for_unknown_emails_to_the_floor() {
         FLOOR
     );
 }
+
+#[cfg(feature = "argon2")]
+#[test]
+fn mixed_refusals_run_the_same_derivations() {
+    use crate::password::{DERIVATIONS, MixedPasswordHasher, PBKDF2_SHA256, PasswordHashParams};
+    for hasher in [
+        MixedPasswordHasher::default(),
+        MixedPasswordHasher::write_argon2id(),
+    ] {
+        let store = Store::new();
+        let hasher = hasher.with_iterations(std::num::NonZeroU32::new(8).unwrap());
+        let service = IdentityService::builder(store.clone(), VirtualTime::new().sleep())
+            .passwords(Arc::new(hasher))
+            .failed_sign_in_floor(Duration::ZERO)
+            .build()
+            .unwrap();
+        let mut argon = PasswordHashParams::new("argon2id", 2);
+        argon.settings = Some("v=19,m=32768,p=1".to_owned());
+        let blank = run(store.create(email("none@b.co"), costed("unused"))).unwrap();
+        store.remove_credential(&blank.id);
+        for (name, p) in [
+            ("pb@b.co", PasswordHashParams::new(PBKDF2_SHA256, 8)),
+            ("argon@b.co", argon),
+            ("bad@b.co", PasswordHashParams::new("argon2id", 2)),
+        ] {
+            run(store.create(
+                email(name),
+                PasswordCredential::new("0".repeat(64), "0".repeat(32), Some(p)),
+            ))
+            .unwrap();
+        }
+        for name in [
+            "ghost@b.co",
+            "none@b.co",
+            "pb@b.co",
+            "argon@b.co",
+            "bad@b.co",
+        ] {
+            DERIVATIONS.with_borrow_mut(Vec::clear);
+            assert!(run(service.sign_in(name, "wrong")).unwrap().is_none());
+            DERIVATIONS.with_borrow(|calls| {
+                assert_eq!(
+                    calls,
+                    &[
+                        ("pb", 8),
+                        ("pb", 1),
+                        ("argon", 19456),
+                        ("argon", 32768),
+                        ("argon", 65536)
+                    ],
+                    "{name}"
+                )
+            });
+        }
+    }
+}
