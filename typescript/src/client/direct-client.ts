@@ -370,7 +370,7 @@ export interface LogoutTokenSubject {
   /** The `sub` claim: every session of this subject when no `sid` is given. */
   sub?: string;
   /** The `sid` claim: only the session with this provider session id. */
-  sid?: string;
+  sid?: Secret;
 }
 
 function jwsHeaderAlg(token: string): string | undefined {
@@ -1197,7 +1197,9 @@ export class DirectClient implements OAuth2Client {
     }
     return {
       ...(claims.sub === undefined ? {} : { sub: claims.sub as string }),
-      ...(claims.sid === undefined ? {} : { sid: claims.sid as string }),
+      ...(claims.sid === undefined
+        ? {}
+        : { sid: new Secret(claims.sid as string) }),
     };
   }
 

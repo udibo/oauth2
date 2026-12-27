@@ -5,6 +5,7 @@
  * @module
  */
 
+import { Secret } from "../../../models/secret.ts";
 import type { Clock } from "../../../utils/clock.ts";
 import { sha256Hash } from "../../../server/utils/hash.ts";
 
@@ -15,7 +16,7 @@ export interface PendingReplacement {
 }
 
 interface Successor {
-  cookieValue: string;
+  cookieValue: Secret;
   digest: string;
   expiresAt: number;
 }
@@ -64,7 +65,7 @@ export class RotatedCookies {
     const key = pending.key;
     this.#successors.delete(key);
     this.#successors.set(key, {
-      cookieValue: successor,
+      cookieValue: new Secret(successor),
       digest: await sha256Hash(successor),
       expiresAt: this.#clock.now() + this.#ttlMs,
     });
@@ -80,7 +81,7 @@ export class RotatedCookies {
       this.#successors.delete(key);
       return undefined;
     }
-    return entry.cookieValue;
+    return entry.cookieValue.expose();
   }
 
   /**

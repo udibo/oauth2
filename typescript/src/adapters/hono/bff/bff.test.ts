@@ -2081,7 +2081,7 @@ describe("HonoBff", () => {
 
   describe("Back-Channel Logout", () => {
     function makeBcBff(
-      verify: (t: string) => { sub?: string; sid?: string } | null,
+      verify: (t: string) => { sub?: string; sid?: Secret } | null,
       maxBodyBytes?: number,
     ) {
       const store = new MemorySessionStore();
@@ -2123,17 +2123,23 @@ describe("HonoBff", () => {
       });
       const verify = vi
         .spyOn(fixture.oauthClient, "verifyLogoutToken")
-        .mockResolvedValueOnce({ sid: "S1" })
+        .mockResolvedValueOnce({ sid: new Secret("S1") })
         .mockRejectedValueOnce(new Error("did not verify"));
       try {
         const app = makeApp(bff);
-        const ended = await seed(store, { user: { sub: "user-1" }, sid: "S1" });
+        const ended = await seed(store, {
+          user: { sub: "user-1" },
+          sid: new Secret("S1"),
+        });
         const res = await post(app, { logout_token: "signed-token" });
         expect(res.status).toBe(200);
         await res.body?.cancel();
         expect(verify).toHaveBeenCalledWith("signed-token");
         expect(await store.read(ended)).toBe(null);
-        const kept = await seed(store, { user: { sub: "user-2" }, sid: "S2" });
+        const kept = await seed(store, {
+          user: { sub: "user-2" },
+          sid: new Secret("S2"),
+        });
         const refused = await post(app, { logout_token: "forged-token" });
         expect(refused.status).toBe(400);
         await refused.body?.cancel();
@@ -2178,10 +2184,19 @@ describe("HonoBff", () => {
     });
 
     it("destroys only the matching session for a sid logout_token", async () => {
-      const { bff, store } = makeBcBff(() => ({ sub: "user-1", sid: "S1" }));
+      const { bff, store } = makeBcBff(() => ({
+        sub: "user-1",
+        sid: new Secret("S1"),
+      }));
       const app = makeApp(bff);
-      const target = await seed(store, { user: { sub: "user-1" }, sid: "S1" });
-      const kept = await seed(store, { user: { sub: "user-1" }, sid: "S2" });
+      const target = await seed(store, {
+        user: { sub: "user-1" },
+        sid: new Secret("S1"),
+      });
+      const kept = await seed(store, {
+        user: { sub: "user-1" },
+        sid: new Secret("S2"),
+      });
 
       const res = await post(app, { logout_token: "tok" });
       expect(res.status).toBe(200);
@@ -2204,10 +2219,16 @@ describe("HonoBff", () => {
     });
 
     it("ends a session that recorded no sid by the logout_token's sub", async () => {
-      const { bff, store } = makeBcBff(() => ({ sub: "op-1", sid: "S1" }));
+      const { bff, store } = makeBcBff(() => ({
+        sub: "op-1",
+        sid: new Secret("S1"),
+      }));
       const app = makeApp(bff);
       const target = await seed(store, { sub: "op-1" });
-      const otherSid = await seed(store, { sub: "op-1", sid: "S2" });
+      const otherSid = await seed(store, {
+        sub: "op-1",
+        sid: new Secret("S2"),
+      });
 
       const res = await post(app, { logout_token: "tok" });
       expect(res.status).toBe(200);
@@ -3426,7 +3447,7 @@ describe("HonoBff", () => {
       const data = await store.read(cookieValue(res, "oauth2_session")!);
       expect(data?.user).toStrictEqual({ sub: "app-7" });
       expect(data?.sub).toBe(testUser.id);
-      expect(data?.sid).toBe("op-session-1");
+      expect(data?.sid?.expose()).toBe("op-session-1");
     });
 
     it("opens a session when auth_time is within max_age", async () => {
@@ -5574,14 +5595,16 @@ describe("HonoBff", () => {
 
     it("keeps the session's sid across a refresh so back-channel logout still matches", async () => {
       const { app, store } = refreshingApp({
-        backchannelLogout: { verifyLogoutToken: () => ({ sid: "S1" }) },
+        backchannelLogout: {
+          verifyLogoutToken: () => ({ sid: new Secret("S1") }),
+        },
       });
 
       const cbRes = await completeLogin(app);
       const sess = cookieValue(cbRes, "oauth2_session")!;
 
       const seeded = (await store.read(sess))!;
-      await store.update(sess, { ...seeded, sid: "S1" });
+      await store.update(sess, { ...seeded, sid: new Secret("S1") });
 
       const apiRes = await app.request("/api/me", {
         headers: { cookie: `oauth2_session=${sess}` },

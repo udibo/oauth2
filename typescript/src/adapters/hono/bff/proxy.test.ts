@@ -1137,7 +1137,7 @@ describe("HonoBff.proxy", () => {
         bff: { sessionStore: store },
       });
       const cookie = await seed(store, {
-        sid: "op-session-1",
+        sid: new Secret("op-session-1"),
         tokens: {
           accessToken: new Secret("access-1"),
           tokenType: "Bearer",

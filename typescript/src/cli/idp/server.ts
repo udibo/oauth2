@@ -1,3 +1,4 @@
+import { Secret } from "../../models/secret.ts";
 /**
  * The development identity provider itself: a real {@link AuthorizationServer}
  * over the in-memory services, served on a socket with a sign-in page, an
@@ -130,7 +131,7 @@ type FormToken =
   | {
       purpose: "consent";
       createdAt: number;
-      sessionId: string;
+      sessionId: Secret;
       returnTo: string;
     };
 
@@ -164,7 +165,7 @@ interface DevIdpState {
   sessions: Map<string, DevIdpSession>;
   consents: Map<string, ConsentDecision>;
   formTokens: Map<string, FormToken>;
-  secrets: Map<string, string>;
+  secrets: Map<string, Secret>;
 }
 
 function issueFormToken(state: DevIdpState, token: FormToken): string {
@@ -368,7 +369,7 @@ async function createState(
     },
   });
 
-  const secrets = new Map<string, string>();
+  const secrets = new Map<string, Secret>();
   for (const user of config.users) {
     await userService.add(
       {
@@ -398,7 +399,7 @@ async function createState(
       client.secret,
       client.ownerUserId,
     );
-    if (client.secret) secrets.set(client.id, client.secret);
+    if (client.secret) secrets.set(client.id, new Secret(client.secret));
   }
 
   return {
@@ -690,7 +691,7 @@ function handleConsentFor(
         formToken: issueFormToken(state, {
           purpose: "consent",
           createdAt: nowSeconds(),
-          sessionId,
+          sessionId: new Secret(sessionId),
           returnTo,
         }),
       }),
@@ -798,7 +799,7 @@ async function handleConsentSubmission(
   if (
     token?.purpose !== "consent" ||
     !sessionId ||
-    token.sessionId !== sessionId ||
+    !timingSafeEqualString(token.sessionId.expose(), sessionId) ||
     !sameReturnTo(token.returnTo, returnTo)
   ) {
     return htmlResponse(
@@ -992,7 +993,7 @@ async function handleAdminTokens(
     code_verifier: verifier,
   });
   const secret = state.secrets.get(client.id);
-  if (secret) form.set("client_secret", secret);
+  if (secret) form.set("client_secret", secret.expose());
   return await state.server.handleTokenRequest(
     new Request(new URL("/token", origin), {
       method: "POST",
@@ -1032,7 +1033,7 @@ export interface DevIdentityProvider {
   /** Issuer pinned at startup and stamped into every token and metadata document. */
   issuer: string;
   /** Token the `/__admin/` endpoints require in {@link ADMIN_TOKEN_HEADER}. */
-  adminToken: string;
+  adminToken: Secret;
   /** Port the server bound. Resolved when the config asked for port `0`. */
   port: number;
   /** Hostname the server bound. */
@@ -1114,7 +1115,7 @@ export async function startDevIdentityProvider(
       `the admin token must be at least ${MIN_ADMIN_TOKEN_LENGTH} characters`,
     );
   }
-  const adminToken = options.adminToken ?? randomToken(16);
+  const adminToken = new Secret(options.adminToken ?? randomToken(16));
   let quickSignIn = false;
   let allowedHosts: Set<string> | undefined;
   const issuer = { value: config.issuer ?? "" };
@@ -1161,7 +1162,7 @@ export async function startDevIdentityProvider(
     const { method } = request;
 
     if (pathname.startsWith("/__admin/")) {
-      const rejected = rejectUnauthorizedAdmin(request, adminToken);
+      const rejected = rejectUnauthorizedAdmin(request, adminToken.expose());
       if (rejected) return rejected;
     }
 
