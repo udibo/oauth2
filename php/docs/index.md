@@ -3,6 +3,8 @@
 Protect an API, connect a client or issue tokens for your application.
 The examples run in a source checkout.
 
+Updating an existing application? Follow the [PHP upgrade steps](stability.md#upgrade-an-existing-application).
+
 - [Start with OAuth 2.0 in PHP](quickstart.md)
 - [Protect an API](guides/protect-an-api.md)
 - [Add sign-in to a PHP application](guides/add-sign-in.md)
