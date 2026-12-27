@@ -23,6 +23,8 @@ class IdentityAdapterTest < Minitest::Test
     old = @hasher.create(@password)
     argon = Id::Argon2idPasswordHasher.new.create(@password)
     missing = Id::PasswordCredential.new(salt: argon.salt, digest: argon.digest, algorithm: "argon2id", iterations: 2)
+    weak = Id::PasswordCredential.new(salt: old.salt, digest: old.digest, iterations: 1)
+    over = Id::PasswordCredential.new(salt: old.salt, digest: old.digest, iterations: 3)
     user = @users.create(@profile, old)
     work = []
     trace = TracePoint.new(:call) do |call|
@@ -38,15 +40,17 @@ class IdentityAdapterTest < Minitest::Test
     [true, false].each do |writer|
       mixed = Id::MixedPasswordHasher.new(write_argon2id: writer, iterations: 2)
       login = Id::Service.new(users: @users, passwords: mixed, failed_sign_in_floor_ms: 0)
-      [nil, nil, old, argon, missing].each_with_index do |row, index|
+      [nil, nil, old, argon, missing, weak, over].each_with_index do |row, index|
         @users.set_credential(user.id, row)
         work.clear
-        result = trace.enable do
+        # Other service tests may derive unrelated passwords on another thread.
+        result = trace.enable(target_thread: Thread.current) do
           login.sign_in(identifier: index.zero? ? "absent" : "sam", password: Secret.new("wrong"))
         end
 
         assert_nil result
-        assert_equal [[:pb, 2], [:pb, 1], [:argon, 19_456], [:argon, 32_768], [:argon, 65_536]], work
+        counts = row.equal?(weak) ? [[:pb, 1], [:pb, 2]] : [[:pb, 2], [:pb, 1]]
+        assert_equal counts + [[:argon, 19_456], [:argon, 32_768], [:argon, 65_536]], work
       end
     end
   end
