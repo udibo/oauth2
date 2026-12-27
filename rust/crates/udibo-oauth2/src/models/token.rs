@@ -92,6 +92,8 @@ pub struct RefreshToken<T: OAuth2Types> {
     pub token: Token<T>,
     /// The refresh token.
     pub refresh_token: SecretString,
+    /// Original grant, or the accompanying access scope when absent.
+    pub refresh_scope: Option<Scope>,
     /// When the refresh token expires.
     pub refresh_token_expires_at: Option<SystemTime>,
     /// The rotation family, assigned at first issuance and inherited by every
@@ -112,6 +114,7 @@ impl<T: OAuth2Types> RefreshToken<T> {
         Self {
             token,
             refresh_token: refresh_token.into(),
+            refresh_scope: None,
             refresh_token_expires_at: None,
             family_id: None,
             family_created_at: None,
