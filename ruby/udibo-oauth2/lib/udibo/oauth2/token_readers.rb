@@ -6,8 +6,13 @@ module Udibo
     # then give the same immutable document to the application callbacks.
     class RemoteTokenReader
       def initialize(get_client:, max_response_bytes:, get_user: nil, transport: NetHttpTransport.new,
-                     timeout: DEFAULTS.fetch("jwks_fetch_timeout"))
-        unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive? &&
+                     timeout_seconds: DEFAULTS.fetch("jwks_fetch_timeout"), **removed)
+        unless removed.empty?
+          raise ArgumentError,
+                "unknown keyword. Use timeout_seconds: or, for JWKS, clock_skew_seconds:, " \
+                "cache_max_age_seconds:, max_stale_seconds:, min_fetch_interval_seconds:"
+        end
+        unless timeout_seconds.is_a?(Numeric) && timeout_seconds.finite? && timeout_seconds.positive? &&
                max_response_bytes.is_a?(Integer) && max_response_bytes.positive?
           raise ArgumentError, "invalid token reader limits"
         end
@@ -15,7 +20,7 @@ module Udibo
         @client = get_client
         @user = get_user
         @transport = transport
-        @timeout = timeout
+        @timeout = timeout_seconds
         @limit = max_response_bytes
       end
 
@@ -194,8 +199,8 @@ module Udibo
       #     get_client: ->(claims) { app.new(claims.fetch("client_id")) })
       def initialize(issuer:, audience:, jwks_uri: nil, algorithms: ALGORITHMS, types: ["at+jwt"],
                      client_id_claim: "client_id", token_id_claim: "jti", clock: Clock.new,
-                     clock_skew: DEFAULTS.fetch("jwks_token_reader_clock_skew"),
-                     cache_max_age: 600, max_stale: 86_400, min_fetch_interval: 30,
+                     clock_skew_seconds: DEFAULTS.fetch("jwks_token_reader_clock_skew"),
+                     cache_max_age_seconds: 600, max_stale_seconds: 86_400, min_fetch_interval_seconds: 30,
                      max_response_bytes: DEFAULTS.fetch("max_key_set_bytes"), **)
         super(max_response_bytes: max_response_bytes, **)
         @issuer = issuer.dup.freeze
@@ -206,9 +211,9 @@ module Udibo
         raise ArgumentError if values.empty? || !values.all? { |v| v.is_a?(String) && !v.empty? }
         raise ArgumentError unless algorithms.is_a?(Array) && algorithms.any? && (algorithms - ALGORITHMS).empty?
         raise ArgumentError unless types.is_a?(Array) && types.all? { |v| v.is_a?(String) && !v.empty? }
-        raise ArgumentError unless [clock_skew, cache_max_age, max_stale, min_fetch_interval].all? do |s|
-          s.is_a?(Integer) && s >= 0
-        end
+
+        durations = [clock_skew_seconds, cache_max_age_seconds, max_stale_seconds, min_fetch_interval_seconds]
+        raise ArgumentError unless durations.all? { |s| s.is_a?(Integer) && s >= 0 }
 
         @audience = values.map { |v| v.dup.freeze }.freeze
         @algorithms = algorithms.map { |v| v.dup.freeze }.freeze
@@ -216,10 +221,10 @@ module Udibo
         @client_id_claim = client_id_claim.dup.freeze
         @token_id_claim = token_id_claim.dup.freeze
         @clock = clock
-        @skew = clock_skew
-        @age = cache_max_age
-        @stale = max_stale
-        @interval = min_fetch_interval
+        @skew = clock_skew_seconds
+        @age = cache_max_age_seconds
+        @stale = max_stale_seconds
+        @interval = min_fetch_interval_seconds
         @keys = []
         @lock = Mutex.new
       end

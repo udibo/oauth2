@@ -18,7 +18,7 @@ module Udibo::OAuth2
   class AuthorizationCodeService
     @clock: Jwt::_Clock
     @lifetime: Integer
-    def initialize: (?clock: Jwt::_Clock, ?lifetime: Integer) -> void
+    def initialize: (?clock: Jwt::_Clock, ?lifetime_seconds: Integer) -> void
     def generate_code: (?client: _Client?, ?user: _User?, ?scope: Scope?) -> Secret
     def expires_at: (?client: _Client?, ?user: _User?, ?scope: Scope?) -> Time
   end

@@ -18,7 +18,7 @@ class AuthorizationCodeTest < Minitest::Test
 
   def test_fixture_errors_and_snapshots
     store = Testing::MemoryAuthorizationCodeService.new(users: USERS, clients: CLIENTS)
-    assert_raises(ArgumentError) { Udibo::OAuth2::AuthorizationCodeService.new(lifetime: 0) }
+    assert_raises(ArgumentError) { Udibo::OAuth2::AuthorizationCodeService.new(lifetime_seconds: 0) }
     fields = { client: CLIENT, user: USER, expires_at: CLOCK.now, code: store.generate_code }
     context = { "amr" => ["otp"] }
     record = Udibo::OAuth2::AuthorizationCode.new(**fields, authentication_context: context)
