@@ -94,8 +94,8 @@ together, then rebuild callers and custom implementations.
 
 When updating to a build that supports both native password formats,
 check your stored PBKDF2 iteration counts first. The TypeScript, Java,
-Python and Ruby readers accept up to 10 million iterations or the
-configured writer count, whichever is higher. Check any outliers before
+Python and Ruby native PBKDF2 readers accept up to 10 million iterations
+or the configured writer count, whichever is higher. Check any outliers before
 switching readers. You can keep your current write format.
 
 - Preserve absent settings on older PBKDF2 rows. In particular, Python's
@@ -105,6 +105,12 @@ switching readers. You can keep your current write format.
 - When recompiling Java record patterns, match all three components of
   `PasswordHashParams` or use accessors. The two-argument constructor
   still works.
+- Check the runtime and library requirements before deploying a mixed
+  reader, even when you keep the old writer. See
+  [TypeScript](../../typescript/docs/guides/add-login.md#password-hashing),
+  [Java](../../java/docs/guides/migrate-passwords.md#moving-between-native-password-formats),
+  [Python](../../python/docs/guides/migrate-passwords.md#moving-between-native-password-formats)
+  and [Ruby](../../ruby/docs/guides/migrate-passwords.md#moving-between-native-password-formats).
 - Test a saved account with each build. Deploy readers for both formats
   everywhere, including the rollback build, before allowing a new format
   on sign-in. Store and compare the complete parameters in the same
