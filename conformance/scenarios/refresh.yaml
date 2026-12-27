@@ -98,14 +98,45 @@ scenarios:
       - request:
           path: /token
           basic: { username: web-app, password: web-app-secret }
-          form: { grant_type: refresh_token, refresh_token: "${refresh_1}", scope: openid offline_access }
-        expect: { status: 200, json: { scope: { $space_set: openid offline_access } } }
-        capture: { refresh_2: json.refresh_token }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}", scope: openid }
+        expect:
+          status: 200
+          json:
+            scope: { $space_set: openid }
+            refresh_token: { $type: string, $not: "${refresh_1}" }
+            refresh_token_scope: { $absent: true }
+            id_token: { $jwt: { claims: { sub: user-alice, email: { $absent: true }, email_verified: { $absent: true } } } }
+        capture: { refresh_2: json.refresh_token, narrow: json.access_token }
+      - request: { path: /userinfo, bearer: "${narrow}" }
+        expect: { status: 200, json: { sub: user-alice, email: { $absent: true }, email_verified: { $absent: true } } }
+      - request:
+          path: /introspect
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${narrow}" }
+        expect: { status: 200, json: { active: true, scope: { $space_set: openid } } }
+      - request:
+          path: /introspect
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${refresh_2}", token_type_hint: refresh_token }
+        expect: { status: 200, json: { active: true, scope: { $space_set: openid email offline_access } } }
       - request:
           path: /token
           basic: { username: web-app, password: web-app-secret }
           form: { grant_type: refresh_token, refresh_token: "${refresh_2}", scope: openid offline_access write }
         expect: { status: 400, json: { error: invalid_scope } }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_2}" }
+        expect:
+          status: 200
+          json:
+            scope: { $space_set: openid email offline_access }
+            id_token: { $jwt: { claims: { sub: user-alice, email: alice@example.com, email_verified: true } } }
+            refresh_token: { $type: string, $not: "${refresh_2}" }
+        capture: { restored: json.access_token }
+      - request: { path: /userinfo, bearer: "${restored}" }
+        expect: { status: 200, json: { sub: user-alice, email: alice@example.com, email_verified: true } }
 
   - id: refresh.client-binding.other-client-rejected
     title: A refresh token issued to one client is refused for another
