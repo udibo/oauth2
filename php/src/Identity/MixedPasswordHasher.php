@@ -9,12 +9,19 @@ use Udibo\OAuth2\Secret;
 /** Read both formats. Rolling back writes preserves existing Argon2id credentials. */
 final readonly class MixedPasswordHasher implements PasswordHasherInterface
 {
+    private bool $writeArgon2id;
+    private bool $migrateFromArgon2id;
     private Argon2idPasswordHasher $argon;
     private Pbkdf2PasswordHasher $pbkdf2;
 
     /** Enable Argon2id writes or explicitly request migration back to PBKDF2. */
-    public function __construct(private bool $writeArgon2id = false, private bool $migrateFromArgon2id = false, int $iterations = 600000)
+    public function __construct(mixed $writeArgon2id = false, mixed $migrateFromArgon2id = false, int $iterations = 600000)
     {
+        if (!is_bool($writeArgon2id) || !is_bool($migrateFromArgon2id)) {
+            throw new \InvalidArgumentException('Password migration options must be boolean');
+        }
+        $this->writeArgon2id = $writeArgon2id;
+        $this->migrateFromArgon2id = $migrateFromArgon2id;
         if ($writeArgon2id && $migrateFromArgon2id) {
             throw new \InvalidArgumentException('Conflicting migration directions');
         }

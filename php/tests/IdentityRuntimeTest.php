@@ -19,6 +19,22 @@ final class IdentityRuntimeTest extends TestCase
     {
         return new MemoryIdentityUserStore(new MemoryIdentitySessionService(new ManualClock(new DateTimeImmutable())));
     }
+    public function testMigrationDirectionCannotBeTruthyText(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new MixedPasswordHasher(migrateFromArgon2id: 'false');
+    }
+
+    public function testStoredSettingsSurviveEncryptionAndParticipateInComparison(): void
+    {
+        $store = new \Udibo\OAuth2\Store\StoredIdentityCredential(new Secret(random_bytes(32)), new Random\Engine\Secure(), 'sqlite');
+        $credential = (new MixedPasswordHasher(writeArgon2id: true))->hash(new Secret('test owl'));
+        $restored = $store->native('owl', $store->seal('owl', $credential));
+        self::assertNotNull($restored);
+        self::assertTrue($credential->matches($restored));
+        self::assertFalse($restored->matches(new PasswordCredential($credential->hash, $credential->salt, new PasswordHashParams('argon2id', 2, 'v=19,m=65536,p=1'))));
+    }
+
     public function testExistingSodiumHashesAreNativeWithoutRehashing(): void
     {
         $password = new Secret('synthetic owl');
