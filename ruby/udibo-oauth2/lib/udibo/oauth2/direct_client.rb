@@ -455,6 +455,20 @@ module Udibo
         }
       end
 
+      # Observe session changes while the block runs, even when it raises.
+      # @example
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app")
+      #   events = []
+      #   client.with_subscription(->(event) { events << event }) { :done }
+      def with_subscription(listener)
+        stop = subscribe { |event| listener.call(event) }
+        begin
+          yield
+        ensure
+          stop.call
+        end
+      end
+
       private
 
       def session_operation(quiet: false)

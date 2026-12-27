@@ -81,5 +81,65 @@ module Udibo
         end
       end
     end
+
+    # Select a configured API once per request, without a fallback.
+    class ResourceServer
+      # Resolve the request before authenticating it.
+      # @example
+      #   reader = Object.new
+      #   def reader.get_token(_value) = nil
+      #   api = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
+      #   Udibo::OAuth2::ResourceServer.resolve { |_request| api }
+      def self.resolve(&resolver)
+        raise ArgumentError, "expected a request resolver" unless resolver
+
+        RequestResolver.new(&resolver)
+      end
+
+      # Delegate resource checks to a single selected server.
+      class RequestResolver
+        # Retain the selection block across requests.
+        # @example
+        #   Udibo::OAuth2::ResourceServer::RequestResolver.new { |_request| raise "unknown tenant" }
+        def initialize(&resolver)
+          @resolver = resolver || raise(ArgumentError, "expected a request resolver")
+        end
+
+        # Verify the request with the selected API.
+        # @example
+        #   api = Udibo::OAuth2::ResourceServer.resolve { |_request| raise "unknown tenant" }
+        #   request = Udibo::OAuth2::Request.new(method: "GET", url: "https://api.example/")
+        #   begin
+        #     api.authenticate(request)
+        #   rescue Udibo::OAuth2::Error
+        #     nil
+        #   end
+        def authenticate(request, required_scope: nil)
+          select_server(request).authenticate(request, required_scope: required_scope)
+        rescue StandardError => e
+          raise Error.at_boundary(e)
+        end
+
+        # Run the application only on successful authentication.
+        # @example
+        #   api = Udibo::OAuth2::ResourceServer.resolve { |_request| raise "unknown tenant" }
+        #   request = Udibo::OAuth2::Request.new(method: "GET", url: "https://api.example/")
+        #   api.protect(request) { |_token| Udibo::OAuth2::Response.new(status: 204) }
+        def protect(request, required_scope: nil, &)
+          select_server(request).protect(request, required_scope: required_scope, &)
+        rescue StandardError => e
+          HttpBoundary.failure(e, cache: false)
+        end
+
+        private
+
+        def select_server(request)
+          server = @resolver.call(request)
+          raise TypeError, "expected a ResourceServer" unless server.is_a?(ResourceServer)
+
+          server
+        end
+      end
+    end
   end
 end

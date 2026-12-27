@@ -12,12 +12,15 @@ module Udibo
         # SecureRandom.hex emits lowercase hex, so this same-sized sentinel
         # cannot identify a service-issued code.
         DUMMY_ATTEMPT_ID = "0000000000000000000000000000000G"
+        private_constant :DUMMY_ATTEMPT_ID
 
         # Configure an atomic store and an address limiter shared across requests.
+        # Use a cryptographically secure random source. Deterministic sources are for tests only.
         # @example
         #   Udibo::OAuth2::Identity::EmailOtpService.new(digits: 8)
         def initialize(store: MemoryOtpStore.new, digits: 6, max_attempts: 5, ttl_ms: 600_000, clock: Clock.new,
-                       rate_limiter: RateLimiter.new(clock: clock), log_only: false, events: nil)
+                       rate_limiter: RateLimiter.new(clock: clock), log_only: false, events: nil, random: SecureRandom)
+          @random = random
           raise ArgumentError unless [digits, max_attempts, ttl_ms].all? { |n| n.is_a?(Integer) && n.positive? }
           raise ArgumentError if digits > 64 || ![true, false].include?(log_only)
 
@@ -40,8 +43,8 @@ module Udibo
 
           address = Text.email_fold(email)
           throttle(@limiter, "otp:#{purpose}:#{address}", "otp.rate_limited", email: address)
-          identifier = SecureRandom.hex(16).freeze
-          code = Secret.new(SecureRandom.random_number(10**@digits).to_s.rjust(@digits, "0"))
+          identifier = @random.hex(16).freeze
+          code = Secret.new(@random.random_number(Integer(10**@digits)).to_s.rjust(@digits, "0"))
           now = now_ms
           deadline = now + @ttl
           @store.create({ id: identifier, email: address, purpose: purpose, subject: subject, created_at_ms: now,

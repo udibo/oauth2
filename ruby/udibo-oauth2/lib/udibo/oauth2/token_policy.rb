@@ -65,13 +65,20 @@ module Udibo
 
     # Opaque generator. Custom implementations accept the same request keywords.
     class TokenGenerator
+      # Supply a cryptographically secure UUID source. Use deterministic sources only in tests.
+      # @example
+      #   Udibo::OAuth2::TokenGenerator.new(random: SecureRandom)
+      def initialize(random: SecureRandom)
+        @random = random
+      end
+
       # rubocop:disable Lint/UnusedMethodArgument
       # Generate a fresh opaque access credential, including for a client without a user.
       # @example
       #   Udibo::OAuth2::TokenGenerator.new.generate_access_token(client: Data.define(:id).new("app"))
       def generate_access_token(client:, user: nil, scope: nil, authentication_context: nil, expires_at: nil,
                                 resource: nil, extensions: nil)
-        Secret.new(SecureRandom.uuid)
+        Secret.new((@random || SecureRandom).uuid)
       end
 
       # Generate a refresh credential independent of the access token.
@@ -79,7 +86,7 @@ module Udibo
       #   model = Data.define(:id)
       #   Udibo::OAuth2::TokenGenerator.new.generate_refresh_token(client: model.new("app"), user: model.new("user"))
       def generate_refresh_token(client:, user:, scope: nil)
-        Secret.new(SecureRandom.uuid)
+        Secret.new((@random || SecureRandom).uuid)
       end
       # rubocop:enable Lint/UnusedMethodArgument
     end
