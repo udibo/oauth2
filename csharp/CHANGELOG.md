@@ -1,5 +1,10 @@
 # Changes
 
+## 0.6.1
+
+- docs: guide Java and .NET callers through recompilation (#1880)
+- fix(cli): describe the confidential OpenID Connect PKCE exception (#1882)
+
 ## 0.6.0
 
 - build(csharp): account for two session getter changes against 0.5.0 (#1875)
