@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { matching, next } from "./_lex.mjs";
 import { migrate } from "./migrate-to-standard.mjs";
 
 export const RENAMES_1_0 = {
@@ -34,20 +35,12 @@ const SWAPPED = ["RateLimiter", "AccountLockout"];
 
 /** Rewrites one file's source for 1.0; returns { text, notes }. */
 export function migrateTo1(src) {
-  const renames = renamesFor(src);
-  const result = migrate(src, {
-    renames,
+  return migrate(src, {
+    renames: renamesFor,
     removed: {},
     renameUnimported: false,
+    namesOnly: true,
   });
-  for (const name of SWAPPED) {
-    if (!renames[name] && valueImport(name).test(src)) {
-      result.notes.push(
-        `${name} left as is: on 1.0 it names the interface; if this file uses the class, rename it to Default${name}`,
-      );
-    }
-  }
-  return result;
 }
 
 // `RateLimiter` and `AccountLockout` name the class before 1.0 and the
@@ -55,25 +48,46 @@ export function migrateTo1(src) {
 // meaning: the `...Like` interface beside it, or a value import used as a
 // class (`new`, `instanceof`, a class heritage clause). A type-only use reads
 // the same either way, because the class implements the interface.
-function renamesFor(src) {
+function renamesFor(imports, tokens, notes) {
   const renames = { ...RENAMES_1_0 };
+  const imported = new Set();
+  const values = new Map();
+  for (const declaration of imports) {
+    for (const spec of declaration.specifiers) {
+      imported.add(spec.imported);
+      if (!declaration.typeOnly && !spec.type) {
+        values.set(spec.local, spec.imported);
+      }
+    }
+  }
+  const classes = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    const word = tokens[i].text;
+    if (word !== "new" && word !== "instanceof" && word !== "class") continue;
+    let j = next(tokens, i);
+    if (word === "class") {
+      if (tokens[j]?.type === "id" && tokens[j].text !== "extends")
+        j = next(tokens, j);
+      if (tokens[j]?.text === "<") {
+        const close = matching(tokens, j);
+        if (close === -1) continue;
+        j = next(tokens, close);
+      }
+      if (tokens[j]?.text !== "extends") continue;
+      j = next(tokens, j);
+    }
+    classes.add(values.get(tokens[j]?.text));
+  }
   for (const name of SWAPPED) {
-    const old =
-      new RegExp(`\\b${name}Like\\b`).test(src) ||
-      (valueImport(name).test(src) &&
-        (new RegExp(`\\b(new|instanceof)\\s+${name}\\b`).test(src) ||
-          new RegExp(
-            `\\bclass(\\s+[\\w$]+)?(\\s*<[^{]*?>)?\\s+extends\\s+${name}\\b`,
-          ).test(src)));
-    if (!old) delete renames[name];
+    if (imported.has(`${name}Like`) || classes.has(name)) continue;
+    delete renames[name];
+    if ([...values.values()].includes(name)) {
+      notes.push(
+        `${name} left as is: on 1.0 it names the interface; if this file uses the class, rename it to Default${name}`,
+      );
+    }
   }
   return renames;
-}
-
-function valueImport(name) {
-  return new RegExp(
-    `import\\s+(?!type\\b)[^;]*?\\{[^}]*(?<!\\btype\\s+)\\b${name}\\b[^}]*\\}\\s*from\\s*["']@udibo/oauth2`,
-  );
 }
 
 const SOURCE = new Set([
