@@ -25,8 +25,8 @@ func TestSQLiteRequestMaintenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expiry := now.Add(time.Minute).UnixMilli()
-	r := oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), ExpiresAt: &expiry, CodeVerifier: oauth2.MustSecret("proof")}
+	expiry := now.Add(time.Minute)
+	r := oauth2.AuthRequestRecord{CreatedAt: now, ExpiresAt: &expiry, CodeVerifier: oauth2.MustSecret("proof")}
 	if err := alice.Set(ctx, "old", r); err != nil {
 		t.Fatal(err)
 	}
@@ -130,12 +130,12 @@ func TestSQLiteMaintenanceOldWriters(t *testing.T) {
 	if err = requests.MigrateExpiry(ctx); err != nil {
 		t.Fatal(err)
 	}
-	expires := now.Add(time.Minute).UnixMilli()
-	r := oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), ExpiresAt: &expires, CodeVerifier: oauth2.MustSecret("proof")}
+	expires := now.Add(time.Minute)
+	r := oauth2.AuthRequestRecord{CreatedAt: now, ExpiresAt: &expires, CodeVerifier: oauth2.MustSecret("proof")}
 	if err = requests.Set(ctx, "state", r); err != nil {
 		t.Fatal(err)
 	}
-	expires = now.Add(time.Hour).UnixMilli()
+	expires = now.Add(time.Hour)
 	if err = requests.Set(ctx, "state", r); err != nil {
 		t.Fatal(err)
 	}

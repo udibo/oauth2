@@ -116,7 +116,7 @@ func (s *SQLiteAuthRequestStorage) Set(ctx context.Context, key string, r AuthRe
 	}
 	if r.live(now) {
 		_, err = tx.ExecContext(ctx, `INSERT INTO udibo_oauth2_auth_requests(namespace,owner,state,created,record)
-			VALUES(?,?,?,?,?) ON CONFLICT(namespace,owner,state) DO UPDATE SET created=excluded.created,record=excluded.record`, s.namespace, s.owner, key, r.CreatedAt, b)
+			VALUES(?,?,?,?,?) ON CONFLICT(namespace,owner,state) DO UPDATE SET created=excluded.created,record=excluded.record`, s.namespace, s.owner, key, r.CreatedAt.UnixMilli(), b)
 	} else {
 		_, err = tx.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=? AND state=?`, s.namespace, s.owner, key)
 	}

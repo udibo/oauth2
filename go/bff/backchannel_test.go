@@ -24,7 +24,7 @@ func TestLogoutWhileRefreshing(t *testing.T) {
 	binding := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{SID: "same-sid", Subject: "user"}}
 	create := func(b LogoutBinding) string {
 		t.Helper()
-		cookie, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("token")}, CreatedAt: now().UnixMilli(), Logout: &b})
+		cookie, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("token")}, CreatedAt: now(), Logout: &b})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestStrictSessionReplacementAcrossIssuerRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("old")}, CreatedAt: now().UnixMilli()})
+	old, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("old")}, CreatedAt: now()})
 	if err != nil {
 		t.Fatal(err)
 	}
