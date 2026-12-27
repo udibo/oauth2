@@ -90,6 +90,9 @@ func TestMixedSignInWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	weak, over := old, old
+	weak.Params = &identity.PasswordParams{Algorithm: identity.PBKDF2SHA256, Iterations: 3}
+	over.Params = &identity.PasswordParams{Algorithm: identity.PBKDF2SHA256, Iterations: 9}
 	bad := argon
 	bad.Salt = "bad"
 	for _, write := range []bool{false, true} {
@@ -104,7 +107,7 @@ func TestMixedSignInWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, row := range []*identity.PasswordCredential{nil, nil, &old, &argon, &bad} {
+		for i, row := range []*identity.PasswordCredential{nil, nil, &old, &argon, &bad, &weak, &over} {
 			name := "owl"
 			if i == 0 {
 				name = "absent"
@@ -112,10 +115,39 @@ func TestMixedSignInWork(t *testing.T) {
 			users.byID[user.ID].credential = row
 			work = nil
 			id, err := svc.SignIn(ctx, name, "wrong")
-			if id != "" || err != nil || !slices.Equal(work, []string{"pb:8", "pb:1", "argon:19456", "argon:32768", "argon:65536"}) {
+			want := []string{"pb:8", "pb:1", "argon:19456", "argon:32768", "argon:65536"}
+			if row == &weak {
+				want[0], want[1] = "pb:3", "pb:6"
+			}
+			if id != "" || err != nil || !slices.Equal(work, want) {
 				t.Fatalf("case %d: %v %v", i, work, err)
 			}
 		}
+	}
+}
+
+func TestStandaloneArgonProfiles(t *testing.T) {
+	ctx := t.Context()
+	h := identity.NewArgon2idPasswordHasher()
+	c, err := h.Hash(ctx, "forest owl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := h.Verify(ctx, "forest owl", c); err != nil || !ok {
+		t.Fatal("standalone hash", err)
+	}
+	c.Params.Settings = "v=19,m=19456,p=1"
+	if ok, err := h.Verify(ctx, "forest owl", c); err != nil || ok {
+		t.Fatal("used default memory for smaller profile", err)
+	}
+	c.Params.Settings = "v=19,m=65536,p=1"
+	if ok, err := h.Verify(ctx, "forest owl", c); err != nil || ok {
+		t.Fatal("used default memory for larger profile", err)
+	}
+	c.Params.Settings = "v=19,m=32768,p=1"
+	var zero identity.Argon2idPasswordHasher
+	if ok, err := zero.Verify(ctx, "forest owl", c); err == nil || ok {
+		t.Fatal("uninitialized hasher")
 	}
 }
 
