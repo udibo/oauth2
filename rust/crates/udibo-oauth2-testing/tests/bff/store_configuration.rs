@@ -44,10 +44,7 @@ impl ResolveUser for UserId {
 fn instance(fixture: &Fixture) -> App {
     let client =
         Arc::new(DirectClient::new(client_options(fixture.http.clone(), endpoints())).unwrap());
-    let cookie = CookieOptions {
-        secure: Some(false),
-        ..CookieOptions::default()
-    };
+    let cookie = CookieOptions::default().with_secure(Some(false));
     let storage = EncryptedCookieAuthRequestStorage::builder(SHARED_SECRET)
         .cookie(cookie)
         .build()

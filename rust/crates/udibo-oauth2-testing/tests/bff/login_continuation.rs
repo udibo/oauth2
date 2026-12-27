@@ -102,10 +102,7 @@ fn falls_back_to_default_return_to_for_a_return_to_past_max_return_to_length() {
 fn honors_a_custom_login_path() {
     let bff = fixture()
         .bff()
-        .paths(BffPaths {
-            login: "/auth/signin".to_owned(),
-            ..BffPaths::default()
-        })
+        .paths(BffPaths::default().with_login("/auth/signin".to_owned()))
         .build()
         .unwrap();
     assert_eq!(

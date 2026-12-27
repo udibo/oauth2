@@ -73,7 +73,7 @@ fn backchannel_with(
     let fixture = fixture();
     let store = Arc::new(MemorySessionStore::new());
     let verifier = Arc::new(Verifier(verdict, Mutex::new(Vec::new())));
-    let mut options = BackchannelLogout::new(verifier.clone());
+    let mut options = BackchannelLogout::default().with_verifier(Some(verifier.clone()));
     configure(&mut options);
     let bff = fixture
         .bff_with_store(store.clone())
@@ -228,9 +228,9 @@ fn applies_a_configured_max_body_bytes() {
 #[test]
 fn rejects_a_zero_max_body_bytes() {
     let fixture = fixture();
-    let mut options =
-        BackchannelLogout::new(Arc::new(Verifier(Verdict::Refuse, Mutex::new(Vec::new()))));
-    options.max_body_bytes = 0;
+    let options =
+        BackchannelLogout::new(Arc::new(Verifier(Verdict::Refuse, Mutex::new(Vec::new()))))
+            .with_max_body_bytes(0);
     let error = fixture
         .bff()
         .backchannel_logout(options)
@@ -439,7 +439,9 @@ fn unsigned_logout_token(claims: &Value) -> String {
 #[test]
 fn refuses_a_spent_jti_with_a_replay_store() {
     let it = backchannel_with(Verdict::Subject(Some("user-1"), None), |options| {
-        options.replay_store = Some(Arc::new(MemoryDpopReplayStore::new()));
+        *options = options
+            .clone()
+            .with_replay_store(Some(Arc::new(MemoryDpopReplayStore::new())));
     });
     let exp = crate::now_seconds() + 120;
     let token = unsigned_logout_token(&serde_json::json!({ "jti": "j-1", "exp": exp }));

@@ -24,6 +24,7 @@ pub type Spawn = Arc<dyn Fn(BoxFuture<'static, ()>) + Send + Sync>;
 /// `Path=/`, no `Domain`, and the `__Host-` prefix when the other
 /// attributes allow it (`__Host-oauth2_session`, else `oauth2_session`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BffCookieOptions {
     /// Name, path, `Secure`, `SameSite` and domain. The login-state cookie
     /// inherits `secure`, `path` and `domain`.
@@ -42,6 +43,29 @@ pub struct BffCookieOptions {
     /// session's maximum age and may not be shorter; in
     /// [`SessionMode::Shared`] it has no default.
     pub max_age: Option<CookieMaxAge>,
+}
+
+impl BffCookieOptions {
+    /// Set [`cookie`](Self::cookie), preserving the other options.
+    #[must_use]
+    pub fn with_cookie(mut self, value: CookieOptions) -> Self {
+        self.cookie = value;
+        self
+    }
+
+    /// Set [`http_only`](Self::http_only), preserving the other options.
+    #[must_use]
+    pub fn with_http_only(mut self, value: Option<bool>) -> Self {
+        self.http_only = value;
+        self
+    }
+
+    /// Set [`max_age`](Self::max_age), preserving the other options.
+    #[must_use]
+    pub fn with_max_age(mut self, value: Option<CookieMaxAge>) -> Self {
+        self.max_age = value;
+        self
+    }
 }
 
 /// A cookie's lifetime.
@@ -81,6 +105,7 @@ pub enum SessionMode {
 /// cannot send without a CORS preflight. `GET` logout, a navigation that
 /// cannot carry one, is guarded by a same-origin check that fails closed.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CsrfOptions {
     /// Whether the check runs; turn it off only when something in front of
     /// the BFF already stops cross-site requests.
@@ -89,6 +114,29 @@ pub struct CsrfOptions {
     pub header_name: String,
     /// The value it must hold; any non-empty value when `None`.
     pub header_value: Option<String>,
+}
+
+impl CsrfOptions {
+    /// Set [`enabled`](Self::enabled), preserving the other options.
+    #[must_use]
+    pub fn with_enabled(mut self, value: bool) -> Self {
+        self.enabled = value;
+        self
+    }
+
+    /// Set [`header_name`](Self::header_name), preserving the other options.
+    #[must_use]
+    pub fn with_header_name(mut self, value: String) -> Self {
+        self.header_name = value;
+        self
+    }
+
+    /// Set [`header_value`](Self::header_value), preserving the other options.
+    #[must_use]
+    pub fn with_header_value(mut self, value: Option<String>) -> Self {
+        self.header_value = value;
+        self
+    }
 }
 
 impl Default for CsrfOptions {
@@ -113,6 +161,7 @@ impl CsrfOptions {
 
 /// Paths of the session endpoints, as the browser reaches them.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BffPaths {
     /// The base an adapter mounts the routes under; `/auth` by default, and
     /// `""` mounts the paths verbatim. Every mounted path must sit under it.
@@ -128,6 +177,50 @@ pub struct BffPaths {
     pub session: String,
     /// The back-channel logout receiver; `/auth/backchannel`.
     pub backchannel: String,
+}
+
+impl BffPaths {
+    /// Set [`base_path`](Self::base_path), preserving the other options.
+    #[must_use]
+    pub fn with_base_path(mut self, value: String) -> Self {
+        self.base_path = value;
+        self
+    }
+
+    /// Set [`login`](Self::login), preserving the other options.
+    #[must_use]
+    pub fn with_login(mut self, value: String) -> Self {
+        self.login = value;
+        self
+    }
+
+    /// Set [`callback`](Self::callback), preserving the other options.
+    #[must_use]
+    pub fn with_callback(mut self, value: String) -> Self {
+        self.callback = value;
+        self
+    }
+
+    /// Set [`logout`](Self::logout), preserving the other options.
+    #[must_use]
+    pub fn with_logout(mut self, value: String) -> Self {
+        self.logout = value;
+        self
+    }
+
+    /// Set [`session`](Self::session), preserving the other options.
+    #[must_use]
+    pub fn with_session(mut self, value: String) -> Self {
+        self.session = value;
+        self
+    }
+
+    /// Set [`backchannel`](Self::backchannel), preserving the other options.
+    #[must_use]
+    pub fn with_backchannel(mut self, value: String) -> Self {
+        self.backchannel = value;
+        self
+    }
 }
 
 impl Default for BffPaths {
@@ -170,6 +263,7 @@ pub trait LogoutTokenVerifier: Send + Sync {
 /// to refuse a `jti` already spent, or supply a verifier with
 /// [`BackchannelLogout::new`] that does.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct BackchannelLogout {
     /// Verifies each `logout_token`; `None` uses the BFF's client.
     pub verifier: Option<Arc<dyn LogoutTokenVerifier>>,
@@ -181,6 +275,29 @@ pub struct BackchannelLogout {
     /// token without a `jti` or `exp` is refused while it is set. Share one
     /// store across instances behind a load balancer.
     pub replay_store: Option<Arc<dyn DpopReplayStore>>,
+}
+
+impl BackchannelLogout {
+    /// Set [`verifier`](Self::verifier), preserving the other options.
+    #[must_use]
+    pub fn with_verifier(mut self, value: Option<Arc<dyn LogoutTokenVerifier>>) -> Self {
+        self.verifier = value;
+        self
+    }
+
+    /// Set [`max_body_bytes`](Self::max_body_bytes), preserving the other options.
+    #[must_use]
+    pub fn with_max_body_bytes(mut self, value: usize) -> Self {
+        self.max_body_bytes = value;
+        self
+    }
+
+    /// Set [`replay_store`](Self::replay_store), preserving the other options.
+    #[must_use]
+    pub fn with_replay_store(mut self, value: Option<Arc<dyn DpopReplayStore>>) -> Self {
+        self.replay_store = value;
+        self
+    }
 }
 
 impl BackchannelLogout {
@@ -278,11 +395,28 @@ pub type ResolveOrigin = Arc<dyn Fn(&http::request::Parts) -> Option<String> + S
 /// carrying the cookie it replaced, with the new session instead of a
 /// replayed refresh token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RotatedCookieGrace {
     /// How long a replaced cookie is honored; 10 seconds by default.
     pub ttl: Duration,
     /// How many replacements are remembered; 1000 by default.
     pub max_entries: usize,
+}
+
+impl RotatedCookieGrace {
+    /// Set [`ttl`](Self::ttl), preserving the other options.
+    #[must_use]
+    pub fn with_ttl(mut self, value: Duration) -> Self {
+        self.ttl = value;
+        self
+    }
+
+    /// Set [`max_entries`](Self::max_entries), preserving the other options.
+    #[must_use]
+    pub fn with_max_entries(mut self, value: usize) -> Self {
+        self.max_entries = value;
+        self
+    }
 }
 
 impl Default for RotatedCookieGrace {
