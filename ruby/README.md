@@ -21,6 +21,8 @@ for the three application flows. The [quickstart](docs/quickstart.md)
 runs offline. See the [guide index](docs/index.md), [Rails example](examples/app-with-own-auth/README.md),
 [stability policy](docs/stability.md) and [implementation tracker](https://github.com/udibo/oauth2/issues/711).
 
+Before updating, follow the [0.x upgrade steps for Ruby](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Test a Ruby OAuth2 server in 20 lines
 
 To check OpenID Connect discovery, give the issuer a signing key and
