@@ -82,6 +82,8 @@ The package also connects your app to Udibo's managed identity service, which
 requires a Udibo account, which you can
 [create here](https://www.udibo.com/create-account). The self-hosted examples run locally without a hosted account.
 
+Before updating, follow the [TypeScript upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md).
+
 ## Choose your path
 
 To try sign-in before choosing where to host it, [run a local provider and
@@ -477,7 +479,8 @@ one client at a time.
 Coming from 0.103 or earlier? [Upgrade to the cross-language standard](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md)
 with the codemod, then fix what the type checker reports. From 0.104 on, read
 [Changes on the way to 1.0](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md) for what each release changes
-on the wire.
+on the wire. Follow the [upgrade order](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#upgrade-in-order)
+before updating dependencies or deploying new workers.
 
 ## Testing and reference
 
@@ -2778,10 +2781,11 @@ the actor:
   either, the subject token's resource binding carries over.
 - The subject token must belong to a user, and an actor token must not
   itself come from token exchange.
-- A subject token's `may_act` claim limits who may act. The grant reads it
-  from the claims the token service returns, or verifies a signed subject
-  token with `signingKeys`; pass the same provider as
-  `jwtTokenGenerator`. Add your own rule with `mayAct`. A token
+- A subject token's `may_act` claim limits who may act. For a signed subject,
+  configure `signingKeys` with the same provider as `jwtTokenGenerator`.
+  The grant checks the signature and [requires expiry by default](https://github.com/udibo/oauth2/blob/main/docs/upgrades/signed-subjects.md)
+  even if the store also returns claims. Both stored and signed `may_act`
+  restrictions apply. Add your own rule with `mayAct`. A token
   that carries no new `act` is issued only when the `impersonation` hook
   returns `true`.
 - `onExchange` receives every outcome, issued or refused, for your audit log.
@@ -3168,8 +3172,9 @@ These protections are on by default, deliberately stricter than RFC 6749:
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the
   `AuthorizationCodeGrant` only if you must support a legacy confidential client
-  that cannot send a challenge. It must request `openid`, send a fresh
-  `nonce` and check it in the verified ID token before using the tokens.
+  that cannot send a challenge. It must request and receive `openid`, send
+  a fresh `nonce`, authenticate at redemption and check the nonce in the
+  verified ID token before using the tokens.
   Public clients always need PKCE. By default, `/authorize` refuses a request with no
   `code_challenge` before it calls `authenticateUser`, so nobody signs in only
   to be sent back with `invalid_request`.
@@ -3231,8 +3236,8 @@ The replay has to prove it could have redeemed the code:
   code: the grant passes the verifier's SHA-256 hex digest as
   `codeVerifierHash`, and `revokeCode` compares it with the
   `Token.codeVerifierHash` the grant set on the tokens it issued. Without a
-  verifier the grant does not call `revokeCode` at all, so a code issued to such
-  a client without PKCE cannot be revoked by a replay.
+  verifier the grant does not call `revokeCode` for that replay. An
+  unauthenticated client always needs PKCE to redeem a code.
 
 Persist `codeVerifierHash` with the code in `save` and `exchangeCode`. When
 `revokeCode` revoked something, the grant calls your `onCodeReuse` hook with the
@@ -3467,14 +3472,21 @@ return them from `getRefreshToken` / `getRevokedRefreshToken`. Dropping
 absolute family cap below, and neither failure announces itself: rotation keeps
 working and the tests you would write against a single refresh still pass.
 
+When a refresh requests a narrower access scope, store `refreshScope`
+alongside `scope` in the same atomic rotation. The former preserves the
+original grant for later refreshes, subject to current policy. The latter
+controls the new access token. Introspection uses the scope of the credential
+being checked. See the [refresh scope upgrade](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/refresh-scope.md)
+before rolling out new writers.
+
 A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
 an empty `accessToken`. The server never reads the access token from those
 lookups, so a store that keeps only digests returns `""` there, as
 `MemoryTokenStore` does; it hands the record back to your own `revoke` and
 `rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
-as that same record, so those hooks may see an empty `accessToken` and must not
-rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
+with the refresh grant in `scope`. Those hooks may see an empty `accessToken`
+and must not rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
 record they were given, access token included: that value becomes the
 response's `access_token`.
 
@@ -11932,7 +11944,8 @@ change first:
 - **PKCE, `state` and grants.** The authorization code grant requires an S256
   `code_challenge` from every client, confidential ones included, unless you
   opt in to the confidential OpenID Connect exception with
-  `requirePKCE: false`. The client must send a fresh nonce and verify it in the
+  `requirePKCE: false`. The client must request and receive `openid`, send a
+  fresh nonce, authenticate at redemption and check that nonce in the verified
   ID token before using the tokens. With PKCE required, the authorization
   endpoint refuses to issue a code without a challenge, and the token endpoint
   requires the matching `code_verifier` to redeem the code. The authorization
@@ -14502,7 +14515,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `issuer`                 | the bind address                      | Pin it to the URL your app uses to reach the server.                                                                                                             |
 | `hostname` / `port`      | `127.0.0.1` / `9000`                  | `0` asks the OS for a free port.                                                                                                                                 |
 | `consent`                | `"auto"`                              | `"prompt"` shows a consent screen instead of granting silently.                                                                                                  |
-| `requirePKCE`            | `true`                                | `false` lets any client, public ones included, omit `code_challenge`. Use it only to test a client that cannot send one.                                         |
+| `requirePKCE`            | `true`                                | Public clients always need PKCE. With `false`, only a [confidential OpenID Connect client using a nonce](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md) may omit the challenge. |
 | `scopesSupported`        | `openid profile email offline_access` | Advertised in discovery.                                                                                                                                         |
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
@@ -16748,6 +16761,7 @@ semantic-release from Conventional Commits (see
   rather than a major, and a packaging test pins that mapping. Moving to 1.0 is
   a deliberate decision, not a side effect of a breaking commit.
 
+Before changing versions, check the [deployment order](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 Upgrading from 0.104 or later? [Check which changes affect your
 application](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md). For 0.103 or earlier, start with
 [the cross-language upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
@@ -17115,28 +17129,50 @@ structurally.
 
 # Changes on the way to 1.0
 
-Releases after 0.104 settle what the package sends on the wire before 1.0
-fixes it. Each section below names a change that can alter what your
-application observes, the release that made it, and what to do about it.
-Read it when you upgrade from 0.104 or later; the
-[cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md) covers 0.103
-and earlier.
+Use this guide to upgrade from 0.104 or later. It covers changes to
+the application API, storage and protocol through 0.136.0. From 0.103 or
+earlier, start with the [cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
 
-Before the final 0.x upgrade, copy `codemods/time-properties.mjs` from the
-new distribution into a directory with TypeScript 6 installed. Keep your
-app on its old dependencies so the compiler can identify the old names.
-Run `node time-properties.mjs path/to/tsconfig.json`, inspect the proposed
-edits, then repeat with `--write`. Numeric instants use `Ms` and durations
-in seconds use `Seconds`. Keep values and serialized keys unchanged. Check
-untyped fixtures, spreads and custom storage manually. For example, map
-the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
+## Upgrade in order
 
-After upgrading, run the codemod on your source. It applies the renames below
-and leaves everything else to the type checker:
+1. Prepare [authorization code clients](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md)
+   and [issuers of signed subjects](https://github.com/udibo/oauth2/blob/main/docs/upgrades/signed-subjects.md)
+   before updating servers. Keep a clean working tree and the old lockfile.
+2. **Before updating from 0.134.x or earlier**, run the
+   [time property rewrite](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/numeric-units.md). It needs the old
+   package declarations in your application and TypeScript 6 next to the
+   script. Install the tool in a separate directory. From the application
+   root, adjust the config path as needed. Review the file list before
+   running the command with `--write`.
 
-```sh
-node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
-```
+   ```sh
+   tools=$(mktemp -d)
+   npm install --prefix "$tools" --ignore-scripts typescript@6 @udibo/oauth2@0.136.0
+   rewrite="$tools/node_modules/@udibo/oauth2/codemods/time-properties.mjs"
+   node "$rewrite" tsconfig.json
+   node "$rewrite" tsconfig.json --write
+   ```
+
+   Review the diff. Keep numeric values and stored keys unchanged. Check
+   spreads, dynamic keys and custom projections by hand. For example, map
+   the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
+
+3. If you import `@udibo/oauth2/identity/passkeys`, install
+   [the verifier](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/passkey-dependency.md) first. Upgrade the app's
+   dependency, then preview and apply the import renames.
+
+   ```sh
+   npm install @udibo/oauth2@0.136.0
+   node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs --dry-run src
+   node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
+   ```
+
+4. Check the changes for each release you crossed below. Run the type
+   checker and your store contracts, then [test mixed versions and
+   rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback)
+   before switching workers.
+
+## Changes by release
 
 | Release | Change |
 | --- | --- |
@@ -17172,6 +17208,29 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.121.0 | [Passkey origins must be on the RP ID](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#passkey-origins-must-be-on-the-rp-id) |
 | 0.121.4 | [An `expires_in` of 0 means the token has expired](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#an-expires_in-of-0-means-the-token-has-expired) |
 | 0.124.0 | [A loopback redirect URI matches only as written](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-loopback-redirect-uri-matches-only-as-written) |
+| 0.125.0 | Introspection caching is opt-in. Keep it off if revocations must take effect immediately. With large ID tokens, check what fits in an encrypted session cookie. |
+| 0.125.1 | Store the sign-in code's `subject` and check it against the issuing account. Request a new code for older account records without it. Count attempts even when no code is active. |
+| 0.126.0 | Check [related passkey origins](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#passkey-origins-must-be-on-the-rp-id) and [local callbacks](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-refuses-an-unsafe-callback-uri). Budget for the failed sign-in floor on invalid codes and equal password-check work on legacy accounts. |
+| 0.127.0 | Remove trailing dots from request hosts before routing. The server now refuses them before calling hooks. Recheck wildcard registrations against the updated Public Suffix List. |
+| 0.128.0 | The introspection cache change applies to other ports. TypeScript still uses the opt-in cache from 0.125.0. |
+| 0.128.1 | The Express adapter also answers a trailing-dot host with 400. Check forwarded host settings. |
+| 0.128.2 | The TypeScript defaults stay at 10 seconds per request and 5 seconds per reader key fetch. |
+| 0.129.0 | Hono 5 is supported. Existing Hono 4 apps can stay on 4. |
+| 0.130.0 | The Microsoft connector is optional. No migration is needed to keep an existing connector. |
+| 0.130.1 | Malformed Hono 4.7 BFF cookies are handled by the adapter. Check your signed-out path. |
+| 0.131.0 | With DPoP enabled, persist `AuthorizationCode.dpopJkt` through save and lookup. Redeem bound codes with a proof from the same key. |
+| 0.132.0 | Express BFF routes are optional. See [switching to ExpressBff](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/switch-to-express-bff.md) if you adopt them. |
+| 0.133.0 | Ed25519 ID tokens require an explicit EdDSA opt-in. Existing algorithm defaults remain in place. |
+| 0.133.1 | Restart pending Discord sign-ins for issuer validation and S256. Handle `invalid_grant` if replay revokes a token before read-back. Retest password verification on Workers. |
+| 0.134.0 | Handle rejected subject and actor tokens as `invalid_request`, with `invalid_target` for resource or audience failures. Sign-out can finish without a revocation endpoint. Check ES256 and RS256 if using the development issuer. |
+| 0.134.1 | Accept missing optional arrays in discovery. An empty `response_types_supported` stays present. |
+| 0.134.2 | Keep logout replay entries through the supplied deadline, which includes 120 seconds of clock tolerance after expiry. |
+| 0.134.3 | Send the configured CSRF header on session requests. Permission check errors may include upstream status, code and retry delay. Keep these diagnostics local. |
+| 0.135.0 | [Label numeric times](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/numeric-units.md) and [install the passkey peer if needed](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/passkey-dependency.md) before updating. |
+| 0.135.0 | [Rename Express imports](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/express-types.md) and [budget for an awaited key refresh](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/reader-refresh.md). |
+| 0.135.0 | [Wrap held session identifiers and TOTP bytes](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/held-secrets.md). [Persist refresh scope](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/refresh-scope.md) separately from a narrower access scope. |
+| 0.135.0 | [Verify signed exchange subjects and require expiry by default](https://github.com/udibo/oauth2/blob/main/docs/upgrades/signed-subjects.md). |
+| 0.136.0 | [Use S256 for all public clients](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md). The exception requires an authenticated confidential OpenID Connect client and a verified nonce. |
 
 ## Error responses carry only the headers the spec allows
 
@@ -17828,7 +17887,8 @@ Released in 0.121.4.
 
 `DirectClient` used to treat a token response with `expires_in: 0` as having
 no known expiry, so the access token was used until a resource refused it. It
-now sets `accessTokenExpiresAt` to the time of the response, as RFC 6749
+now sets the access expiry (`accessTokenExpiresAtMs` since 0.135.0) to the
+time of the response, as RFC 6749
 section 5.1 defines `expires_in` as the token's lifetime in seconds, so
 `getAccessToken` refreshes before it hands the token out. A response without
 `expires_in` still leaves the expiry unknown. The Rust, Go, Python and Java

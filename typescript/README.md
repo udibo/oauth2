@@ -16,6 +16,8 @@ The package also connects your app to Udibo's managed identity service, which
 requires a Udibo account, which you can
 [create here](https://www.udibo.com/create-account). The self-hosted examples run locally without a hosted account.
 
+Before updating, follow the [TypeScript upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md).
+
 ## Choose your path
 
 To try sign-in before choosing where to host it, [run a local provider and

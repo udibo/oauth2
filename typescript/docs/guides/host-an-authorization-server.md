@@ -474,10 +474,11 @@ the actor:
   either, the subject token's resource binding carries over.
 - The subject token must belong to a user, and an actor token must not
   itself come from token exchange.
-- A subject token's `may_act` claim limits who may act. The grant reads it
-  from the claims the token service returns, or verifies a signed subject
-  token with `signingKeys`; pass the same provider as
-  `jwtTokenGenerator`. Add your own rule with `mayAct`. A token
+- A subject token's `may_act` claim limits who may act. For a signed subject,
+  configure `signingKeys` with the same provider as `jwtTokenGenerator`.
+  The grant checks the signature and [requires expiry by default](../../../docs/upgrades/signed-subjects.md)
+  even if the store also returns claims. Both stored and signed `may_act`
+  restrictions apply. Add your own rule with `mayAct`. A token
   that carries no new `act` is issued only when the `impersonation` hook
   returns `true`.
 - `onExchange` receives every outcome, issued or refused, for your audit log.
@@ -864,8 +865,9 @@ These protections are on by default, deliberately stricter than RFC 6749:
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the
   `AuthorizationCodeGrant` only if you must support a legacy confidential client
-  that cannot send a challenge. It must request `openid`, send a fresh
-  `nonce` and check it in the verified ID token before using the tokens.
+  that cannot send a challenge. It must request and receive `openid`, send
+  a fresh `nonce`, authenticate at redemption and check the nonce in the
+  verified ID token before using the tokens.
   Public clients always need PKCE. By default, `/authorize` refuses a request with no
   `code_challenge` before it calls `authenticateUser`, so nobody signs in only
   to be sent back with `invalid_request`.
@@ -927,8 +929,8 @@ The replay has to prove it could have redeemed the code:
   code: the grant passes the verifier's SHA-256 hex digest as
   `codeVerifierHash`, and `revokeCode` compares it with the
   `Token.codeVerifierHash` the grant set on the tokens it issued. Without a
-  verifier the grant does not call `revokeCode` at all, so a code issued to such
-  a client without PKCE cannot be revoked by a replay.
+  verifier the grant does not call `revokeCode` for that replay. An
+  unauthenticated client always needs PKCE to redeem a code.
 
 Persist `codeVerifierHash` with the code in `save` and `exchangeCode`. When
 `revokeCode` revoked something, the grant calls your `onCodeReuse` hook with the
@@ -1163,14 +1165,21 @@ return them from `getRefreshToken` / `getRevokedRefreshToken`. Dropping
 absolute family cap below, and neither failure announces itself: rotation keeps
 working and the tests you would write against a single refresh still pass.
 
+When a refresh requests a narrower access scope, store `refreshScope`
+alongside `scope` in the same atomic rotation. The former preserves the
+original grant for later refreshes, subject to current policy. The latter
+controls the new access token. Introspection uses the scope of the credential
+being checked. See the [refresh scope upgrade](../../upgrades/refresh-scope.md)
+before rolling out new writers.
+
 A record returned from `getRefreshToken` or `getRevokedRefreshToken` may carry
 an empty `accessToken`. The server never reads the access token from those
 lookups, so a store that keeps only digests returns `""` there, as
 `MemoryTokenStore` does; it hands the record back to your own `revoke` and
 `rotate` unchanged. A refresh token presented for
 introspection reaches your `canIntrospectToken` and `introspectionClaims` hooks
-as that same record, so those hooks may see an empty `accessToken` and must not
-rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
+with the refresh grant in `scope`. Those hooks may see an empty `accessToken`
+and must not rely on it. `save`, `saveRefreshToken`, `rotate` and the exchange methods return the
 record they were given, access token included: that value becomes the
 response's `access_token`.
 
