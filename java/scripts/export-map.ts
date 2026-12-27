@@ -331,7 +331,7 @@ const implemented: Record<string, string> = {
   DeviceAuthorization: "DeviceAuthorization (record; deviceCode and userCode are Secrets, interval a Duration; builder and toBuilder)",
   DeviceAuthorizationKey: "DeviceAuthorizationKey (sealed: DeviceCode(Secret) | UserCode(Secret))",
   deviceAuthorizationKey: "DeviceAuthorizationKey.of(DeviceAuthorization)",
-  DeviceAuthorizationService: "DeviceAuthorizationService (interface; lifetime, interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults)",
+  DeviceAuthorizationService: "DeviceAuthorizationService (interface; lifetime is required; interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults)",
   MemoryDeviceAuthorizationService: "udibo-oauth2-testing: testing.MemoryDeviceAuthorizationService",
   MemoryDeviceAuthorizationServiceOptions: "MemoryDeviceAuthorizationService.create(Clock, Duration lifetime, Duration interval)",
   runDeviceAuthorizationServiceContractTests: "udibo-oauth2-testing: implement testing.contract.DeviceAuthorizationServiceContract (JUnit test interface)",

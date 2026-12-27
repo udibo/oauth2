@@ -9,9 +9,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Issues and stores device authorizations for the device authorization grant (RFC 8628). {@link
  * #generateDeviceCode}, {@link #generateUserCode} and {@link #expiresAt} have defaults, so a store
- * implements {@link #save}, the two lookups, {@link #approve}, {@link #deny}, {@link
- * #updateLastPolled} and {@link #revoke}. {@code MemoryDeviceAuthorizationService} in the testing
- * artifact is an in-memory one, and {@code DeviceAuthorizationServiceContract} checks an
+ * implements {@link #lifetime}, {@link #save}, the two lookups, {@link #approve}, {@link #deny},
+ * {@link #updateLastPolled} and {@link #revoke}. {@code MemoryDeviceAuthorizationService} in the
+ * testing artifact is an in-memory one, and {@code DeviceAuthorizationServiceContract} checks an
  * implementation.
  *
  * <p><strong>Methods that change an authorization take a {@link DeviceAuthorizationKey}</strong>,
@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * @see <a href="https://datatracker.ietf.org/doc/html/rfc8628">RFC 8628</a>
  */
 public interface DeviceAuthorizationService<C extends Client, U extends User> {
-  /** {@link #lifetime()}'s default: 30 minutes. RFC 8628 sets none; 15 to 30 minutes is common. */
+  /** The memory service uses 30 minutes. RFC 8628 sets no default. */
   Duration DEFAULT_LIFETIME = Duration.ofMinutes(30);
 
   /** {@link #interval()}'s default: 5 seconds, RFC 8628 section 3.2's default. */
@@ -32,11 +32,9 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
   /**
    * How long the default {@link #expiresAt} keeps new codes valid.
    *
-   * @return the lifetime; {@link #DEFAULT_LIFETIME} by default
+   * @return the configured lifetime. Return {@link #DEFAULT_LIFETIME} to keep the earlier behavior.
    */
-  default Duration lifetime() {
-    return DEFAULT_LIFETIME;
-  }
+  Duration lifetime();
 
   /**
    * The least time between polls, copied onto each new authorization and returned to the device as
