@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- feat(identity): stage Argon2id and PBKDF2 password migration in Ruby (#1897)
+- docs: explain the Go, Python and Ruby upgrade tools (#1879)
+
 ## 0.9.0
 
 - fix!: require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854)
