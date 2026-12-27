@@ -4,7 +4,7 @@ Use this guide to upgrade from 0.104 or later. It covers changes to
 the application API, storage and protocol through 0.136.0. From 0.103 or
 earlier, start with the [cross-language standard upgrade](upgrade-to-the-standard.md).
 
-## Upgrade in order
+**Upgrade in order**
 
 1. Prepare [authorization code clients](../../docs/upgrades/authorization-code.md)
    and [issuers of signed subjects](../../docs/upgrades/signed-subjects.md)
@@ -43,7 +43,7 @@ earlier, start with the [cross-language standard upgrade](upgrade-to-the-standar
    rollback](../../docs/upgrades/README.md#3-switch-workers-and-check-rollback)
    before switching workers.
 
-## Changes by release
+**Changes by release**
 
 | Release | Change |
 | --- | --- |

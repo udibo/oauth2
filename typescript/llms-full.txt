@@ -479,7 +479,7 @@ one client at a time.
 Coming from 0.103 or earlier? [Upgrade to the cross-language standard](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md)
 with the codemod, then fix what the type checker reports. From 0.104 on, read
 [Changes on the way to 1.0](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md) for what each release changes
-on the wire. Follow the [upgrade order](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#upgrade-in-order)
+on the wire. Follow the [upgrade order](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md)
 before updating dependencies or deploying new workers.
 
 ## Testing and reference
@@ -17133,7 +17133,7 @@ Use this guide to upgrade from 0.104 or later. It covers changes to
 the application API, storage and protocol through 0.136.0. From 0.103 or
 earlier, start with the [cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
 
-## Upgrade in order
+**Upgrade in order**
 
 1. Prepare [authorization code clients](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md)
    and [issuers of signed subjects](https://github.com/udibo/oauth2/blob/main/docs/upgrades/signed-subjects.md)
@@ -17172,7 +17172,7 @@ earlier, start with the [cross-language standard upgrade](https://github.com/udi
    rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback)
    before switching workers.
 
-## Changes by release
+**Changes by release**
 
 | Release | Change |
 | --- | --- |
