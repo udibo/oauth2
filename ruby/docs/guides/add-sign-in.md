@@ -148,9 +148,11 @@ With discovery, omit the endpoints option and supply your issuer.
 require "uri"
 require "udibo/oauth2"
 
+tokens = Udibo::OAuth2::MemoryTokenStorage.new
+refresh_tokens = Udibo::OAuth2::MemoryRefreshTokenStorage.new
 client = Udibo::OAuth2::DirectClient.new(
   auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
-  refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
+  token_storage: tokens, refresh_token_storage: refresh_tokens,
   issuer: "https://issuer.example", client_id: "notes",
   redirect_uri: "https://app.example/return",
   endpoints: { "authorization" => "https://issuer.example/authorize" }
@@ -165,13 +167,19 @@ for a complete offline round trip.
 
 Each client owns one session. Choose storage per user, issuer and client ID.
 The memory stores above last until the process exits. To resume a Bearer
-session, provide the same three adapters to a new client once the previous
-one has stopped. The optional `token_storage` holds a `TokenBundle` and the
-separate `refresh_token_storage` holds a `Secret`. Each implements `get`,
-`set` and `clear`. Use `TokenBundle#stored` only inside an encrypted storage
-boundary and `TokenBundle.restore` when reading it back. Never log the
-stored hash. A new client cannot resume a DPoP session without the original
-proof key.
+session, wait for the previous client to stop. Pass the same `tokens` and
+`refresh_tokens` stores to the next client or restore their contents
+**before** calling `DirectClient.new`. Omitting `token_storage` creates a
+fresh memory store each time.
+
+The constructor reads `token_storage` for a `TokenBundle` and
+`refresh_token_storage` for a `Secret`. Both implement `get`, `set` and
+`clear`. If you populate them later, the client misses the saved refresh
+token and any ID token it could have sent as a hint during logout.
+
+Use `TokenBundle#stored` only inside an encrypted storage boundary and
+`TokenBundle.restore` when reading it back. Never log the stored hash.
+A new client cannot resume a DPoP session without the original proof key.
 
 Use `client.session` for a UI snapshot. A renewable session with no usable
 access token reports zero seconds remaining. Call `client.renew_session`

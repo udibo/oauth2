@@ -45,46 +45,36 @@ Use [Udibo](use-udibo.md) for hosted sign-in or
 Use encrypted cookies for this test. PHP rebuilds the app on each request. Start in an empty
 directory. For the [local provider](../../../python/docs/guides/run-a-local-identity-provider.md),
 use Python 3.11 or later in a fresh virtual environment and run
-`python -m pip install udibo-oauth2`. Save this as `idp.json`.
+`python -m pip install udibo-oauth2`. Use 64-bit PHP 8.4 to generate the
+provider configuration. Save this as `seed.php` in the empty directory.
 
-    {
-      "port": 9000,
-      "issuer": "http://127.0.0.1:9000",
-      "consent": "auto",
-      "scopesSupported": [
-        "openid",
-        "profile",
-        "email",
-        "orders:read"
-      ],
-      "clients": [
-        {
-          "id": "web-app",
-          "secret": "dev-secret",
-          "redirectUris": [
-            "http://127.0.0.1:3100/auth/callback"
-          ],
-          "accessTokenFormat": "jwt",
-          "audience": "https://api.example.com"
-        }
-      ],
-      "users": [
-        {
-          "id": "user-alice",
-          "username": "alice@example.com",
-          "password": "password",
-          "claims": {
-            "name": "Alice Example",
-            "email": "alice@example.com"
-          }
-        }
-      ]
-    }
+```php
+<?php
+echo json_encode([
+    'port' => 9000,
+    'issuer' => 'http://127.0.0.1:9000',
+    'consent' => 'auto',
+    'scopesSupported' => ['openid', 'profile', 'email', 'orders:read'],
+    'clients' => [[
+        'id' => 'web-app',
+        'secret' => 'dev-secret',
+        'redirectUris' => ['http://127.0.0.1:3100/auth/callback'],
+        'accessTokenFormat' => 'jwt',
+        'audience' => 'https://api.example.com',
+    ]],
+    'users' => [[
+        'id' => 'user-alice',
+        'username' => 'alice@example.com',
+        'password' => 'password',
+        'claims' => ['name' => 'Alice Example', 'email' => 'alice@example.com'],
+    ]],
+], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+```
 
-Run `udibo-oauth2 idp dev --config idp.json`. Keep both terminals open while
-you test. In a second terminal, use the same directory.
+Run `php seed.php > idp.json`, then `udibo-oauth2 idp dev --config idp.json`.
+Leave the provider running and open a second terminal in the same directory.
 
-Use 64-bit PHP 8.4 and Composer. Run
+Install the dependencies with Composer. Run
 `composer require udibo/oauth2-laravel:^0.8 nyholm/psr7:^1.8 illuminate/events:^13.0 guzzlehttp/guzzle`.
 Save the following as `browser.php`. The standalone Laravel router needs
 a callable dispatcher. Keep the encryption key stable across requests
@@ -156,11 +146,10 @@ if (PHP_SAPI === 'cli') {
 }
 ```
 
-Start the development server from the same directory. Generate a fresh
-key for this run and keep it out of the web root.
-
-    export BROWSER_KEY=$(php -r 'echo bin2hex(random_bytes(32));')
-    php -S 127.0.0.1:3100 browser.php
+In the second terminal, generate a fresh key for this run with
+`export BROWSER_KEY=$(php -r 'echo bin2hex(random_bytes(32));')`.
+Keep the key out of the web root. Start the development server with
+`php -S 127.0.0.1:3100 browser.php`.
 
 Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
 `alice@example.com` and `password`. **Orders** should show 200 and

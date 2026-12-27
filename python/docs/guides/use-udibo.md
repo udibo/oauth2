@@ -19,15 +19,28 @@ the [`app-with-external-auth` example](../../examples/app-with-external-auth/REA
 
 Register a confidential application in your tenant's dashboard, as described
 in [Connect your first application](https://www.udibo.com/docs/identity/get-started).
-The application's page shows these values:
+Gather these values for your backend.
 
 | Value                | Use                                                                          |
 | -------------------- | ---------------------------------------------------------------------------- |
 | Issuer URL           | Your tenant's issuer, `https://{tenant-id}.udibo.com`; not your app's origin |
 | Client ID and secret | The registration for your backend; keep the secret on the server             |
 | Callback URL         | An exact registered URL, such as `https://app.example.com/auth/callback`     |
-| Allowed scopes       | The identity claims and API permissions your app may request                 |
 | Token validation     | Introspection or JWKS, as configured for the application                     |
+
+For sign-in with session renewal, check **Authorization code** and
+**Refresh token** under **More settings** → **Grants**. A new server app
+starts with both selected. For a saved application, choose **Edit** →
+**How it signs in** → **Grants**.
+
+After saving, copy the client ID. Open **Credentials** and choose
+**Create new secret**. Store the secret on the server when it appears.
+You can only see it once.
+
+Request `openid` in your sign-in request. Add `profile` or `email` if your app
+needs those claims. The **Allowed scopes** field on the registration form
+is for machine clients. Requesting `offline_access` alone won't enable
+the **Refresh token** grant.
 
 Use separate registrations and secrets for development and production.
 
