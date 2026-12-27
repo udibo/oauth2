@@ -11,8 +11,9 @@ pass `start.DeviceCode.Expose()` to `PollDeviceToken`. The optional
 `start.VerificationURIComplete` also carries the code. Check `IsEmpty()`
 before exposing that URI for the user.
 
-`bff.Session.SID` and `oauth2.LogoutSubject.SID` now use `oauth2.Secret`.
-Use `Equal` or `EqualString` when matching a present ID. Keep using
+`bff.Session.SID` now uses `oauth2.Secret` and `oauth2.LogoutSubject.SID`
+uses `*oauth2.Secret`. Set the latter to `nil` when the claim is absent.
+Use `Equal` or `EqualString` when matching a present, nonempty ID. Keep using
 `session.Stored()` and `stored.Restore()` for persistence. The explicit
 `bff.StoredSession.Logout` representation is now a `*bff.StoredLogoutBinding`
 with the same JSON keys. Generic session JSON omits cached user claims,

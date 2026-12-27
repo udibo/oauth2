@@ -52,7 +52,7 @@ func (s *loginState) remove(state string) {
 	s.pending = slices.DeleteFunc(s.pending, func(v string) bool { return v == digest })
 }
 
-func (s loginState) String() string {
+func (s loginState) encodeCookie() string {
 	parts := append([]string{s.binding}, s.pending...)
 	if !s.session.IsEmpty() {
 		parts = append(parts, "s:"+base64.RawURLEncoding.EncodeToString([]byte(s.session.Expose())))

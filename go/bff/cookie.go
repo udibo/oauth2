@@ -158,7 +158,10 @@ type StoredSession struct {
 func (s Session) Stored() StoredSession {
 	var logout *StoredLogoutBinding
 	if b := s.Logout; b != nil {
-		logout = &StoredLogoutBinding{Issuer: b.Issuer, ClientID: b.ClientID, Subject: b.Subject, SID: b.SID.Expose()}
+		logout = &StoredLogoutBinding{Issuer: b.Issuer, ClientID: b.ClientID, Subject: b.Subject}
+		if b.SID != nil {
+			logout.SID = b.SID.Expose()
+		}
 	}
 	return StoredSession{Logout: logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID.Expose(), Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 }
@@ -179,11 +182,14 @@ func (s StoredSession) Restore() (Session, error) {
 	}
 	var logout *LogoutBinding
 	if b := s.Logout; b != nil {
-		value, err := oauth2.NewSecret(b.SID)
-		if err != nil {
-			return Session{}, err
+		logout = &LogoutBinding{Issuer: b.Issuer, ClientID: b.ClientID, LogoutSubject: oauth2.LogoutSubject{Subject: b.Subject}}
+		if b.SID != "" {
+			value, err := oauth2.NewSecret(b.SID)
+			if err != nil {
+				return Session{}, err
+			}
+			logout.SID = &value
 		}
-		logout = &LogoutBinding{Issuer: b.Issuer, ClientID: b.ClientID, LogoutSubject: oauth2.LogoutSubject{Subject: b.Subject, SID: value}}
 	}
 	return Session{Logout: logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: sid, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
 }

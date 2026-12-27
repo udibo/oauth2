@@ -10,7 +10,8 @@ import (
 // When both fields are present, the session ID takes precedence.
 type LogoutSubject struct {
 	Subject string `json:"sub,omitempty"`
-	SID     Secret `json:"sid,omitempty"`
+	// SID is nil only when the claim was absent. A present SID must be nonempty.
+	SID *Secret `json:"sid,omitempty"`
 }
 
 const logoutEvent = "http://schemas.openid.net/event/backchannel-logout"
@@ -57,9 +58,15 @@ func (c *DirectClient) logoutSubject(payload []byte) (LogoutSubject, error) {
 	if _, err := readMembers(events[logoutEvent]); err != nil {
 		return LogoutSubject{}, ErrInvalidLogoutToken
 	}
-	sid, err := NewSecret(memberString(claims, "sid"))
-	subject := LogoutSubject{Subject: memberString(claims, "sub"), SID: sid}
-	if err != nil || subject.Subject == "" && sid.IsEmpty() || claims["sid"] != nil && sid.IsEmpty() || claims["sub"] != nil && subject.Subject == "" {
+	subject := LogoutSubject{Subject: memberString(claims, "sub")}
+	if claims["sid"] != nil {
+		sid, err := NewSecret(memberString(claims, "sid"))
+		if err != nil || sid.IsEmpty() {
+			return LogoutSubject{}, ErrInvalidLogoutToken
+		}
+		subject.SID = &sid
+	}
+	if subject.Subject == "" && (subject.SID == nil || claims["sub"] != nil) {
 		return LogoutSubject{}, ErrInvalidLogoutToken
 	}
 	return subject, nil

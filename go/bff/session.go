@@ -124,7 +124,7 @@ func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string,
 	cookie := cookieID()
 	row := &sessionRow{data: b, created: created, id: cookieID(), user: sessionSubject(value), lock: make(chan struct{}, 1)}
 	if value.Logout != nil {
-		row.logout = *value.Logout
+		row.logout = value.Logout.clone()
 	}
 	key := sha256.Sum256([]byte(cookie))
 	s.mu.Lock()
@@ -163,7 +163,7 @@ func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
 	if row == nil || value.Tokens.AccessToken.IsEmpty() || sessionSubject(value) != row.user {
 		return ErrSession
 	}
-	if row.logout.Issuer != "" || row.logout.ClientID != "" || row.logout.Subject != "" || !row.logout.SID.IsEmpty() {
+	if row.logout.Issuer != "" || row.logout.ClientID != "" || row.logout.Subject != "" || row.logout.SID != nil {
 		value.Logout = new(row.logout)
 	} else {
 		value.Logout = nil
@@ -292,7 +292,7 @@ func (s *MemorySessionStore) Attach(ctx context.Context, cookie string, next Ses
 		}
 		binding := LogoutBinding{}
 		if next.Logout != nil {
-			binding = *next.Logout
+			binding = next.Logout.clone()
 		}
 		l.r.logout = binding
 		l.r.data = data

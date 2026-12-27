@@ -456,7 +456,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		state.add(authorize.Query().Get("state"))
-		pending = state.String()
+		pending = state.encodeCookie()
 	}
 	h.putCookie(w, pendingCookie, pending, h.pendingCookieAge())
 	http.Redirect(w, r, target, http.StatusFound)
@@ -526,7 +526,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 				return errRequest
 			}
 			if raw := user["sid"]; raw != nil {
-				if err := json.Unmarshal(raw, &subject.SID); err != nil || subject.SID.IsEmpty() {
+				if err := json.Unmarshal(raw, &subject.SID); err != nil || subject.SID == nil || subject.SID.IsEmpty() {
 					return errRequest
 				}
 			}
@@ -604,7 +604,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 				return errRequest
 			}
 		}
-		h.putCookie(w, pendingCookie, state.String(), h.pendingCookieAge())
+		h.putCookie(w, pendingCookie, state.encodeCookie(), h.pendingCookieAge())
 	default:
 		h.putCookie(w, pendingCookie, "", -1)
 	}
