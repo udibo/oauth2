@@ -156,3 +156,45 @@ describe("PasswordIdentityService", () => {
     ).toStrictEqual(false);
   });
 });
+
+describe("mixed native credentials", () => {
+  it("bounds stored cost before deriving and refuses conflicting policies", async () => {
+    expect(() =>
+      PasswordIdentityService.mixed({
+        write: "argon2id",
+        migrateFromArgon2id: true,
+      }),
+    ).toThrow(TypeError);
+    const reader = PasswordIdentityService.mixed({ iterations: 1 });
+    const password = "forest owl";
+    const c = await reader.hash(password);
+    for (const params of [
+      { algorithm: "pbkdf2-sha256", iterations: 10000001 },
+      { algorithm: "pbkdf2-sha256", iterations: 1, settings: "other" },
+      { algorithm: "unknown", iterations: 1 },
+    ]) {
+      expect(await reader.verify(password, { ...c, params })).toBe(false);
+    }
+    const argon = PasswordIdentityService.argon2id();
+    if (typeof (await import("node:crypto")).argon2 !== "function") {
+      await expect(argon.hash(password)).rejects.toThrow("Node 24.7");
+      return;
+    }
+    const row = await argon.hash(password);
+    for (const settings of [
+      "v=19,m=99999999,p=1",
+      "v=16,m=32768,p=1",
+      "v=19,m=32768,p=9",
+    ]) {
+      expect(
+        await reader.verify(password, {
+          ...row,
+          params: { algorithm: "argon2id", iterations: 2, settings },
+        }),
+      ).toBe(false);
+    }
+    expect(
+      await reader.verify(password, { ...row, salt: row.salt + "00" }),
+    ).toBe(false);
+  });
+});
