@@ -376,6 +376,17 @@ class SessionStoresTest {
   }
 
   @Test
+  void emptySessionIdNeverMatchesOrFallsBackToSubject() {
+    LogoutCriteria criteria = new LogoutCriteria("op-1", Secret.of(""));
+    SessionData data = session("r").withSub("op-1");
+    assertFalse(criteria.matches(data.withSid(null)));
+    assertFalse(criteria.matches(data.withSid(Secret.of(""))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new LogoutCriteria("op-1", Secret.of(Secret.PLACEHOLDER)));
+  }
+
+  @Test
   void memoryStoreDestroysByTheOpSubjectNotTheResolvedUser() {
     MemorySessionStore store = MemorySessionStore.create();
     String resolved =

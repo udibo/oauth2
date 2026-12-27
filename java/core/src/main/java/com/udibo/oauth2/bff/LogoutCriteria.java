@@ -23,10 +23,15 @@ public record LogoutCriteria(@Nullable String sub, @Nullable Secret sid) {
    * @return whether the logout token targets it
    */
   public boolean matches(SessionData data) {
-    if (sid != null && Secret.same(sid, data.sid())) {
-      return true;
+    if (sid != null) {
+      if (sid.isEmpty()) {
+        return false;
+      }
+      if (data.sid() != null) {
+        return sid.matches(data.sid());
+      }
     }
-    if (sub == null || (sid != null && data.sid() != null)) {
+    if (sub == null) {
       return false;
     }
     String subject = data.sub();

@@ -1381,7 +1381,9 @@ public final class Bff {
     } catch (Exception e) {
       subject = null;
     }
-    if (subject == null || (subject.sub() == null && subject.sid() == null)) {
+    if (subject == null
+        || (subject.sub() == null && subject.sid() == null)
+        || (subject.sid() != null && subject.sid().isEmpty())) {
       return badBackchannel("invalid logout_token");
     }
     DpopReplayStore replayStore = options.replayStore();
