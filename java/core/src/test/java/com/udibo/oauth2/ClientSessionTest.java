@@ -449,6 +449,24 @@ class ClientSessionTest {
   }
 
   @Test
+  void closingOneRegistrationDoesNotRemoveTheOther() {
+    ClientEvents events = new ClientEvents();
+    List<ClientEvent> seen = new ArrayList<>();
+    ClientEvent event = new ClientEvent.LoggedOut(ClientEvent.Reason.USER);
+    java.util.function.Consumer<ClientEvent> listener = seen::add;
+    Subscription first = events.subscribe(listener);
+    Subscription second = events.subscribe(listener);
+    try (second) {
+      events.publish(event);
+      first.run();
+      first.close();
+      events.publish(event);
+    }
+    events.publish(event);
+    assertEquals(List.of(event, event, event), seen);
+  }
+
+  @Test
   void eventsPublishedFromAListenerQueueBehindTheCurrentOne() {
     ClientEvents events = new ClientEvents();
     List<String> order = new ArrayList<>();

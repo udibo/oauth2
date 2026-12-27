@@ -202,7 +202,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthorizationCodeServiceDefaultsOptions` | AuthorizationCodeService.lifetime() and clock() | Available |
 | `AuthorizationCodeService` | AuthorizationCodeService (interface; generateCode, expiresAt, lifetime and clock have defaults) | Available |
 | `DeviceAuthorizationKey` | DeviceAuthorizationKey (sealed: DeviceCode(Secret) | UserCode(Secret)) | Available |
-| `DeviceAuthorizationService` | DeviceAuthorizationService (interface; lifetime, interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults) | Available |
+| `DeviceAuthorizationService` | DeviceAuthorizationService (interface; lifetime is required; interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults) | Available |
 | `deviceAuthorizationKey` | DeviceAuthorizationKey.of(DeviceAuthorization) | Available |
 | `UserService` | UserService (interface; methods throw Exception) | Available |
 | `AuthorizationCode` | AuthorizationCode (record with a builder; code is a Secret) | Available |
