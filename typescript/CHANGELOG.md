@@ -1,3 +1,32 @@
+## [0.135.0](https://github.com/udibo/oauth2/compare/0.134.3...0.135.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* require expiry by default for signed token exchange subjects (#1855)
+* **typescript:** wrap held session identifiers and generated key bytes (#1860)
+* **typescript:** make the passkey verifier an optional npm peer (#1853)
+* **typescript:** preserve the refresh grant across narrower access requests (#1852)
+* **typescript:** label numeric application times and preserve stored keys (#1849)
+* **typescript:** name Express adapter interfaces directly (#1842)
+* **typescript:** await stale key refresh and recheck the hard deadline (#1836)
+
+### Bug Fixes
+
+* **typescript:** await stale key refresh and recheck the hard deadline ([#1836](https://github.com/udibo/oauth2/issues/1836)) ([910bc23](https://github.com/udibo/oauth2/commit/910bc23a76432f145eb5ee3d037f428ad6e02248)), closes [#1811](https://github.com/udibo/oauth2/issues/1811) [#490](https://github.com/udibo/oauth2/issues/490)
+* **typescript:** keep interface renames stable across migration runs ([#1872](https://github.com/udibo/oauth2/issues/1872)) ([04bfdc2](https://github.com/udibo/oauth2/commit/04bfdc29a5863e9b98f9c8ca655b32fe99c68f7e))
+* **typescript:** preserve the refresh grant across narrower access requests ([#1852](https://github.com/udibo/oauth2/issues/1852)) ([520cc49](https://github.com/udibo/oauth2/commit/520cc491eadc99554993aaa2045404a43477ce46)), closes [#1824](https://github.com/udibo/oauth2/issues/1824) [#490](https://github.com/udibo/oauth2/issues/490)
+* require expiry by default for signed token exchange subjects ([#1855](https://github.com/udibo/oauth2/issues/1855)) ([38088f3](https://github.com/udibo/oauth2/commit/38088f37706e3d743e21c5d6b8d5181921d21554)), closes [#490](https://github.com/udibo/oauth2/issues/490)
+* **typescript:** wrap held session identifiers and generated key bytes ([#1860](https://github.com/udibo/oauth2/issues/1860)) ([ba7d511](https://github.com/udibo/oauth2/commit/ba7d511476a89f9324ee805058f2d26dc3449033))
+
+### Performance Improvements
+
+* **typescript:** make the passkey verifier an optional npm peer ([#1853](https://github.com/udibo/oauth2/issues/1853)) ([475a776](https://github.com/udibo/oauth2/commit/475a776c0fb2283ef08c48d7fa3ff4f8132ebccb))
+
+### Code Refactoring
+
+* **typescript:** label numeric application times and preserve stored keys ([#1849](https://github.com/udibo/oauth2/issues/1849)) ([6cbab06](https://github.com/udibo/oauth2/commit/6cbab065869825aef7398e6a548a4691f9b5f497)), closes [#1813](https://github.com/udibo/oauth2/issues/1813) [#490](https://github.com/udibo/oauth2/issues/490)
+* **typescript:** name Express adapter interfaces directly ([#1842](https://github.com/udibo/oauth2/issues/1842)) ([d2b5365](https://github.com/udibo/oauth2/commit/d2b5365c4e6d857ed88372588e51573b0d814dd1)), closes [#1812](https://github.com/udibo/oauth2/issues/1812) [#490](https://github.com/udibo/oauth2/issues/490)
+
 ## [0.134.3](https://github.com/udibo/oauth2/compare/0.134.2...0.134.3) (2026-12-26)
 
 ### Bug Fixes
