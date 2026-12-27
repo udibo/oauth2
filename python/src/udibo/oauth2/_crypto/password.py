@@ -10,6 +10,7 @@ import re
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from threading import BoundedSemaphore
 from types import MappingProxyType
 from typing import Final, Protocol
 
@@ -46,7 +47,12 @@ def _verify_with_current_work_budget(
     password: str, credential: PasswordCredential, current_iterations: int
 ) -> bool:
     params = credential.params
-    if params is not None and params.algorithm != PBKDF2_SHA256:
+    if params is not None and (
+        params.algorithm != PBKDF2_SHA256
+        or params.settings is not None
+        or type(params.iterations) is not int
+        or not 1 <= params.iterations <= max(10_000_000, current_iterations)
+    ):
         verified = False
         completed_iterations = 0
     else:
@@ -160,6 +166,8 @@ class PasswordHashParams:
     """Algorithm identifier; ``IdentityService`` only mints ``PBKDF2_SHA256``."""
     iterations: int
     """Iteration count the hash was derived with."""
+    settings: str | None = None
+    """Algorithm-specific parameters, preserved verbatim for conditional writes."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -167,7 +175,7 @@ class PasswordCredential:
     """A stored password hash. A credential without ``params`` is a legacy PBKDF2 hash."""
 
     hash: str = field(repr=False)
-    """Hex-encoded PBKDF2-SHA-256 digest."""
+    """Lowercase hexadecimal digest."""
     salt: str = field(repr=False)
     """Hex-encoded random salt."""
     params: PasswordHashParams | None = None
@@ -196,7 +204,7 @@ class Pbkdf2PasswordHasher:
     __slots__ = ("_iterations",)
 
     def __init__(self, *, iterations: int = DEFAULT_PBKDF2_ITERATIONS) -> None:
-        if type(iterations) is not int or iterations < 1:
+        if type(iterations) is not int or not 1 <= iterations <= 2_147_483_647:
             raise ValueError("iterations must be a positive integer")
         self._iterations = iterations
 
@@ -229,3 +237,98 @@ class Pbkdf2PasswordHasher:
         if params is None:
             return self._iterations > LEGACY_PBKDF2_ITERATIONS
         return params.algorithm != PBKDF2_SHA256 or params.iterations < self._iterations
+
+
+_ARGON_SETTINGS: Final = "v=19,m=32768,p=1"
+
+
+class Argon2idPasswordHasher:
+    """Argon2id v19 with two concurrent checks. Requires the identity extra."""
+
+    def __init__(self) -> None:
+        try:
+            from argon2.low_level import Type, hash_secret_raw  # noqa: PLC0415 - optional extra
+        except ImportError as exc:
+            raise ImportError("Install udibo-oauth2[identity] for Argon2id") from exc
+        self._derive = hash_secret_raw
+        self._variant = Type.ID
+        self._slots = BoundedSemaphore(2)
+
+    def _hash(self, password: str, salt: str, memory: int) -> str:
+        with self._slots:
+            return self._derive(
+                utf8_encode(password), bytes.fromhex(salt), 2, memory, 1, 32, self._variant, 19
+            ).hex()
+
+    async def hash(self, password: str, /) -> PasswordCredential:
+        """Create a 32 MiB credential with a fresh 16-byte salt."""
+        salt = generate_salt()
+        return PasswordCredential(
+            hash=await asyncio.to_thread(self._hash, password, salt, 32768),
+            salt=salt,
+            params=PasswordHashParams(algorithm="argon2id", iterations=2, settings=_ARGON_SETTINGS),
+        )
+
+    async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
+        """Check only exact, bounded profiles before dispatching to a worker."""
+        params = credential.params
+        memory = {
+            "v=19,m=19456,p=1": 19456,
+            _ARGON_SETTINGS: 32768,
+            "v=19,m=65536,p=1": 65536,
+        }.get(params.settings if params and isinstance(params.settings, str) else "")
+        if (
+            not memory
+            or not params
+            or params.algorithm != "argon2id"
+            or type(params.iterations) is not int
+            or params.iterations != 2
+            or not re.fullmatch("[0-9a-f]{32}", credential.salt)
+            or not re.fullmatch("[0-9a-f]{64}", credential.hash)
+        ):
+            await self.hash(password)
+            return False
+        digest = await asyncio.to_thread(self._hash, password, credential.salt, memory)
+        return hmac.compare_digest(digest, credential.hash)
+
+    def needs_rehash(self, credential: PasswordCredential, /) -> bool:
+        """Raise the smaller profile, preserving stronger settings."""
+        return credential.params is not None and credential.params.settings == "v=19,m=19456,p=1"
+
+
+class MixedPasswordHasher:
+    """Read both native formats. Only explicitly reverse an Argon2id migration."""
+
+    def __init__(
+        self,
+        *,
+        write_argon2id: bool = False,
+        migrate_from_argon2id: bool = False,
+        iterations: int = DEFAULT_PBKDF2_ITERATIONS,
+    ) -> None:
+        if type(write_argon2id) is not bool or type(migrate_from_argon2id) is not bool:
+            raise TypeError("Password migration options must be boolean")
+        if write_argon2id and migrate_from_argon2id:
+            raise ValueError("Conflicting migration directions")
+        self._argon = Argon2idPasswordHasher()
+        self._pb = Pbkdf2PasswordHasher(iterations=iterations)
+        self._write_argon = write_argon2id
+        self._reverse = migrate_from_argon2id
+
+    async def hash(self, password: str, /) -> PasswordCredential:
+        """Create a native credential with the chosen writer."""
+        return await (self._argon if self._write_argon else self._pb).hash(password)
+
+    async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
+        """Select one reader using the stored algorithm."""
+        if credential.params and credential.params.algorithm == "argon2id":
+            return await self._argon.verify(password, credential)
+        return await self._pb.verify(password, credential)
+
+    def needs_rehash(self, credential: PasswordCredential, /) -> bool:
+        """Request a conditional replacement only in the configured direction."""
+        if credential.params and credential.params.algorithm == "argon2id":
+            return self._reverse or (self._write_argon and self._argon.needs_rehash(credential))
+        return (credential.params is None or credential.params.algorithm == PBKDF2_SHA256) and (
+            self._write_argon or self._pb.needs_rehash(credential)
+        )
