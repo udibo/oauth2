@@ -20,7 +20,7 @@
  * {@link MockOAuth2Provider} is not live: it seeds its context once from the
  * client and keeps that snapshot, so a test that needs the state to *change*
  * mid-render should mount a real `<OAuth2Provider>` around the mock client and
- * call `signIn` / `signOut` on it. Configure `sessionExpiresIn` to exercise
+ * call `signIn` / `signOut` on it. Configure `sessionExpiresInSeconds` to exercise
  * `<OAuth2Provider>`'s pre-expiry renew timer, and read
  * {@link MockOAuth2Controls.renewCount} to assert it fired.
  *
@@ -76,7 +76,7 @@ export interface MockOAuth2ClientState {
    * Seconds the mock reports until expiry. Defaults to `null` (no expiry, so
    * `<OAuth2Provider>` schedules no renew). Set it to arm the renew timer.
    */
-  sessionExpiresIn?: number | null;
+  sessionExpiresInSeconds?: number | null;
 }
 
 /** The state knobs every mock client exposes, whatever it subclasses. */
@@ -121,7 +121,7 @@ class MockCore {
     this.#user = state.user ?? null;
     this.#isAuthenticated = state.isAuthenticated ?? this.#user !== null;
     this.#logoutUrl = state.logoutUrl ?? "/auth/logout";
-    this.#sessionExpiresIn = state.sessionExpiresIn ?? null;
+    this.#sessionExpiresIn = state.sessionExpiresInSeconds ?? null;
     this.#emit = emit;
     this.initialState = {
       isAuthenticated: this.#isAuthenticated,
@@ -133,7 +133,9 @@ class MockCore {
     return {
       isAuthenticated: this.#isAuthenticated,
       user: this.#isAuthenticated ? this.#user : null,
-      sessionExpiresIn: this.#isAuthenticated ? this.#sessionExpiresIn : null,
+      sessionExpiresInSeconds: this.#isAuthenticated
+        ? this.#sessionExpiresIn
+        : null,
       logoutUrl: this.#isAuthenticated ? this.#logoutUrl : null,
     };
   }
@@ -180,7 +182,7 @@ class MockCore {
     return {
       accessToken: new Secret("mock-access-token"),
       tokenType: "Bearer",
-      accessTokenExpiresAt:
+      accessTokenExpiresAtMs:
         this.#sessionExpiresIn === null
           ? undefined
           : Date.now() + this.#sessionExpiresIn * 1000,
@@ -621,7 +623,7 @@ export function MockOAuth2Provider(props: MockOAuth2ProviderProps): ReactNode {
         ? (override.user ?? null)
         : client.initialState.user,
       error: override.error ?? null,
-      sessionExpiresIn: override.sessionExpiresIn ?? null,
+      sessionExpiresInSeconds: override.sessionExpiresInSeconds ?? null,
       logoutUrl: override.logoutUrl ?? null,
     };
   }, [client, state]);

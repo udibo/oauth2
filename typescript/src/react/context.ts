@@ -44,7 +44,7 @@ export interface OAuth2State {
    * Seconds until the session's access token expires, or `null` when unknown.
    * The provider calls `client.renewSession()` shortly before this elapses.
    */
-  sessionExpiresIn: number | null;
+  sessionExpiresInSeconds: number | null;
   /**
    * A URL that ends the session, or `null` when the client has none to offer.
    * Lets a UI render a sign-out link without hardcoding the path.

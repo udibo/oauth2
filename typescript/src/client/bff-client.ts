@@ -282,12 +282,16 @@ export class BffClient implements OAuth2Client {
       if (!quiet) this.emit({ type: "error", error });
       return SIGNED_OUT;
     }
-    const session = body as Partial<SessionState>;
+    const session = body as Partial<
+      Omit<SessionState, "sessionExpiresInSeconds"> & {
+        sessionExpiresIn: number | null;
+      }
+    >;
     if (!session.isAuthenticated) return SIGNED_OUT;
     return {
       isAuthenticated: true,
       user: session.user ?? null,
-      sessionExpiresIn: session.sessionExpiresIn ?? null,
+      sessionExpiresInSeconds: session.sessionExpiresIn ?? null,
       logoutUrl: session.logoutUrl ?? null,
     };
   }
@@ -307,7 +311,7 @@ export class BffClient implements OAuth2Client {
    * The BFF owns credential renewal — its `attachToken` middleware refreshes
    * the access token server-side when a proxied call needs one — so this
    * reports the current state rather than driving a refresh itself. Call it
-   * shortly before {@link SessionState.sessionExpiresIn} elapses to keep the
+   * shortly before {@link SessionState.sessionExpiresInSeconds} elapses to keep the
    * UI honest about whether the session is still alive.
    *
    * Emits no `error` event, per {@link OAuth2Client.renewSession}: this

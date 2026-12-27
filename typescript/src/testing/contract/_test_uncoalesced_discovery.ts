@@ -13,7 +13,7 @@ class LoadPerCallerCache implements DiscoveryCache {
   async resolve(issuer: string, load: Load): Promise<DiscoveryCacheEntry> {
     const cached = this.#entries.get(issuer);
     if (cached) return cached;
-    const entry = { metadata: await load(), expiresAt: Infinity };
+    const entry = { metadata: await load(), expiresAtMs: Infinity };
     this.#entries.set(issuer, entry);
     return entry;
   }
@@ -33,7 +33,7 @@ class RetryingWaiterCache implements DiscoveryCache {
     try {
       const loaded = this.#entries.get(issuer);
       if (loaded) return loaded;
-      const entry = { metadata: await load(), expiresAt: Infinity };
+      const entry = { metadata: await load(), expiresAtMs: Infinity };
       this.#entries.set(issuer, entry);
       return entry;
     } finally {

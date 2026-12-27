@@ -1089,11 +1089,11 @@ describe("RefreshTokenGrant", () => {
         client: TestClient;
         user: TestUser;
       }>({
-        refreshTokenLifetime: Math.min(
+        refreshTokenLifetimeSeconds: Math.min(
           7 * 24 * 60 * 60,
           options.refreshTokenMaxLifetime ?? Infinity,
         ),
-        refreshTokenMaxLifetime: options.refreshTokenMaxLifetime,
+        refreshTokenMaxLifetimeSeconds: options.refreshTokenMaxLifetime,
       });
       const tokenPolicy: TokenPolicy<{ client: TestClient; user: TestUser }> = {
         ...defaults,

@@ -177,7 +177,7 @@ describe.skipIf(!target)("BffClient against a BFF harness", () => {
     expect(session).toMatchObject({
       isAuthenticated: true,
       user: { sub: "user-1", name: "Ada" },
-      sessionExpiresIn: 3600,
+      sessionExpiresInSeconds: 3600,
     });
     expect(await bff.getUser()).toMatchObject({ sub: "user-1" });
     expect(await bff.renewSession()).toMatchObject({ isAuthenticated: true });

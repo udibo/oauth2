@@ -141,10 +141,10 @@ function record(
     codeVerifier: new Secret("verifier-1"),
     returnTo: "/dashboard",
     scope: "openid profile",
-    maxAge: 300,
+    maxAgeSeconds: 300,
     scopeForwarded: true,
     replacesSession: new Secret("session-1"),
-    createdAt: clock.now(),
+    createdAtMs: clock.now(),
     ...overrides,
   };
 }
@@ -198,7 +198,10 @@ export function runAuthRequestStorageContractTests(
       });
 
       it("returns a recorded maxAge of null as null, not as an absent field [contract:auth-request-storage/set-get-delete/returns-recorded-maxage-null-null]", async () => {
-        const stored = record(clock, { maxAge: null, scopeForwarded: false });
+        const stored = record(clock, {
+          maxAgeSeconds: null,
+          scopeForwarded: false,
+        });
         await store.set("state-1", stored);
         expect(
           await store.get("state-1"),
@@ -268,7 +271,7 @@ export function runAuthRequestStorageContractTests(
         });
 
         it('removes a record past any lifetime (clear: "scoped") [contract:auth-request-storage/set-get-delete/removes-record-past-any-lifetime]', async () => {
-          await store.set("expired", record(clock, { createdAt: 0 }));
+          await store.set("expired", record(clock, { createdAtMs: 0 }));
           await store.clear();
           expect(
             await store.get("expired"),

@@ -158,13 +158,13 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
     tokens: {
       accessToken: new Secret("access-1"),
       tokenType: "Bearer",
-      accessTokenExpiresAt: now + 60 * 60 * 1000,
+      accessTokenExpiresAtMs: now + 60 * 60 * 1000,
       ...overrides.tokens,
     },
     refreshToken: new Secret("refresh-1"),
     user: { sub: "user-1" },
-    createdAt: now,
-    updatedAt: now,
+    createdAtMs: now,
+    updatedAtMs: now,
     ...overrides,
   };
 }
@@ -757,7 +757,7 @@ describe("HonoBff.proxy", () => {
         tokens: {
           accessToken: new Secret("access-1"),
           tokenType: "Bearer",
-          accessTokenExpiresAt: Date.now() - 5_000,
+          accessTokenExpiresAtMs: Date.now() - 5_000,
         },
       });
 
@@ -785,7 +785,7 @@ describe("HonoBff.proxy", () => {
         tokens: {
           accessToken: new Secret("access-1"),
           tokenType: "Bearer",
-          accessTokenExpiresAt: Date.now() + 5_000,
+          accessTokenExpiresAtMs: Date.now() + 5_000,
         },
       });
 
@@ -809,7 +809,7 @@ describe("HonoBff.proxy", () => {
           tokens: {
             accessToken: new Secret("access-1"),
             tokenType: "Bearer",
-            accessTokenExpiresAt: Date.now() + 5_000,
+            accessTokenExpiresAtMs: Date.now() + 5_000,
           },
         });
 
@@ -838,7 +838,7 @@ describe("HonoBff.proxy", () => {
         tokens: {
           accessToken: new Secret("access-1"),
           tokenType: "Bearer",
-          accessTokenExpiresAt: Date.now() + 5_000,
+          accessTokenExpiresAtMs: Date.now() + 5_000,
         },
       });
 
@@ -1113,7 +1113,7 @@ describe("HonoBff.proxy", () => {
         tokens: {
           accessToken: new Secret("access-1"),
           tokenType: "Bearer",
-          accessTokenExpiresAt: Date.now() + 5_000,
+          accessTokenExpiresAtMs: Date.now() + 5_000,
         },
       });
 
@@ -1141,7 +1141,7 @@ describe("HonoBff.proxy", () => {
         tokens: {
           accessToken: new Secret("access-1"),
           tokenType: "Bearer",
-          accessTokenExpiresAt: Date.now() + 5_000,
+          accessTokenExpiresAtMs: Date.now() + 5_000,
         },
       });
 

@@ -1,3 +1,4 @@
+import { rejectLegacyTime } from "../../utils/_time-options.ts";
 import type { SecretInput } from "../../models/secret.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
@@ -591,15 +592,15 @@ export interface RefreshTokenStore<
 /** Options for {@linkcode defaultTokenPolicy}. */
 export interface DefaultTokenPolicyOptions {
   /** Lifetime of access tokens in seconds. Defaults to 3600 (1 hour). */
-  accessTokenLifetime?: number;
+  accessTokenLifetimeSeconds?: number;
   /** Lifetime of refresh tokens in seconds. Defaults to 1209600 (14 days). */
-  refreshTokenLifetime?: number;
+  refreshTokenLifetimeSeconds?: number;
   /**
    * Absolute lifetime of a refresh-token family in seconds. Omit to leave
    * families uncapped, so rotation extends a family indefinitely. Must be at
-   * least `refreshTokenLifetime`.
+   * least `refreshTokenLifetimeSeconds`.
    */
-  refreshTokenMaxLifetime?: number;
+  refreshTokenMaxLifetimeSeconds?: number;
   /** Time source for token expiry. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
@@ -608,30 +609,36 @@ export interface DefaultTokenPolicyOptions {
  * A {@linkcode TokenPolicy} with fixed lifetimes that accepts the requested
  * scope unchanged:
  *
- * - Access tokens expire `accessTokenLifetime` seconds after issue (1 hour
- *   by default), refresh tokens `refreshTokenLifetime` seconds after (14 days
+ * - Access tokens expire `accessTokenLifetimeSeconds` seconds after issue (1 hour
+ *   by default), refresh tokens `refreshTokenLifetimeSeconds` seconds after (14 days
  *   by default).
- * - A rotation family ends `refreshTokenMaxLifetime` seconds after its
+ * - A rotation family ends `refreshTokenMaxLifetimeSeconds` seconds after its
  *   anchor, or never when that is omitted.
  *
  * Wrap it to decide scope or lifetimes per client.
  *
- * @throws {TypeError} If `refreshTokenLifetime` exceeds
- * `refreshTokenMaxLifetime`, which would truncate every issued refresh token.
+ * @throws {TypeError} If `refreshTokenLifetimeSeconds` exceeds
+ * `refreshTokenMaxLifetimeSeconds`, which would truncate every issued refresh token.
  *
  * @example
  * ```ts
  * import { defaultTokenPolicy } from "@udibo/oauth2/server/authorization";
  *
- * const tokenPolicy = defaultTokenPolicy({ accessTokenLifetime: 900 });
+ * const tokenPolicy = defaultTokenPolicy({ accessTokenLifetimeSeconds: 900 });
  * ```
  */
 export function defaultTokenPolicy<App extends OAuth2Types>(
   options: DefaultTokenPolicyOptions = {},
 ): TokenPolicy<App> {
-  const accessTokenLifetime = options.accessTokenLifetime ?? 3600;
-  const refreshTokenLifetime = options.refreshTokenLifetime ?? 1209600;
-  const refreshTokenMaxLifetime = options.refreshTokenMaxLifetime;
+  for (const key of [
+    "accessTokenLifetime",
+    "refreshTokenLifetime",
+    "refreshTokenMaxLifetime",
+  ])
+    rejectLegacyTime(options, key);
+  const accessTokenLifetime = options.accessTokenLifetimeSeconds ?? 3600;
+  const refreshTokenLifetime = options.refreshTokenLifetimeSeconds ?? 1209600;
+  const refreshTokenMaxLifetime = options.refreshTokenMaxLifetimeSeconds;
   if (
     refreshTokenMaxLifetime !== undefined &&
     refreshTokenLifetime > refreshTokenMaxLifetime

@@ -57,8 +57,8 @@ async function pageCookie(
   const id = await opts.sessionStore.create({
     tokens: { accessToken: new Secret("private-token"), tokenType: "Bearer" },
     user: { sub: "person" },
-    createdAt: now,
-    updatedAt: now,
+    createdAtMs: now,
+    updatedAtMs: now,
   });
   return bff.cookieName + "=" + id;
 }
@@ -174,7 +174,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
     expect(await page.json()).toEqual({
       isAuthenticated: true,
       user: { sub: "person" },
-      sessionExpiresIn: null,
+      sessionExpiresInSeconds: null,
       logoutUrl: "/auth/logout",
     });
   });

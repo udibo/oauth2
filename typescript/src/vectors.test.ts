@@ -759,7 +759,9 @@ describe("conformance/vectors/text.json", () => {
           errors.InvalidRequestError,
         );
       } else {
-        expect(parseAuthenticationRequest(params, []).maxAge).toBe(c.value);
+        expect(parseAuthenticationRequest(params, []).maxAgeSeconds).toBe(
+          c.value,
+        );
       }
     });
   }

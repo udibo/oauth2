@@ -3381,7 +3381,7 @@ class AuthorizationServerClass<
         expires_in: Math.floor(
           (authorization.expiresAt.getTime() - this.#clock.now()) / 1000,
         ),
-        interval: authorization.interval,
+        interval: authorization.intervalSeconds,
       };
 
       return new Response(JSON.stringify(response), {

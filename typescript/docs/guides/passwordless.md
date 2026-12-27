@@ -67,14 +67,14 @@ export function createIdentityService(
           to: message.to,
           template: "sign-in-link",
           url: message.url,
-          expiresAt: message.expiresAt,
+          expiresAt: message.expiresAtMs,
         }),
       sendSignInCode: (message) =>
         mail.enqueue({
           to: message.to,
           template: "sign-in-code",
           code: message.code.expose(),
-          expiresAt: message.expiresAt,
+          expiresAt: message.expiresAtMs,
         }),
     },
   });
