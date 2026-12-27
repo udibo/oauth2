@@ -16,7 +16,9 @@ class IdentityCryptoTest < Minitest::Test
         iterations: params.fetch("iterations"), algorithm: params.fetch("algorithm"), settings: params["settings"]
       )
 
-      assert reader.verify?(Secret.new(row.fetch("password")), credential), row.fetch("writer")
+      password = Secret.new(row.fetch("password"))
+
+      assert reader.verify?(password, credential), "credential from #{row.fetch('writer')}"
     end
   end
 
