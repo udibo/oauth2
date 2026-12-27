@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.11.3...udibo-oauth2-v0.12.0) - 2026-12-27
+
+### Added
+
+- *(rust)* [**breaking**] support extensible BFF options with builders ([#1832](https://github.com/udibo/oauth2/pull/1832))
+
+### Fixed
+
+- [**breaking**] require PKCE or an authenticated OpenID Connect nonce for authorization codes ([#1854](https://github.com/udibo/oauth2/pull/1854))
+- [**breaking**] require expiry by default for signed token exchange subjects ([#1855](https://github.com/udibo/oauth2/pull/1855))
+- *(rust)* [**breaking**] wrap held session identifiers and generated key bytes ([#1865](https://github.com/udibo/oauth2/pull/1865))
+- *(rust)* [**breaking**] preserve the refresh grant across narrower access requests ([#1845](https://github.com/udibo/oauth2/pull/1845))
+
 ## [0.11.3](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.11.2...udibo-oauth2-v0.11.3) - 2026-12-26
 
 ### Fixed

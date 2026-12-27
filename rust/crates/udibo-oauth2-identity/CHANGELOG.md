@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.11.3...udibo-oauth2-identity-v0.12.0) - 2026-12-27
+
+### Fixed
+
+- *(rust)* [**breaking**] wrap held session identifiers and generated key bytes ([#1865](https://github.com/udibo/oauth2/pull/1865))
+
+### Other
+
+- show the released Discord presets and explain the October 14 sign-in failure ([#1829](https://github.com/udibo/oauth2/pull/1829))
+- exercise current sign-in provider responses ([#1828](https://github.com/udibo/oauth2/pull/1828))
+
 ## [0.11.3](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.11.2...udibo-oauth2-identity-v0.11.3) - 2026-12-26
 
 ### Other
