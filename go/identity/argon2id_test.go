@@ -36,6 +36,10 @@ func TestPasswordMigration(t *testing.T) {
 	if ok, err := reverse.Verify(ctx, "mistake", argon); err != nil || ok {
 		t.Fatal("wrong password")
 	}
+	var uninitialized identity.MixedPasswordHasher
+	if ok, err := uninitialized.Verify(ctx, password, argon); err == nil || ok {
+		t.Fatal("zero-value reader requires configuration")
+	}
 	argon.Params.Settings = "v=19,m=99999999,p=1"
 	if ok, err := reader.Verify(ctx, password, argon); err != nil || ok {
 		t.Fatal("unbounded memory")

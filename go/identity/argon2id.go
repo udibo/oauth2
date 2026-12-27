@@ -22,7 +22,7 @@ func NewArgon2idPasswordHasher() *Argon2idPasswordHasher {
 }
 
 func (h *Argon2idPasswordHasher) derive(ctx context.Context, password string, salt []byte, memory uint32) ([]byte, error) {
-	if h.slots == nil {
+	if h == nil || h.slots == nil {
 		return nil, errors.New("use NewArgon2idPasswordHasher")
 	}
 	if err := ctx.Err(); err != nil {
