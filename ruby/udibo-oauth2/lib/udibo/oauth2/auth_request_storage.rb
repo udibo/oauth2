@@ -72,10 +72,10 @@ module Udibo
     # Keys are SHA-256 digests. Records keep credentials wrapped and distinguish
     # an absent :max_age from an explicit nil.
     class MemoryAuthRequestStorage
-      # Set the maximum number of outstanding states for this client.
+      # Set the maximum number of outstanding states for this client. Defaults to 1,000.
       # @example
       #   Udibo::OAuth2::MemoryAuthRequestStorage.new(limit: 20)
-      def initialize(limit: 100, clock: Clock.new)
+      def initialize(limit: 1_000, clock: Clock.new)
         raise ArgumentError, "invalid state limit" unless limit.is_a?(Integer) && limit.positive?
 
         @clock = clock
