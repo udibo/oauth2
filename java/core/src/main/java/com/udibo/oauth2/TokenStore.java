@@ -13,10 +13,11 @@ import org.jspecify.annotations.Nullable;
  * {@link RefreshTokenStore}. {@code MemoryTokenStore} in the testing artifact is an in-memory one,
  * and {@code TokenStoreContract} checks an implementation.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenStore<C extends Client, U extends User> extends TokenReader<C, U> {
+public interface TokenStore<TClient extends Client, TUser extends User>
+    extends TokenReader<TClient, TUser> {
   /**
    * The live refresh token record.
    *
@@ -24,7 +25,7 @@ public interface TokenStore<C extends Client, U extends User> extends TokenReade
    * @return the record, or {@code null}
    * @throws Exception when the lookup fails
    */
-  @Nullable RefreshToken<C, U> getRefreshToken(String refreshToken) throws Exception;
+  @Nullable RefreshToken<TClient, TUser> getRefreshToken(String refreshToken) throws Exception;
 
   /**
    * Persists an access token. A token carrying a {@link Token#code()} is indexed by that code for
@@ -34,7 +35,7 @@ public interface TokenStore<C extends Client, U extends User> extends TokenReade
    * @return the stored token
    * @throws Exception when it cannot be stored
    */
-  Token<C, U> save(Token<C, U> token) throws Exception;
+  Token<TClient, TUser> save(Token<TClient, TUser> token) throws Exception;
 
   /**
    * Persists an access token with its refresh token. A refresh token whose family was revoked is
@@ -44,7 +45,8 @@ public interface TokenStore<C extends Client, U extends User> extends TokenReade
    * @return the stored record
    * @throws Exception when it cannot be stored
    */
-  RefreshToken<C, U> saveRefreshToken(RefreshToken<C, U> token) throws Exception;
+  RefreshToken<TClient, TUser> saveRefreshToken(RefreshToken<TClient, TUser> token)
+      throws Exception;
 
   /**
    * Revokes the token {@code value} names, as {@code tokenType} says which kind it is, answering
@@ -72,7 +74,8 @@ public interface TokenStore<C extends Client, U extends User> extends TokenReade
    * @return the tombstone, or {@code null} for a live or unknown token
    * @throws Exception when the lookup fails
    */
-  @Nullable RefreshToken<C, U> getRevokedRefreshToken(String refreshToken) throws Exception;
+  @Nullable RefreshToken<TClient, TUser> getRevokedRefreshToken(String refreshToken)
+      throws Exception;
 
   /**
    * Revokes every live token of a rotation family and keeps the family revoked, so a successor that

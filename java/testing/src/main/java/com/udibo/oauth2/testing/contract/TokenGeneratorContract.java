@@ -15,31 +15,31 @@ import org.junit.jupiter.api.Test;
  * The {@code token-generator} contract suite ({@code conformance/contracts/token-generator.yaml}).
  * Implement it in a test class whose {@link #newGenerator()} returns the generator under test.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenGeneratorContract<C extends Client, U extends User> {
+public interface TokenGeneratorContract<TClient extends Client, TUser extends User> {
   /**
    * The generator under test, fresh for each test.
    *
    * @return the generator
    * @throws Exception when it cannot be built
    */
-  TokenGenerator<C, U> newGenerator() throws Exception;
+  TokenGenerator<TClient, TUser> newGenerator() throws Exception;
 
   /**
    * The fixture client.
    *
    * @return the client
    */
-  C client();
+  TClient client();
 
   /**
    * The fixture user.
    *
    * @return the user
    */
-  U user();
+  TUser user();
 
   /**
    * Produces unique access tokens.
@@ -50,8 +50,8 @@ public interface TokenGeneratorContract<C extends Client, U extends User> {
   @DisplayName(
       "produces unique access tokens [contract:token-generator/produces-unique-access-tokens]")
   default void producesUniqueAccessTokens() throws Exception {
-    TokenGenerator<C, U> generator = newGenerator();
-    AccessTokenRequest<C, U> request = AccessTokenRequest.of(client(), user());
+    TokenGenerator<TClient, TUser> generator = newGenerator();
+    AccessTokenRequest<TClient, TUser> request = AccessTokenRequest.of(client(), user());
     assertNotEquals(
         generator.generateAccessToken(request).expose(),
         generator.generateAccessToken(request).expose());
@@ -66,8 +66,8 @@ public interface TokenGeneratorContract<C extends Client, U extends User> {
   @DisplayName(
       "produces unique refresh tokens [contract:token-generator/produces-unique-refresh-tokens]")
   default void producesUniqueRefreshTokens() throws Exception {
-    TokenGenerator<C, U> generator = newGenerator();
-    RefreshTokenRequest<C, U> request = new RefreshTokenRequest<>(client(), user(), null);
+    TokenGenerator<TClient, TUser> generator = newGenerator();
+    RefreshTokenRequest<TClient, TUser> request = new RefreshTokenRequest<>(client(), user(), null);
     assertNotEquals(
         generator.generateRefreshToken(request).expose(),
         generator.generateRefreshToken(request).expose());

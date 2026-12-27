@@ -96,18 +96,20 @@ public final class BffTesting {
    * @param bff the BFF
    * @param tokenStore the token store the resource server reads
    * @param session what to mint
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the {@code Cookie} header value for the session
    * @throws Exception when the token store or the session store fails
    */
-  public static <C extends Client, U extends User> String createAuthenticatedTestSession(
-      Bff bff, TokenStore<C, U> tokenStore, AuthenticatedTestSession<C, U> session)
+  public static <TClient extends Client, TUser extends User> String createAuthenticatedTestSession(
+      Bff bff,
+      TokenStore<TClient, TUser> tokenStore,
+      AuthenticatedTestSession<TClient, TUser> session)
       throws Exception {
     Secret accessToken = Secret.of(randomToken());
     Instant expiresAt = bff.clock().instant().plus(session.accessTokenLifetime());
     tokenStore.save(
-        Token.<C, U>builder(accessToken, session.client())
+        Token.<TClient, TUser>builder(accessToken, session.client())
             .accessTokenExpiresAt(expiresAt)
             .user(session.user())
             .scope(session.scope())

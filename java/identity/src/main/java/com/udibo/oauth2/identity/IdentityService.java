@@ -24,9 +24,9 @@ import org.jspecify.annotations.Nullable;
  * measured in real monotonic time from the sensitive lookup, so an unknown account and a known one
  * take the same time while their work finishes under it.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public final class IdentityService<U extends IdentityUser> {
+public final class IdentityService<TUser extends IdentityUser> {
   /** The failed-sign-in floor unless another is set. */
   public static final Duration DEFAULT_FAILED_SIGN_IN_FLOOR = Duration.ofMillis(250);
 
@@ -61,10 +61,10 @@ public final class IdentityService<U extends IdentityUser> {
    * Resolves a sign-in whose identifier matches no account, typically by checking the password
    * against the system users are moving from and creating the account on a match.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface UnknownIdentifierResolver<U> {
+  public interface UnknownIdentifierResolver<TUser> {
     /**
      * Resolves an unknown identifier. The service signs the returned user in only when {@link
      * IdentityUserStore#findByIdentifier} now finds that same account and its stored credential
@@ -76,7 +76,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @return the user to sign in, or {@code null} to refuse
      * @throws Exception when the check fails
      */
-    @Nullable U resolve(String identifier, Secret password) throws Exception;
+    @Nullable TUser resolve(String identifier, Secret password) throws Exception;
   }
 
   private enum Flow {
@@ -107,14 +107,14 @@ public final class IdentityService<U extends IdentityUser> {
     void run() throws Exception;
   }
 
-  private final IdentityUserStore<U> users;
+  private final IdentityUserStore<TUser> users;
   private final @Nullable TokenFlowService tokens;
   private final PasswordHasher passwords;
   private final List<LegacyPasswordVerifier> legacyVerifiers;
   private final Duration floor;
   private final Sleeper sleeper;
   private final @Nullable UnaryOperator<String> normalizeIdentifier;
-  private final @Nullable UnknownIdentifierResolver<U> resolveUnknownIdentifier;
+  private final @Nullable UnknownIdentifierResolver<TUser> resolveUnknownIdentifier;
   private final @Nullable RevocableSessionService sessions;
   private final DeliveryHooks delivery;
   private final @Nullable String baseUrl;
@@ -130,7 +130,7 @@ public final class IdentityService<U extends IdentityUser> {
   private final boolean enforce;
   private final @Nullable IdentityEventHook onEvent;
 
-  private IdentityService(Builder<U> builder) {
+  private IdentityService(Builder<TUser> builder) {
     this.users = builder.users;
     this.tokens = builder.tokens;
     PasswordHasher hasher = builder.passwords;
@@ -186,10 +186,11 @@ public final class IdentityService<U extends IdentityUser> {
    * Starts a service over an application-owned user store.
    *
    * @param users the user store
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    * @return a builder
    */
-  public static <U extends IdentityUser> Builder<U> builder(IdentityUserStore<U> users) {
+  public static <TUser extends IdentityUser> Builder<TUser> builder(
+      IdentityUserStore<TUser> users) {
     return new Builder<>(users);
   }
 
@@ -203,10 +204,10 @@ public final class IdentityService<U extends IdentityUser> {
    *     policy, or whatever the store throws
    * @throws Exception when the store or hasher fails
    */
-  public U signUp(Secret password, Map<String, Object> profile) throws Exception {
+  public TUser signUp(Secret password, Map<String, Object> profile) throws Exception {
     passwordPolicy.enforce(password);
     PasswordCredential credential = passwords.hash(password);
-    U user = users.create(profile, credential);
+    TUser user = users.create(profile, credential);
     emit(new IdentityEvent.SignUp(user.id()));
     return user;
   }
@@ -228,7 +229,7 @@ public final class IdentityService<U extends IdentityUser> {
    *     not held to the floor
    * @throws Exception when a store fails
    */
-  public Optional<U> signIn(String identifier, Secret password) throws Exception {
+  public Optional<TUser> signIn(String identifier, Secret password) throws Exception {
     long startedAt = System.nanoTime();
     String canonical = canonicalIdentifier(identifier);
     // Throttle before lookup so a refusal doesn't reveal whether the account exists.
@@ -239,11 +240,12 @@ public final class IdentityService<U extends IdentityUser> {
         (retryAfter, enforced) ->
             new IdentityEvent.SignInRateLimited(canonical, retryAfter, enforced));
     // An empty identifier names no account, even one a store keeps under "".
-    Optional<U> found = canonical.isEmpty() ? Optional.empty() : users.findByIdentifier(canonical);
+    Optional<TUser> found =
+        canonical.isEmpty() ? Optional.empty() : users.findByIdentifier(canonical);
     if (found.isEmpty()) {
       return signInUnknownIdentifier(canonical, password, startedAt);
     }
-    U user = found.get();
+    TUser user = found.get();
     boolean lockReported = reportLock(user.id(), canonical);
     if (lockReported && enforce) {
       equalizeTiming(password);
@@ -279,11 +281,11 @@ public final class IdentityService<U extends IdentityUser> {
     return Optional.of(completeSignIn(user, canonical));
   }
 
-  private Optional<U> signInUnknownIdentifier(String identifier, Secret password, long startedAt)
-      throws Exception {
+  private Optional<TUser> signInUnknownIdentifier(
+      String identifier, Secret password, long startedAt) throws Exception {
     boolean notChecked = false;
-    U resolved = null;
-    UnknownIdentifierResolver<U> resolver = resolveUnknownIdentifier;
+    TUser resolved = null;
+    UnknownIdentifierResolver<TUser> resolver = resolveUnknownIdentifier;
     if (resolver != null && !identifier.isEmpty()) {
       try {
         resolved = resolver.resolve(identifier, password);
@@ -296,7 +298,7 @@ public final class IdentityService<U extends IdentityUser> {
         LOG.log(System.Logger.Level.ERROR, "resolveUnknownIdentifier threw");
       }
     }
-    U user = resolved == null ? null : bindResolvedUser(resolved, identifier, password);
+    TUser user = resolved == null ? null : bindResolvedUser(resolved, identifier, password);
     if (user != null) {
       if (reportLock(user.id(), identifier) && enforce) {
         equalizeTiming(password);
@@ -313,9 +315,9 @@ public final class IdentityService<U extends IdentityUser> {
     return rejectSignIn(startedAt);
   }
 
-  private @Nullable U bindResolvedUser(U resolved, String identifier, Secret password)
+  private @Nullable TUser bindResolvedUser(TUser resolved, String identifier, Secret password)
       throws Exception {
-    Optional<U> found = users.findByIdentifier(identifier);
+    Optional<TUser> found = users.findByIdentifier(identifier);
     if (found.isPresent() && found.get().id().equals(resolved.id())) {
       Optional<PasswordCredential> credential = users.getCredential(found.get().id());
       if (credential.isPresent() && passwords.verify(password, credential.get())) {
@@ -329,7 +331,7 @@ public final class IdentityService<U extends IdentityUser> {
     return null;
   }
 
-  private U completeSignIn(U user, String identifier) throws Exception {
+  private TUser completeSignIn(TUser user, String identifier) throws Exception {
     resetThrottle(Flow.SIGN_IN, signInWindow(identifier));
     AccountLockout locks = lockout;
     if (locks != null) {
@@ -383,13 +385,13 @@ public final class IdentityService<U extends IdentityUser> {
         (retryAfter, enforced) ->
             new IdentityEvent.PasswordResetRateLimited(normalized, retryAfter, enforced));
     long startedAt = System.nanoTime();
-    Optional<U> user = users.findByEmail(normalized);
+    Optional<TUser> user = users.findByEmail(normalized);
     Step unmailed = () -> emit(new IdentityEvent.PasswordResetRequested(normalized, null));
     if (user.isEmpty()) {
       holdToFloor(startedAt, unmailed);
       return;
     }
-    U found = user.get();
+    TUser found = user.get();
     holdToFloor(
         startedAt,
         () ->
@@ -663,13 +665,13 @@ public final class IdentityService<U extends IdentityUser> {
         (retryAfter, enforced) ->
             new IdentityEvent.SignInLinkRateLimited(normalized, retryAfter, enforced));
     long startedAt = System.nanoTime();
-    Optional<U> user = users.findByEmail(normalized);
+    Optional<TUser> user = users.findByEmail(normalized);
     Step unmailed = () -> emit(new IdentityEvent.SignInLinkRequested(normalized, null));
     if (user.isEmpty()) {
       holdToFloor(startedAt, unmailed);
       return;
     }
-    U found = user.get();
+    TUser found = user.get();
     holdToFloor(
         startedAt,
         () ->
@@ -768,13 +770,13 @@ public final class IdentityService<U extends IdentityUser> {
         (retryAfter, enforced) ->
             new IdentityEvent.SignInCodeRateLimited(normalized, retryAfter, enforced));
     long startedAt = System.nanoTime();
-    Optional<U> user = users.findByEmail(normalized);
+    Optional<TUser> user = users.findByEmail(normalized);
     Step unmailed = () -> emit(new IdentityEvent.SignInCodeRequested(normalized, null));
     if (user.isEmpty()) {
       holdToFloor(startedAt, unmailed);
       return;
     }
-    U found = user.get();
+    TUser found = user.get();
     holdToFloor(
         startedAt,
         () ->
@@ -820,7 +822,7 @@ public final class IdentityService<U extends IdentityUser> {
         (retryAfter, enforced) ->
             new IdentityEvent.SignInCodeRateLimited(normalized, retryAfter, enforced));
     long startedAt = System.nanoTime();
-    Optional<U> user = users.findByEmail(normalized);
+    Optional<TUser> user = users.findByEmail(normalized);
     String codeAddress = user.isPresent() ? codeAddress(user.get()) : null;
     VerifyOtpResult result =
         codes.verify(
@@ -901,7 +903,7 @@ public final class IdentityService<U extends IdentityUser> {
     }
   }
 
-  private Optional<U> rejectSignIn(long startedAt) throws InterruptedException {
+  private Optional<TUser> rejectSignIn(long startedAt) throws InterruptedException {
     waitOutFloor(startedAt);
     return Optional.empty();
   }
@@ -1344,7 +1346,7 @@ public final class IdentityService<U extends IdentityUser> {
     return new Consumed.Success(resolved.get());
   }
 
-  private @Nullable String codeAddress(U user) throws InterruptedException {
+  private @Nullable String codeAddress(TUser user) throws InterruptedException {
     try {
       return mailAddress(user);
     } catch (InterruptedException e) {
@@ -1355,7 +1357,7 @@ public final class IdentityService<U extends IdentityUser> {
     }
   }
 
-  private @Nullable String mailAddress(U user) throws Exception {
+  private @Nullable String mailAddress(TUser user) throws Exception {
     Optional<String> stored = users.emailOf(user);
     return stored.isPresent() && !Identifiers.trim(stored.get()).isEmpty() ? stored.get() : null;
   }
@@ -1366,7 +1368,7 @@ public final class IdentityService<U extends IdentityUser> {
     if (email == null) {
       return true;
     }
-    Optional<U> found = users.findByEmail(email);
+    Optional<TUser> found = users.findByEmail(email);
     return found.isPresent() && found.get().id().equals(subject);
   }
 
@@ -1412,17 +1414,17 @@ public final class IdentityService<U extends IdentityUser> {
   /**
    * Builds an {@link IdentityService}.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<U extends IdentityUser> {
-    private final IdentityUserStore<U> users;
+  public static final class Builder<TUser extends IdentityUser> {
+    private final IdentityUserStore<TUser> users;
     private @Nullable TokenFlowService tokens;
     private @Nullable PasswordHasher passwords;
     private List<LegacyPasswordVerifier> legacyVerifiers = List.of();
     private Duration floor = DEFAULT_FAILED_SIGN_IN_FLOOR;
     private Sleeper sleeper = Thread::sleep;
     private @Nullable UnaryOperator<String> normalizeIdentifier;
-    private @Nullable UnknownIdentifierResolver<U> resolveUnknownIdentifier;
+    private @Nullable UnknownIdentifierResolver<TUser> resolveUnknownIdentifier;
     private @Nullable RevocableSessionService sessions;
     private DeliveryHooks delivery = DeliveryHooks.NONE;
     private @Nullable String baseUrl;
@@ -1439,7 +1441,7 @@ public final class IdentityService<U extends IdentityUser> {
     private @Nullable IdentityEventHook onEvent;
     private Clock clock = Clock.systemUTC();
 
-    private Builder(IdentityUserStore<U> users) {
+    private Builder(IdentityUserStore<TUser> users) {
       this.users = Objects.requireNonNull(users, "users");
     }
 
@@ -1450,7 +1452,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param tokens the token flow service
      * @return this builder
      */
-    public Builder<U> tokens(TokenFlowService tokens) {
+    public Builder<TUser> tokens(TokenFlowService tokens) {
       this.tokens = Objects.requireNonNull(tokens, "tokens");
       return this;
     }
@@ -1463,7 +1465,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param passwords the hasher
      * @return this builder
      */
-    public Builder<U> passwords(PasswordHasher passwords) {
+    public Builder<TUser> passwords(PasswordHasher passwords) {
       this.passwords = Objects.requireNonNull(passwords, "passwords");
       return this;
     }
@@ -1475,7 +1477,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param legacyVerifiers the verifiers
      * @return this builder
      */
-    public Builder<U> legacyVerifiers(List<LegacyPasswordVerifier> legacyVerifiers) {
+    public Builder<TUser> legacyVerifiers(List<LegacyPasswordVerifier> legacyVerifiers) {
       this.legacyVerifiers = List.copyOf(legacyVerifiers);
       return this;
     }
@@ -1488,7 +1490,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param floor the floor
      * @return this builder
      */
-    public Builder<U> failedSignInFloor(Duration floor) {
+    public Builder<TUser> failedSignInFloor(Duration floor) {
       Objects.requireNonNull(floor, "floor");
       this.floor = floor.isNegative() ? DEFAULT_FAILED_SIGN_IN_FLOOR : floor;
       return this;
@@ -1501,7 +1503,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param sleeper the sleeper
      * @return this builder
      */
-    public Builder<U> sleeper(Sleeper sleeper) {
+    public Builder<TUser> sleeper(Sleeper sleeper) {
       this.sleeper = Objects.requireNonNull(sleeper, "sleeper");
       return this;
     }
@@ -1513,7 +1515,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param normalizeIdentifier the normalizer
      * @return this builder
      */
-    public Builder<U> normalizeIdentifier(UnaryOperator<String> normalizeIdentifier) {
+    public Builder<TUser> normalizeIdentifier(UnaryOperator<String> normalizeIdentifier) {
       this.normalizeIdentifier = Objects.requireNonNull(normalizeIdentifier, "normalizeIdentifier");
       return this;
     }
@@ -1525,7 +1527,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param resolver the resolver
      * @return this builder
      */
-    public Builder<U> resolveUnknownIdentifier(UnknownIdentifierResolver<U> resolver) {
+    public Builder<TUser> resolveUnknownIdentifier(UnknownIdentifierResolver<TUser> resolver) {
       this.resolveUnknownIdentifier = Objects.requireNonNull(resolver, "resolver");
       return this;
     }
@@ -1537,7 +1539,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param sessions the session service
      * @return this builder
      */
-    public Builder<U> sessions(RevocableSessionService sessions) {
+    public Builder<TUser> sessions(RevocableSessionService sessions) {
       this.sessions = Objects.requireNonNull(sessions, "sessions");
       return this;
     }
@@ -1548,7 +1550,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param delivery the hooks
      * @return this builder
      */
-    public Builder<U> delivery(DeliveryHooks delivery) {
+    public Builder<TUser> delivery(DeliveryHooks delivery) {
       this.delivery = Objects.requireNonNull(delivery, "delivery");
       return this;
     }
@@ -1560,7 +1562,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param baseUrl the base URL
      * @return this builder
      */
-    public Builder<U> baseUrl(String baseUrl) {
+    public Builder<TUser> baseUrl(String baseUrl) {
       this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl");
       return this;
     }
@@ -1571,7 +1573,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param ttl the lifetime
      * @return this builder
      */
-    public Builder<U> passwordResetTtl(Duration ttl) {
+    public Builder<TUser> passwordResetTtl(Duration ttl) {
       this.passwordResetTtl = positive(ttl);
       return this;
     }
@@ -1582,7 +1584,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param ttl the lifetime
      * @return this builder
      */
-    public Builder<U> emailVerificationTtl(Duration ttl) {
+    public Builder<TUser> emailVerificationTtl(Duration ttl) {
       this.emailVerificationTtl = positive(ttl);
       return this;
     }
@@ -1593,7 +1595,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param ttl the lifetime
      * @return this builder
      */
-    public Builder<U> accountUnlockTtl(Duration ttl) {
+    public Builder<TUser> accountUnlockTtl(Duration ttl) {
       this.accountUnlockTtl = positive(ttl);
       return this;
     }
@@ -1604,7 +1606,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param ttl the lifetime
      * @return this builder
      */
-    public Builder<U> signInLinkTtl(Duration ttl) {
+    public Builder<TUser> signInLinkTtl(Duration ttl) {
       this.signInLinkTtl = positive(ttl);
       return this;
     }
@@ -1625,7 +1627,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param otp the code service
      * @return this builder
      */
-    public Builder<U> otp(EmailOtpService otp) {
+    public Builder<TUser> otp(EmailOtpService otp) {
       this.otp = Objects.requireNonNull(otp, "otp");
       return this;
     }
@@ -1637,7 +1639,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param passwordPolicy the policy
      * @return this builder
      */
-    public Builder<U> passwordPolicy(PasswordPolicy passwordPolicy) {
+    public Builder<TUser> passwordPolicy(PasswordPolicy passwordPolicy) {
       this.passwordPolicy = Objects.requireNonNull(passwordPolicy, "passwordPolicy");
       return this;
     }
@@ -1650,7 +1652,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param rateLimiter the limiter
      * @return this builder
      */
-    public Builder<U> rateLimiter(RateLimiter rateLimiter) {
+    public Builder<TUser> rateLimiter(RateLimiter rateLimiter) {
       this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
       return this;
     }
@@ -1661,7 +1663,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param rateLimiters the overrides
      * @return this builder
      */
-    public Builder<U> rateLimiters(IdentityRateLimiters rateLimiters) {
+    public Builder<TUser> rateLimiters(IdentityRateLimiters rateLimiters) {
       this.rateLimiters = Objects.requireNonNull(rateLimiters, "rateLimiters");
       return this;
     }
@@ -1672,7 +1674,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param lockout the lockout
      * @return this builder
      */
-    public Builder<U> lockout(AccountLockout lockout) {
+    public Builder<TUser> lockout(AccountLockout lockout) {
       this.lockout = Objects.requireNonNull(lockout, "lockout");
       return this;
     }
@@ -1683,7 +1685,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param protectionMode the mode
      * @return this builder
      */
-    public Builder<U> protectionMode(ProtectionMode protectionMode) {
+    public Builder<TUser> protectionMode(ProtectionMode protectionMode) {
       this.protectionMode = Objects.requireNonNull(protectionMode, "protectionMode");
       return this;
     }
@@ -1695,7 +1697,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param onEvent the hook
      * @return this builder
      */
-    public Builder<U> onEvent(IdentityEventHook onEvent) {
+    public Builder<TUser> onEvent(IdentityEventHook onEvent) {
       this.onEvent = Objects.requireNonNull(onEvent, "onEvent");
       return this;
     }
@@ -1707,7 +1709,7 @@ public final class IdentityService<U extends IdentityUser> {
      * @param clock the clock
      * @return this builder
      */
-    public Builder<U> clock(Clock clock) {
+    public Builder<TUser> clock(Clock clock) {
       this.clock = Objects.requireNonNull(clock, "clock");
       return this;
     }
@@ -1717,7 +1719,7 @@ public final class IdentityService<U extends IdentityUser> {
      *
      * @return the service
      */
-    public IdentityService<U> build() {
+    public IdentityService<TUser> build() {
       return new IdentityService<>(this);
     }
   }

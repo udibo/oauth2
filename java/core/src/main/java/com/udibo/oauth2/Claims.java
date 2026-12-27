@@ -86,13 +86,13 @@ final class Claims {
    * user from the application's projections. Returns null when the claims do not describe a token
    * the reader accepts; projection failures propagate.
    */
-  static <C extends Client, U extends User> @Nullable Token<C, U> token(
+  static <TClient extends Client, TUser extends User> @Nullable Token<TClient, TUser> token(
       Secret accessToken,
       @Nullable Instant expiresAt,
       Map<String, @Nullable Object> claims,
       String clientIdClaim,
-      ClaimProjection<C> clients,
-      @Nullable ClaimProjection<U> users,
+      ClaimProjection<TClient> clients,
+      @Nullable ClaimProjection<TUser> users,
       boolean dpop)
       throws Exception {
     TokenConfirmation confirmation = null;
@@ -127,11 +127,11 @@ final class Claims {
     if (clientId == null) {
       return null;
     }
-    C client = clients.project(claims);
+    TClient client = clients.project(claims);
     if (client == null || !client.id().equals(clientId)) {
       return null;
     }
-    U user = null;
+    TUser user = null;
     if (claims.containsKey("sub")) {
       String sub = string(claims, "sub");
       if (sub == null) {
@@ -147,7 +147,7 @@ final class Claims {
         }
       }
     }
-    return Token.<C, U>builder(accessToken, client)
+    return Token.<TClient, TUser>builder(accessToken, client)
         .accessTokenExpiresAt(expiresAt)
         .user(user)
         .scope(scope)

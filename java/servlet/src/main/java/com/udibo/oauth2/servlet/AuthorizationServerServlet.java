@@ -36,22 +36,22 @@ import org.jspecify.annotations.Nullable;
  * <p>The body is read up to one byte past {@link AuthorizationServer#maxBodyBytes()}, so a larger
  * one is refused as the server refuses it (a 413 {@code invalid_request}) without being buffered.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the services type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TServices> the services type
  */
 @SuppressWarnings("exports") // jakarta.servlet is provided by the container.
 public final class AuthorizationServerServlet<
-        C extends Client, U extends User, S extends GrantServices<C, U>>
+        TClient extends Client, TUser extends User, TServices extends GrantServices<TClient, TUser>>
     extends HttpServlet {
   private static final long serialVersionUID = 1L;
 
   /** The server; a servlet is never serialized with its application. */
-  private final transient AuthorizationServer<C, U, S> server;
+  private final transient AuthorizationServer<TClient, TUser, TServices> server;
 
-  private final transient UserAuthenticator<C, U> authenticateUser;
+  private final transient UserAuthenticator<TClient, TUser> authenticateUser;
 
-  private final transient @Nullable ConsentHandler<C, U> handleConsent;
+  private final transient @Nullable ConsentHandler<TClient, TUser> handleConsent;
 
   /**
    * Serves {@code server}.
@@ -61,9 +61,9 @@ public final class AuthorizationServerServlet<
    * @param handleConsent asks for consent, or {@code null} to treat every request as consented
    */
   public AuthorizationServerServlet(
-      AuthorizationServer<C, U, S> server,
-      UserAuthenticator<C, U> authenticateUser,
-      @Nullable ConsentHandler<C, U> handleConsent) {
+      AuthorizationServer<TClient, TUser, TServices> server,
+      UserAuthenticator<TClient, TUser> authenticateUser,
+      @Nullable ConsentHandler<TClient, TUser> handleConsent) {
     this.server = Objects.requireNonNull(server, "server");
     this.authenticateUser = Objects.requireNonNull(authenticateUser, "authenticateUser");
     this.handleConsent = handleConsent;

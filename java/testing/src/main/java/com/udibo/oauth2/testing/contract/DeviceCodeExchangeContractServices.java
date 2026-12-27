@@ -11,13 +11,15 @@ import java.util.Objects;
  *
  * @param deviceAuthorizationService the device store {@code exchangeDeviceCode} claims from
  * @param tokenService the token store under test
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the store type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TStore> the store type
  */
 public record DeviceCodeExchangeContractServices<
-    C extends Client, U extends User, S extends DeviceCodeTokenStore<C, U>>(
-    DeviceAuthorizationService<C, U> deviceAuthorizationService, S tokenService) {
+    TClient extends Client,
+    TUser extends User,
+    TStore extends DeviceCodeTokenStore<TClient, TUser>>(
+    DeviceAuthorizationService<TClient, TUser> deviceAuthorizationService, TStore tokenService) {
   /** Checks both services. */
   public DeviceCodeExchangeContractServices {
     Objects.requireNonNull(deviceAuthorizationService, "deviceAuthorizationService");
