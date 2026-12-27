@@ -430,10 +430,7 @@ fn never_writes_the_session_id_into_the_login_state_cookie_when_the_session_cook
     let fixture = fixture();
     let bff = fixture
         .bff_with_store(LiveStore::new())
-        .cookie(BffCookieOptions {
-            max_age: Some(CookieMaxAge::Session),
-            ..strict_cookie()
-        })
+        .cookie(strict_cookie().with_max_age(Some(CookieMaxAge::Session)))
         .build()
         .unwrap();
     let (browser, app) = login_state_after_two_sign_ins(&fixture, bff);
