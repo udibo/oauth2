@@ -28,3 +28,27 @@ new password works and the account ID stays the same.
 Check only the native credential once one exists. Count remaining imports
 without logging passwords or hashes. Offer password reset for unsupported
 formats and remove the verifier once migration is complete.
+
+## Moving between native password formats
+
+Prefer Argon2id for new passwords. PBKDF2-SHA-256 at 600,000 iterations
+remains the default. Where FIPS rules apply, use PBKDF2 with a validated
+provider in its approved configuration. Algorithm choice alone does not
+establish compliance.
+
+The existing BouncyCastle.Cryptography package supplies the Argon2 primitive missing from the BCL.
+
+Deploy the mixed reader with default options everywhere first. Keep it
+available for rollback. Then select `PasswordIdentityService.Mixed(writeArgon2id: true)`
+to write Argon2id and upgrade verified PBKDF2 credentials at sign-in.
+Returning to the mixed reader's default stops new Argon2id writes and
+preserves existing rows. Use `migrateFromArgon2id: true`
+only for a deliberate return to PBKDF2. Dormant accounts need both readers.
+
+Store and compare every credential field. Argon2id uses a 16-byte salt and
+32-byte digest in lowercase hex, with algorithm `argon2id`, iterations `2`
+and settings `v=19,m=32768,p=1` (32 MiB and one lane). The readers also
+accept 19 and 64 MiB with these other parameters unchanged. PBKDF2 uses
+the salt text literally. Absent parameters still mean 100,000 iterations.
+Share the hasher, limit admission before account lookup, and measure the
+refusal floor with the slowest accepted credential under load.

@@ -1417,3 +1417,7 @@ Udibo.OAuth2.Identity.IdentifierResolver<TUser>.ResolveAsync(string! identifier,
 Udibo.OAuth2.Identity.IdentifierResolver<TUser>.UsernameAsync.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
 Udibo.OAuth2.Identity.IdentifierResolver<TUser>.UsernameAsync.init -> void
 static Udibo.OAuth2.Identity.ExternalProviders.Microsoft(Udibo.OAuth2.Identity.SocialProviderOptions! options, string! audience, Udibo.OAuth2.IDiscoveryCache? discoveryCache = null, int? clockToleranceSeconds = null) -> Udibo.OAuth2.Identity.OidcProvider!
+Udibo.OAuth2.Identity.PasswordHashParams.Settings.get -> string?
+Udibo.OAuth2.Identity.PasswordHashParams.Settings.init -> void
+static Udibo.OAuth2.Identity.PasswordIdentityService.Argon2id() -> Udibo.OAuth2.Identity.IPasswordHasher!
+static Udibo.OAuth2.Identity.PasswordIdentityService.Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false) -> Udibo.OAuth2.Identity.IPasswordHasher!

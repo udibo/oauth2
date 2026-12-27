@@ -9,7 +9,11 @@ namespace Udibo.OAuth2.Identity;
 /// <example><code>
 /// static int WorkFactor(PasswordHashParams parameters) =&gt; parameters.Iterations;
 /// </code></example>
-public sealed record PasswordHashParams(string Algorithm, int Iterations);
+public sealed record PasswordHashParams(string Algorithm, int Iterations)
+{
+    /// <summary>Algorithm-specific settings. Store and compare the exact value.</summary>
+    public string? Settings { get; init; }
+}
 
 /// <summary>Stored verifier and its derivation settings. Persist the hash explicitly in a protected credential store.</summary>
 /// <example><code>
@@ -57,6 +61,14 @@ public interface IPasswordHasher
 /// </code></example>
 public sealed class PasswordIdentityService : IPasswordHasher
 {
+    /// <summary>Create an Argon2id v19 writer and reader with a 32 MiB memory cost, two passes and one lane.</summary>
+    public static IPasswordHasher Argon2id() => new Argon2idPasswordHasher();
+    /// <summary>Read both native formats. By default write PBKDF2 and preserve Argon2id credentials. Explicitly request the reverse migration to replace them.</summary>
+    public static IPasswordHasher Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false)
+    {
+        if (writeArgon2id && migrateFromArgon2id) throw new ArgumentException("Conflicting migration directions", nameof(migrateFromArgon2id));
+        return new MixedPasswordHasher(writeArgon2id, migrateFromArgon2id);
+    }
     private const string EqualizationSalt = "00000000000000000000000000000000";
     /// <summary>PBKDF2 cost for new credentials.</summary>
     public const int DefaultIterations = 600000;
@@ -119,7 +131,7 @@ public sealed class PasswordIdentityService : IPasswordHasher
         ArgumentNullException.ThrowIfNull(credential);
         cancellationToken.ThrowIfCancellationRequested();
         if (credential.Hash is null || credential.Salt is null || password.Expose().Length == 0) return false;
-        if (credential.Parameters is { } p && (p.Algorithm != Algorithm || p.Iterations < 1))
+        if (credential.Parameters is { } p && (p.Algorithm != Algorithm || p.Settings != null || p.Iterations < 1 || p.Iterations > Math.Max(10_000_000, Iterations)))
         {
             await SpendRemainingWorkAsync(password, 0, cancellationToken).ConfigureAwait(false);
             return false;
