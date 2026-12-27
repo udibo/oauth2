@@ -51,6 +51,33 @@ public sealed class CryptoVectors
     }
 
     [Fact]
+    public async Task PasswordFormats()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var password = new Secret("example owl");
+        var reader = PasswordIdentityService.Mixed();
+        var forward = PasswordIdentityService.Mixed(writeArgon2id: true);
+        var reverse = PasswordIdentityService.Mixed(migrateFromArgon2id: true);
+        var original = await reader.HashAsync(password, ct);
+        Assert.True(await forward.VerifyAsync(password, original, ct));
+        Assert.True(forward.NeedsRehash(original));
+        var argon = await forward.HashAsync(password, ct);
+        Assert.False(await reader.VerifyAsync(new Secret("wrong"), argon, ct));
+        Assert.True(await reader.VerifyAsync(password, argon, ct));
+        Assert.False(reader.NeedsRehash(argon));
+        Assert.False(forward.NeedsRehash(argon));
+        Assert.True(reverse.NeedsRehash(argon));
+        Assert.True(await new PasswordIdentityService().VerifyAsync(password, await reverse.HashAsync(password, ct), ct));
+        Assert.Throws<ArgumentException>(() => PasswordIdentityService.Mixed(true, true));
+        Assert.False(await reader.VerifyAsync(password, new PasswordCredential
+        {
+            Salt = argon.Salt,
+            Hash = argon.Hash,
+            Parameters = new("argon2id", 2) { Settings = "v=19,m=99999999,p=1" }
+        }, ct));
+    }
+
+    [Fact]
     public async Task Passwords()
     {
         var ct = TestContext.Current.CancellationToken;
