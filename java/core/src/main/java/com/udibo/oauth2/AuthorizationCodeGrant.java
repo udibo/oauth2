@@ -393,7 +393,7 @@ public final class AuthorizationCodeGrant<TClient extends Client, TUser extends 
     } else if (requirePkce) {
       throw OAuth2Exception.of(
           ErrorCode.Standard.INVALID_REQUEST, "PKCE is required for this grant");
-    } else if (authenticated.method() == ClientAuthenticationMethod.NONE
+    } else if (!authenticated.method().authenticated()
         || code.nonce() == null
         || code.nonce().isEmpty()
         || code.scope() == null
