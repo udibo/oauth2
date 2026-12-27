@@ -20,7 +20,7 @@ func TestPermissionCheckRefusal(t *testing.T) {
 		_, _ = io.WriteString(w, `{"error":"rate_limited"}`)
 	}))
 	defer server.Close()
-	_, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, AccessToken: "fixture", Permissions: []string{"read"}, HTTPClient: server.Client()})
+	_, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, AccessToken: oauth2.MustSecret("fixture"), Permissions: []string{"read"}, HTTPClient: server.Client()})
 	var failure *oauth2.Error
 	if !errors.As(err, &failure) || failure.UpstreamStatus() != 429 || failure.UpstreamCode() != "rate_limited" {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestPermissionCheck(t *testing.T) {
 		_, _ = io.WriteString(w, response.body)
 	}))
 	defer server.Close()
-	o := oauth2.PermissionCheck{Endpoint: server.URL, AccessToken: "credential", Permissions: []string{"read", "write"}, Resource: &oauth2.CheckResource{Type: "organization", ID: "one"}, HTTPClient: server.Client()}
+	o := oauth2.PermissionCheck{Endpoint: server.URL, AccessToken: oauth2.MustSecret("credential"), Permissions: []string{"read", "write"}, Resource: &oauth2.CheckResource{Type: "organization", ID: "one"}, HTTPClient: server.Client()}
 	response = answer{200, `{"subject":"me","resource":{"type":"organization","id":"one"},"results":{"read":true,"write":false,"admin":true}}`}
 	result, err := oauth2.CheckPermissions(t.Context(), o)
 	if err != nil || !result.Results["read"] || result.Results["write"] || len(result.Results) != 2 || result.Subject != "me" {
@@ -75,18 +75,18 @@ func TestPermissionCheck(t *testing.T) {
 
 func TestPermissionCheckRequiresBoundAndCompleteReply(t *testing.T) {
 	for _, check := range []oauth2.PermissionCheck{
-		{Endpoint: "http://example.org", AccessToken: "token", Permissions: []string{"read"}},
+		{Endpoint: "http://example.org", AccessToken: oauth2.MustSecret("token"), Permissions: []string{"read"}},
 		{Endpoint: "https://example.org", Permissions: []string{"read"}},
-		{Endpoint: "https://example.org", AccessToken: "token"},
-		{Endpoint: "https://example.org", AccessToken: "token", Permissions: []string{""}},
-		{Endpoint: "https://example.org", AccessToken: "token", Permissions: []string{"read"}, Resource: &oauth2.CheckResource{Type: "account"}},
+		{Endpoint: "https://example.org", AccessToken: oauth2.MustSecret("token")},
+		{Endpoint: "https://example.org", AccessToken: oauth2.MustSecret("token"), Permissions: []string{""}},
+		{Endpoint: "https://example.org", AccessToken: oauth2.MustSecret("token"), Permissions: []string{"read"}, Resource: &oauth2.CheckResource{Type: "account"}},
 	} {
 		if r, err := oauth2.CheckPermissions(t.Context(), check); err == nil || r != nil {
 			t.Fatal("accepted invalid request", r)
 		}
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	o := oauth2.PermissionCheck{Endpoint: server.URL, HTTPClient: server.Client(), AccessToken: "token", Permissions: []string{"read"}}
+	o := oauth2.PermissionCheck{Endpoint: server.URL, HTTPClient: server.Client(), AccessToken: oauth2.MustSecret("token"), Permissions: []string{"read"}}
 	server.Close()
 	if r, err := oauth2.CheckPermissions(t.Context(), o); err == nil || r != nil {
 		t.Error("accepted unavailable endpoint")
@@ -125,7 +125,7 @@ func TestPermissionCheckAnswerVectors(t *testing.T) {
 				_, _ = w.Write(c.Answer)
 			}))
 			defer server.Close()
-			r, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, HTTPClient: server.Client(), AccessToken: "token", Permissions: c.Permissions, Resource: c.Resource})
+			r, err := oauth2.CheckPermissions(t.Context(), oauth2.PermissionCheck{Endpoint: server.URL, HTTPClient: server.Client(), AccessToken: oauth2.MustSecret("token"), Permissions: c.Permissions, Resource: c.Resource})
 			if !c.Accepted {
 				var e *oauth2.Error
 				if r != nil || !errors.As(err, &e) || e.Code() != "server_error" || !e.IsUpstream() {

@@ -54,7 +54,7 @@ func TestProvidersRefuseIncompleteRequests(t *testing.T) {
 	if _, err := apple.AuthorizationURL(cancelled, complete); err == nil {
 		t.Error("Apple cancelled authorization")
 	}
-	if _, err := apple.FetchProfile(cancelled, ProfileInput{Code: "c", RedirectURI: "https://app.example/cb", Nonce: "n"}); err == nil {
+	if _, err := apple.FetchProfile(cancelled, ProfileInput{Code: oauth2.MustSecret("c"), RedirectURI: "https://app.example/cb", Nonce: "n"}); err == nil {
 		t.Error("Apple cancelled profile")
 	}
 }

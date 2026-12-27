@@ -21,7 +21,7 @@ func TestLogoutWhileRefreshing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{SID: "same-sid", Subject: "user"}}
+	binding := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{SID: oauth2.MustSecret("same-sid"), Subject: "user"}}
 	create := func(b LogoutBinding) string {
 		t.Helper()
 		cookie, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("token")}, CreatedAt: now().UnixMilli(), Logout: &b})
@@ -196,7 +196,7 @@ func TestStrictSignInRecordsASessionIDOfAtMost512UTF16Units(t *testing.T) {
 
 func TestLogoutBindingMatches(t *testing.T) {
 	at := func(sub, sid string) LogoutBinding {
-		return LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{Subject: sub, SID: sid}}
+		return LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{Subject: sub, SID: oauth2.MustSecret(sid)}}
 	}
 	other := at("op-1", "")
 	other.ClientID = "other"

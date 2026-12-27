@@ -413,10 +413,14 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)}
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
 		if textlen.UTF16(old) <= maxRecordedSessionIDLength {
-			store.replacesSession = old
 			if h.cookieRequests != nil {
-				store.replacesSession = h.previousCookieKey(old)
+				old = h.previousCookieKey(old)
 			}
+			replaced, err := oauth2.NewSecret(old)
+			if err != nil {
+				return errRequest
+			}
+			store.replacesSession = replaced
 		}
 		old = ""
 	}
@@ -477,14 +481,19 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	old := h.readBrowserCookie(r, sessionCookie)
 	redirect := h.opts.Origin + h.opts.Paths.Callback
-	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, presentedSession: old}
+	presented := old
 	boundSession := old
 	if h.opts.SessionCookieSameSite == http.SameSiteStrictMode {
 		boundSession = ""
 		if h.cookieRequests != nil {
-			store.presentedSession = h.previousCookieKey(old)
+			presented = h.previousCookieKey(old)
 		}
 	}
+	presentedSession, err := oauth2.NewSecret(presented)
+	if err != nil {
+		return errRequest
+	}
+	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, presentedSession: presentedSession}
 	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(state.binding, boundSession), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
 		if errors.Is(err, oauth2.ErrAuthenticationAge) {
@@ -517,7 +526,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 				return errRequest
 			}
 			if raw := user["sid"]; raw != nil {
-				if err := json.Unmarshal(raw, &subject.SID); err != nil || subject.SID == "" {
+				if err := json.Unmarshal(raw, &subject.SID); err != nil || subject.SID.IsEmpty() {
 					return errRequest
 				}
 			}
@@ -533,9 +542,9 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	now := h.opts.Clock().UnixMilli()
 	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, Logout: binding, CreatedAt: now, UpdatedAt: now}
 	s.Issuer, s.Subject = idTokenPrincipal(token.IDToken)
-	attach := h.opts.SharedSessions != nil && (old != "" || store.replacesSession != "")
+	attach := h.opts.SharedSessions != nil && (old != "" || !store.replacesSession.IsEmpty())
 	if attach && old == "" {
-		old = store.replacesSession
+		old = store.replacesSession.Expose()
 	}
 	var cookie string
 	if attach {
@@ -553,11 +562,11 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		_ = h.opts.Sessions.Destroy(context.WithoutCancel(r.Context()), cookie)
 		return err
 	}
-	if store.replacesSession != "" && (old == "" || h.cookieRequests != nil) {
+	if !store.replacesSession.IsEmpty() && (old == "" || h.cookieRequests != nil) {
 		if h.cookieRequests == nil {
-			old = store.replacesSession
+			old = store.replacesSession.Expose()
 		} else {
-			digest, err := hex.DecodeString(store.replacesSession)
+			digest, err := hex.DecodeString(store.replacesSession.Expose())
 			if err != nil || len(digest) != sha256.Size {
 				return errRequest
 			}
@@ -573,8 +582,8 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if !attach && state.session != "" && state.session != old && state.session != cookie {
-		if err = h.opts.Sessions.Destroy(r.Context(), state.session); err != nil {
+	if !attach && !state.session.IsEmpty() && !state.session.EqualString(old) && !state.session.EqualString(cookie) {
+		if err = h.opts.Sessions.Destroy(r.Context(), state.session.Expose()); err != nil {
 			_ = h.opts.Sessions.Destroy(context.WithoutCancel(r.Context()), cookie)
 			return err
 		}
@@ -588,9 +597,12 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		}
 		h.putCookie(w, pendingCookie, remaining, h.pendingCookieAge())
 	case h.cookieRequests == nil && len(state.pending) > 0:
-		state.session = ""
+		state.session = oauth2.Secret{}
 		if h.recordsSessionForPendingSignIns(cookie) {
-			state.session = cookie
+			state.session, err = oauth2.NewSecret(cookie)
+			if err != nil {
+				return errRequest
+			}
 		}
 		h.putCookie(w, pendingCookie, state.String(), h.pendingCookieAge())
 	default:

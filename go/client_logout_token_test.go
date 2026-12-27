@@ -32,10 +32,10 @@ func TestLogoutTokenClaims(t *testing.T) {
 			}
 			sub, err := client.logoutSubject(payload)
 			if test.valid {
-				if err != nil || sub != (LogoutSubject{SID: "sid", Subject: "subject"}) {
+				if err != nil || !sub.SID.EqualString("sid") || sub.Subject != "subject" {
 					t.Fatal(sub, err)
 				}
-			} else if !errors.Is(err, ErrInvalidLogoutToken) || sub != (LogoutSubject{}) {
+			} else if !errors.Is(err, ErrInvalidLogoutToken) || !sub.SID.IsEmpty() || sub.Subject != "" {
 				t.Fatal("invalid claims returned a logout subject", sub, err)
 			}
 		})

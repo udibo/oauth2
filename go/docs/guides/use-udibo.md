@@ -109,9 +109,13 @@ func ExampleCheckPermissions() {
 		panic(err)
 	}
 
+	credential, err := oauth2.NewSecret(accessToken)
+	if err != nil {
+		panic(err)
+	}
 	answer, err := oauth2.CheckPermissions(ctx, oauth2.PermissionCheck{
 		Endpoint:    "https://tenant-id.udibo.com/api/check",
-		AccessToken: accessToken,
+		AccessToken: credential,
 		Permissions: []string{"posts:write", "posts:delete"},
 		Resource:    &oauth2.CheckResource{Type: "organization", ID: "org-2"},
 		HTTPClient:  udibo.HTTPClient(),

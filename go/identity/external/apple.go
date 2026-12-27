@@ -81,7 +81,7 @@ func (p *appleProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if in.Issuer != nil && *in.Issuer != AppleAudience || in.Code == "" || in.Nonce == "" || !callbackURL(in.RedirectURI) {
+	if in.Issuer != nil && *in.Issuer != AppleAudience || in.Code.IsEmpty() || in.Nonce == "" || !callbackURL(in.RedirectURI) {
 		return nil, &Error{"apple", InvalidCallback, "missing or mismatched callback binding"}
 	}
 	secret, err := p.secret(ctx)
@@ -91,7 +91,7 @@ func (p *appleProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if err != nil || secret == "" {
 		return nil, &Error{"apple", Configuration, "could not obtain client assertion"}
 	}
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.clientID}, "client_secret": {secret}}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code.Expose()}, "redirect_uri": {in.RedirectURI}, "client_id": {p.clientID}, "client_secret": {secret}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, AppleAudience+"/auth/token", strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err

@@ -33,27 +33,23 @@ type loginRequests struct {
 	returnTo string
 	// A Strict session cookie can be absent on a cross-site callback.
 	// The one-time server record retains the session presented at login.
-	replacesSession  string
-	presentedSession string
+	replacesSession  oauth2.Secret
+	presentedSession oauth2.Secret
 }
 
 func (s *loginRequests) Set(ctx context.Context, key string, r oauth2.AuthRequestRecord) error {
 	r.ReturnTo = s.returnTo
-	replaces, err := oauth2.NewSecret(s.replacesSession)
-	if err != nil {
-		return errRequest
-	}
-	r.ReplacesSession = replaces
+	r.ReplacesSession = s.replacesSession
 	return s.AuthRequestStorage.Set(ctx, key, r)
 }
 func (s *loginRequests) Take(ctx context.Context, key string) (*oauth2.AuthRequestRecord, error) {
 	r, err := s.AuthRequestStorage.Take(ctx, key)
 	if err == nil && r != nil {
-		if !r.ReplacesSession.IsEmpty() && s.presentedSession != "" && !r.ReplacesSession.EqualString(s.presentedSession) {
+		if !r.ReplacesSession.IsEmpty() && !s.presentedSession.IsEmpty() && !r.ReplacesSession.Equal(s.presentedSession) {
 			return nil, errRequest
 		}
 		s.returnTo = r.ReturnTo
-		s.replacesSession = r.ReplacesSession.Expose()
+		s.replacesSession = r.ReplacesSession
 	}
 	return r, err
 }

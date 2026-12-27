@@ -74,7 +74,7 @@ func TestFlowCallback(t *testing.T) {
 	}
 	q := url.Values{"state": {tr.State}, "code": {"code"}, "iss": {"https://provider.example"}}
 	got, err := flow.Finish(t.Context(), q, tr)
-	if err != nil || got.Subject != "123" || p.exchange.Issuer == nil || *p.exchange.Issuer != q.Get("iss") || p.exchange.Nonce != tr.Nonce || p.exchange.CodeVerifier != tr.CodeVerifier.Expose() || p.exchange.RedirectURI != tr.RedirectURI {
+	if err != nil || got.Subject != "123" || p.exchange.Issuer == nil || *p.exchange.Issuer != q.Get("iss") || p.exchange.Nonce != tr.Nonce || !p.exchange.CodeVerifier.Equal(tr.CodeVerifier) || p.exchange.RedirectURI != tr.RedirectURI {
 		t.Fatal("exchange", err)
 	}
 	for _, tc := range []struct {

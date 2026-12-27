@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -61,12 +62,15 @@ func TestDirectDeviceAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	start, err := c.StartDeviceAuthorization(t.Context(), scope)
-	if err != nil || start.Interval != 5*time.Second || start.DeviceCode != "code" || start.UserCode != "CODE" || !start.ExpiresAt.Equal(now.Add(time.Minute)) {
+	if err != nil || start.Interval != 5*time.Second || !start.DeviceCode.EqualString("code") || !start.UserCode.EqualString("CODE") || !start.ExpiresAt.Equal(now.Add(time.Minute)) {
 		t.Fatal(start, err)
+	}
+	if text := fmt.Sprintf("%+v", start); strings.Contains(text, "code") || strings.Contains(text, "CODE") {
+		t.Fatal("device authorization response printed a code")
 	}
 	var waits []time.Duration
 	opts := oauth2.PollDeviceTokenOptions{ExpiresAt: start.ExpiresAt, Interval: start.Interval, Wait: func(_ context.Context, d time.Duration) error { waits = append(waits, d); now = now.Add(d); return nil }}
-	token, err := c.PollDeviceToken(t.Context(), start.DeviceCode, opts)
+	token, err := c.PollDeviceToken(t.Context(), start.DeviceCode.Expose(), opts)
 	if err != nil || token.AccessToken.Expose() != "granted" || !slices.Equal(waits, []time.Duration{5 * time.Second, 10 * time.Second, 10 * time.Second}) {
 		t.Fatal(waits, err)
 	}

@@ -42,7 +42,7 @@ func TestDeviceAuthorizationRefusesUnsafeResponses(t *testing.T) {
 	}
 	answer.Store(`{` + good + `,"interval":7,"verification_uri_complete":"https://issuer.example/device?u=U"}`)
 	g, err := c.StartDeviceAuthorization(t.Context(), oauth2.Scope{})
-	if err != nil || g.Interval != 7*time.Second || g.VerificationURIComplete == "" || !g.ExpiresAt.Equal(clock().Add(10*time.Minute)) {
+	if err != nil || g.Interval != 7*time.Second || g.VerificationURIComplete.IsEmpty() || !g.ExpiresAt.Equal(clock().Add(10*time.Minute)) {
 		t.Fatal(g, err)
 	}
 }

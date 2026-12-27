@@ -163,7 +163,7 @@ func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
 	if row == nil || value.Tokens.AccessToken.IsEmpty() || sessionSubject(value) != row.user {
 		return ErrSession
 	}
-	if row.logout != (LogoutBinding{}) {
+	if row.logout.Issuer != "" || row.logout.ClientID != "" || row.logout.Subject != "" || !row.logout.SID.IsEmpty() {
 		value.Logout = new(row.logout)
 	} else {
 		value.Logout = nil

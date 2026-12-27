@@ -1,14 +1,17 @@
 package bff
 
-import "testing"
+import (
+	"github.com/udibo/oauth2/go"
+	"testing"
+)
 
 func TestLoginStateKeepsTheThreeNewestSignInsAndTheRecordedSession(t *testing.T) {
-	s := loginState{binding: "browser", session: "session.id"}
+	s := loginState{binding: "browser", session: oauth2.MustSecret("session.id")}
 	for _, state := range []string{"a", "b", "c", "d"} {
 		s.add(state)
 	}
 	s = parseLoginState(s.String())
-	if s.binding != "browser" || s.session != "session.id" || len(s.pending) != 3 || s.pending[0] != stateDigest("b") {
+	if s.binding != "browser" || !s.session.EqualString("session.id") || len(s.pending) != 3 || s.pending[0] != stateDigest("b") {
 		t.Fatalf("parsed %+v", s)
 	}
 	s.remove("c")

@@ -40,10 +40,10 @@ func (target LogoutBinding) Matches(binding LogoutBinding) bool {
 	if binding.Issuer != target.Issuer || binding.ClientID != target.ClientID {
 		return false
 	}
-	if target.SID != "" && binding.SID == target.SID {
+	if binding.SID.Equal(target.SID) {
 		return true
 	}
-	return target.Subject != "" && binding.Subject == target.Subject && (target.SID == "" || binding.SID == "")
+	return target.Subject != "" && binding.Subject == target.Subject && (target.SID.IsEmpty() || binding.SID.IsEmpty())
 }
 
 // BackchannelLogoutOptions enables the server-to-server logout receiver.
@@ -84,7 +84,7 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 		return errRequest
 	}
 	subject, err := o.VerifyLogoutToken(r.Context(), tokens[0])
-	if err != nil || subject == (oauth2.LogoutSubject{}) {
+	if err != nil || subject.Subject == "" && subject.SID.IsEmpty() {
 		return errRequest
 	}
 	if o.Replay != nil {
@@ -129,7 +129,7 @@ func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token 
 // DestroyByLogout deletes every session bound to the issuer, client and subject
 // or sid of a back-channel logout token.
 func (s *MemorySessionStore) DestroyByLogout(ctx context.Context, target LogoutBinding) error {
-	if target.Issuer == "" || target.ClientID == "" || target.LogoutSubject == (oauth2.LogoutSubject{}) {
+	if target.Issuer == "" || target.ClientID == "" || target.Subject == "" && target.SID.IsEmpty() {
 		return errors.New("missing issuer, client, or logout subject")
 	}
 	s.mu.Lock()

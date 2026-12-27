@@ -132,7 +132,7 @@ func (p *microsoftProvider) FetchProfile(ctx context.Context, in ProfileInput) (
 		return nil, err
 	}
 	invalid := &Error{"microsoft", InvalidCallback, "missing or mismatched callback binding"}
-	if in.Code == "" || in.Nonce == "" || !callbackURL(in.RedirectURI) || !oauth2.ValidVerifier(in.CodeVerifier) {
+	if in.Code.IsEmpty() || in.Nonce == "" || !callbackURL(in.RedirectURI) || !oauth2.ValidVerifier(in.CodeVerifier.Expose()) {
 		return nil, invalid
 	}
 	if in.Issuer == nil {
@@ -146,7 +146,7 @@ func (p *microsoftProvider) FetchProfile(ctx context.Context, in ProfileInput) (
 	if err != nil {
 		return nil, err
 	}
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}, "code_verifier": {in.CodeVerifier}}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code.Expose()}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}, "code_verifier": {in.CodeVerifier.Expose()}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, stringField(doc, "token_endpoint"), strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, &Error{"microsoft", Configuration, "invalid token endpoint"}

@@ -36,14 +36,15 @@ type AuthorizationRequest struct {
 	pending *pendingAuthorization
 }
 type pendingAuthorization struct {
-	returnTo                          string
-	client                            *DirectClient
-	state, verifier, redirect, issuer string
-	alternateIssuer                   string
-	requireIssuer                     bool
-	maxAge                            RecordedMaxAge
-	expires                           time.Time
-	used                              atomic.Bool
+	returnTo                string
+	client                  *DirectClient
+	state, redirect, issuer string
+	verifier                Secret
+	alternateIssuer         string
+	requireIssuer           bool
+	maxAge                  RecordedMaxAge
+	expires                 time.Time
+	used                    atomic.Bool
 }
 
 // Authorize creates a single-use authorization request for the supplied
@@ -115,13 +116,13 @@ func (c *DirectClient) AuthorizeWithOptions(ctx context.Context, o LoginOptions)
 	for k, v := range o.Extra {
 		query.Set(k, v)
 	}
-	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: NewVerifier(), redirect: redirectURI, issuer: c.options.Issuer, alternateIssuer: alternate, requireIssuer: required, expires: c.options.Clock().Add(c.options.AuthRequestTTL)}
+	p := &pendingAuthorization{client: c, state: NewVerifier(), verifier: secret(NewVerifier()), redirect: redirectURI, issuer: c.options.Issuer, alternateIssuer: alternate, requireIssuer: required, expires: c.options.Clock().Add(c.options.AuthRequestTTL)}
 	query.Set("response_type", "code")
 	query.Set("client_id", c.options.ClientID)
 	query.Set("redirect_uri", redirectURI)
 	query.Set("state", p.state)
 	query.Set("code_challenge_method", "S256")
-	query.Set("code_challenge", S256Challenge(p.verifier))
+	query.Set("code_challenge", S256Challenge(p.verifier.Expose()))
 	if scope.Present() {
 		query.Set("scope", scope.String())
 	} else {
@@ -221,7 +222,7 @@ func (p *pendingAuthorization) exchangeCallback(ctx context.Context, query url.V
 	if code == "" {
 		return nil, fmt.Errorf("%w: missing code", ErrInvalidCallback)
 	}
-	result, err := p.client.ExchangeAuthorizationCodeResult(ctx, code, p.redirect, p.verifier)
+	result, err := p.client.ExchangeAuthorizationCodeResult(ctx, code, p.redirect, p.verifier.Expose())
 	if err != nil {
 		return nil, err
 	}
