@@ -32,12 +32,15 @@ module Udibo::OAuth2::Identity
   end
   class MixedPasswordHasher < PasswordHasher
     @argon: Argon2idPasswordHasher
+    @pb: PasswordHasher
     @write: bool
     @reverse: bool
     def initialize: (?write_argon2id: bool, ?migrate_from_argon2id: bool, ?iterations: Integer) -> void
     def create: (secret) -> PasswordCredential
     def verify?: (secret, PasswordCredential) -> bool
     def needs_rehash?: (PasswordCredential) -> bool
+    private
+    def check_profile?: (secret, PasswordCredential?, Integer) -> bool
   end
   class PasswordNotChecked < StandardError
   end
