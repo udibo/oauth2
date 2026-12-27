@@ -4,6 +4,8 @@ Protect APIs with ResourceServer, connect a DirectClient or issue tokens with Au
 
 Ruby 3.4 or later is required. Keep all Udibo OAuth2 gems on the same version.
 
+Before updating, follow the [0.x upgrade steps for Ruby](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Test a Ruby OAuth2 server in 20 lines
 
 To check OpenID Connect discovery, give the issuer a signing key and

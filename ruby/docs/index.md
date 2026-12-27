@@ -5,6 +5,8 @@ Install the core gem with `bundle add udibo-oauth2`. For the quickstart,
 install `udibo-oauth2-testing` instead. It includes the core gem as a
 dependency.
 
+Updating an existing application? Follow the [Ruby upgrade steps](stability.md#upgrade-an-existing-application).
+
 ## Start here
 
 - [Quickstart](quickstart.md)

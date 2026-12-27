@@ -1,10 +1,22 @@
 # Distinguish identity defaults and isolate BFF test helpers
 
-Build `./cmd/migrate-identity` from go/ separately. Run it once from the
-application module against the old dependency, previewing the changes before
-using `-w`. The interfaces AttemptLimiter, AccountLockoutPolicy and
-CredentialHasher become RateLimiter, AccountLockout and PasswordHasher. Their
-concrete defaults become DefaultRateLimiter, DefaultAccountLockout and
-PBKDF2PasswordHasher. Change BFF fixture imports to
-`github.com/udibo/oauth2/go/bff/bfftest`. Review embedded fields, build tags
-and generated code.
+From the new source checkout's `go/` directory, run
+`go build -o /path/to/migrate-identity ./cmd/migrate-identity`. Choose an
+output path outside your app. In the directory containing the application's
+`go.mod`, with a clean working tree and the **old** dependency installed,
+run that binary without flags to preview. Run it once with `-w` to edit.
+
+| Old name | New name |
+| --- | --- |
+| `AttemptLimiter` | `RateLimiter` |
+| `RateLimiter` | `DefaultRateLimiter` |
+| `AccountLockoutPolicy` | `AccountLockout` |
+| `AccountLockout` | `DefaultAccountLockout` |
+| `CredentialHasher` | `PasswordHasher` |
+| `PasswordHasher` | `PBKDF2PasswordHasher` |
+
+Review embedded fields, build tags and generated code. Update the module.
+For tests, import `github.com/udibo/oauth2/go/bff/bfftest`. Change
+`bff.TestSessions` and `bff.AuthenticatedSessionOptions` to
+`bfftest.TestSessions` and `bfftest.AuthenticatedSessionOptions` by hand.
+Keep `bff` for the handler itself. Run `go test ./...`.
