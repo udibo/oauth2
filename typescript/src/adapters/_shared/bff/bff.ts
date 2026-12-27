@@ -2203,6 +2203,8 @@ export class BffCore<C extends BffContext> {
       if (
         !subject ||
         (subject.sub === undefined && subject.sid === undefined) ||
+        (subject.sub !== undefined &&
+          (typeof subject.sub !== "string" || subject.sub === "")) ||
         (subject.sid !== undefined &&
           (!Secret.is(subject.sid) || subject.sid.isEmpty))
       ) {

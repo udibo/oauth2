@@ -2300,17 +2300,20 @@ describe("HonoBff", () => {
       await res.body?.cancel();
     });
 
-    it("rejects an empty sid from a custom verifier before the store sees it", async () => {
-      const { bff, store } = makeBcBff(() => ({
-        sub: "user-1",
-        sid: new Secret(""),
-      }));
-      using destroy = vi.spyOn(store, "destroyByLogout");
-      const response = await post(makeApp(bff), { logout_token: "tok" });
-      expect(response.status).toBe(400);
-      expect(destroy).not.toHaveBeenCalled();
-      await response.body?.cancel();
-    });
+    it.each([
+      { sub: "user-1", sid: new Secret("") },
+      { sub: "", sid: new Secret("session") },
+    ])(
+      "rejects invalid custom verifier claims before the store sees them",
+      async (claims) => {
+        const { bff, store } = makeBcBff(() => claims);
+        using destroy = vi.spyOn(store, "destroyByLogout");
+        const response = await post(makeApp(bff), { logout_token: "tok" });
+        expect(response.status).toBe(400);
+        expect(destroy).not.toHaveBeenCalled();
+        await response.body?.cancel();
+      },
+    );
 
     it("rejects when the verifier throws or returns null (400)", async () => {
       const thrower = makeBcBff(() => {

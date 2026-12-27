@@ -1,5 +1,9 @@
 import { rejectLegacyTime } from "../utils/_time-options.ts";
-import { Secret, type SecretInput } from "../models/secret.ts";
+import {
+  isSecretPlaceholder,
+  Secret,
+  type SecretInput,
+} from "../models/secret.ts";
 import { markUpstream } from "../_upstream.ts";
 /**
  * OAuth2 client that talks to the authorization server directly and holds the
@@ -1192,6 +1196,9 @@ export class DirectClient implements OAuth2Client {
       if (value !== undefined && (typeof value !== "string" || value === "")) {
         throw logoutTokenRefused(`the ${name} claim is not a non-empty string`);
       }
+    }
+    if (isSecretPlaceholder(claims.sid)) {
+      throw logoutTokenRefused("the sid claim is a redaction marker");
     }
     if (claims.sub === undefined && claims.sid === undefined) {
       throw logoutTokenRefused("the logout_token names neither sub nor sid");

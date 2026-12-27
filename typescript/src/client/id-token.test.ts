@@ -762,6 +762,7 @@ describe("DirectClient.verifyLogoutToken (OpenID Connect Back-Channel Logout 1.0
       "neither",
     );
     await logoutRefusal(jwt({ ...logout, sid: "" }), "sid");
+    await logoutRefusal(jwt({ ...logout, sid: "[REDACTED]" }), "sid");
   });
 
   it("refuses an events claim that is missing, an array, or holds an array", async () => {
