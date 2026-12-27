@@ -64,10 +64,10 @@ public sealed class PasswordIdentityService : IPasswordHasher
     /// <summary>Create an Argon2id v19 writer and reader with a 32 MiB memory cost, two passes and one lane.</summary>
     public static IPasswordHasher Argon2id() => new Argon2idPasswordHasher();
     /// <summary>Read both native formats. By default write PBKDF2 and preserve Argon2id credentials. Explicitly request the reverse migration to replace them.</summary>
-    public static IPasswordHasher Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false)
+    public static IPasswordHasher Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false, int iterations = DefaultIterations)
     {
         if (writeArgon2id && migrateFromArgon2id) throw new ArgumentException("Conflicting migration directions", nameof(migrateFromArgon2id));
-        return new MixedPasswordHasher(writeArgon2id, migrateFromArgon2id);
+        return new MixedPasswordHasher(writeArgon2id, migrateFromArgon2id, iterations);
     }
     private const string EqualizationSalt = "00000000000000000000000000000000";
     /// <summary>PBKDF2 cost for new credentials.</summary>

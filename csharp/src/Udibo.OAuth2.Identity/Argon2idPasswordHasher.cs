@@ -80,10 +80,10 @@ internal sealed class Argon2idPasswordHasher : IPasswordHasher
     public bool NeedsRehash(PasswordCredential credential) => credential.Parameters?.Settings == "v=19,m=19456,p=1";
 }
 
-internal sealed class MixedPasswordHasher(bool writeArgon2id, bool migrateFromArgon2id) : IPasswordHasher
+internal sealed class MixedPasswordHasher(bool writeArgon2id, bool migrateFromArgon2id, int iterations) : IPasswordHasher
 {
     private readonly IPasswordHasher argon = PasswordIdentityService.Argon2id();
-    private readonly PasswordIdentityService pb = new();
+    private readonly PasswordIdentityService pb = new(iterations);
 
     public Task<PasswordCredential> HashAsync(Secret password, CancellationToken cancellationToken = default) =>
         (writeArgon2id ? argon : pb).HashAsync(password, cancellationToken);

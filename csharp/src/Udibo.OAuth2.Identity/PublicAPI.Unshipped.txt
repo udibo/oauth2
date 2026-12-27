@@ -1420,4 +1420,4 @@ static Udibo.OAuth2.Identity.ExternalProviders.Microsoft(Udibo.OAuth2.Identity.S
 Udibo.OAuth2.Identity.PasswordHashParams.Settings.get -> string?
 Udibo.OAuth2.Identity.PasswordHashParams.Settings.init -> void
 static Udibo.OAuth2.Identity.PasswordIdentityService.Argon2id() -> Udibo.OAuth2.Identity.IPasswordHasher!
-static Udibo.OAuth2.Identity.PasswordIdentityService.Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false) -> Udibo.OAuth2.Identity.IPasswordHasher!
+static Udibo.OAuth2.Identity.PasswordIdentityService.Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false, int iterations = 600000) -> Udibo.OAuth2.Identity.IPasswordHasher!
