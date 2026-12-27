@@ -1,3 +1,9 @@
+## [0.137.1](https://github.com/udibo/oauth2/compare/0.137.0...0.137.1) (2026-12-27)
+
+### Bug Fixes
+
+* **identity:** use a fixed mixed password budget in TypeScript ([#1904](https://github.com/udibo/oauth2/issues/1904)) ([bcd39cd](https://github.com/udibo/oauth2/commit/bcd39cd7039c1899b2ef470945ba8569d76cca38))
+
 ## [0.137.0](https://github.com/udibo/oauth2/compare/0.136.0...0.137.0) (2026-12-27)
 
 ### Features
