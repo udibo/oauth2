@@ -1,5 +1,13 @@
 # Changes
 
+## 0.6.0
+
+- build(csharp): account for two session getter changes against 0.5.0 (#1875)
+- fix!: require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854)
+- fix!: require expiry by default for signed token exchange subjects (#1855)
+- fix(csharp)!: wrap held session identifiers (#1857)
+- fix(csharp)!: preserve the refresh grant across narrower access requests (#1843)
+
 ## 0.5.0
 
 - feat: scope C# session subscriptions with IDisposable (#1830)
