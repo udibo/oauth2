@@ -22,5 +22,4 @@ checkout.
 - [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): a development provider for local sign-in
 - [Test an application and its stores](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
 - [Extension points](docs/extension-points.md): the interfaces and hooks you can implement
-- [Upgrade an existing Ruby application](docs/stability.md#upgrade-an-existing-application)
-- [Stability and compatibility](docs/stability.md): versions, supported runtimes and what counts as breaking
+- [Stability and compatibility](docs/stability.md): ordered upgrade steps, versions, supported runtimes and what counts as breaking

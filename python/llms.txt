@@ -53,8 +53,7 @@
 - [Test your integration](docs/guides/testing.md): OAuth 2.0 client credentials with Requests, in-memory issuer, fake tenant, manual clock and contract suites
 - [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): `udibo-oauth2 idp dev`
 - [Extension reference](docs/extension-points.md): protocols and hooks, and how each refuses
-- [Upgrade an existing Python application](docs/stability.md#upgrade-an-existing-application)
-- [Versions and compatibility](docs/stability.md): releases, Python versions and what counts as breaking
+- [Versions and compatibility](docs/stability.md): ordered upgrade steps, releases, Python versions and what counts as breaking
 - [Porting notes](PORTING.md): where Python differs from TypeScript
 - [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language
 - [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
