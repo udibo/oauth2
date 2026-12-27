@@ -41,6 +41,14 @@ final class ClientAdapterTest extends TestCase
         self::assertNotSame('', $this->refusal($fn, InvalidArgumentException::class, RuntimeException::class, LogicException::class)->getMessage());
     }
 
+    public function testRemovedMemoArgumentCannotBeSilentlyIgnored(): void
+    {
+        $constructor = new ReflectionClass(DirectClient::class);
+        $this->expectException(ArgumentCountError::class);
+        $this->expectExceptionMessage('jwksCache');
+        $constructor->newInstanceArgs([$this->http, $this->clock, null, 'https://as.test', 'rp', null, null, null, null, null, null, new Random\Engine\Secure(), null, null, null, ['RS256'], null]);
+    }
+
     public function testExchangeWithBrowserScopedStore(): void
     {
         $this->transport->method('sendRequest')->willReturn(new Response(200, ['Content-Type' => 'application/json'], '{"access_token":"fixture","token_type":"Bearer","refresh_token":"next"}'));

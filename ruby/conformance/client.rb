@@ -68,7 +68,8 @@ class ClientHarness
                                       clock: @clock,
                                       allow_private_network: data.fetch("allow_private_network", true),
                                       allow_insecure_endpoints: true,
-                                      dpop: data.fetch("dpop", false), timeout: data.fetch("timeout_ms", 10_000).fdiv(1000))
+                                      dpop: data.fetch("dpop", false),
+                                      timeout_seconds: data.fetch("timeout_ms", 10_000).fdiv(1000))
     {}
   end
 

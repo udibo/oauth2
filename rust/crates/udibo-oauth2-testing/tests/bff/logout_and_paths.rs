@@ -123,14 +123,13 @@ fn registers_under_a_configured_base_path() {
     let app = App::new(
         with_paths(
             &fixture,
-            BffPaths {
-                base_path: "/session".to_owned(),
-                login: "/session/login".to_owned(),
-                callback: "/session/callback".to_owned(),
-                logout: "/session/logout".to_owned(),
-                session: "/session/whoami".to_owned(),
-                backchannel: "/session/backchannel".to_owned(),
-            },
+            BffPaths::default()
+                .with_base_path("/session".to_owned())
+                .with_login("/session/login".to_owned())
+                .with_callback("/session/callback".to_owned())
+                .with_logout("/session/logout".to_owned())
+                .with_session("/session/whoami".to_owned())
+                .with_backchannel("/session/backchannel".to_owned()),
         )
         .unwrap(),
     );
@@ -146,16 +145,8 @@ fn registers_under_a_configured_base_path() {
 #[test]
 fn mounts_the_configured_paths_verbatim_when_base_path_is_empty() {
     let fixture = fixture();
-    let app = App::new(
-        with_paths(
-            &fixture,
-            BffPaths {
-                base_path: String::new(),
-                ..BffPaths::default()
-            },
-        )
-        .unwrap(),
-    );
+    let app =
+        App::new(with_paths(&fixture, BffPaths::default().with_base_path(String::new())).unwrap());
 
     assert_eq!(app.bff.paths().base_path, "");
     assert_eq!(status(&app, "/auth/session"), StatusCode::OK);
@@ -168,10 +159,7 @@ fn ignores_a_trailing_slash_on_base_path_instead_of_double_prefixing() {
     let app = App::new(
         with_paths(
             &fixture,
-            BffPaths {
-                base_path: "/auth/".to_owned(),
-                ..BffPaths::default()
-            },
+            BffPaths::default().with_base_path("/auth/".to_owned()),
         )
         .unwrap(),
     );
@@ -190,14 +178,13 @@ fn rejects_a_path_that_falls_outside_a_non_empty_base_path() {
     let fixture = fixture();
     let message = stray(
         &fixture,
-        BffPaths {
-            base_path: "/session".to_owned(),
-            login: "/session/login".to_owned(),
-            callback: "/session/callback".to_owned(),
-            logout: "/session/logout".to_owned(),
-            session: "/whoami".to_owned(),
-            backchannel: "/session/backchannel".to_owned(),
-        },
+        BffPaths::default()
+            .with_base_path("/session".to_owned())
+            .with_login("/session/login".to_owned())
+            .with_callback("/session/callback".to_owned())
+            .with_logout("/session/logout".to_owned())
+            .with_session("/whoami".to_owned())
+            .with_backchannel("/session/backchannel".to_owned()),
     );
     assert!(message.contains(r#"session ("/whoami")"#), "{message}");
     assert!(message.contains(r#"base_path "/session""#), "{message}");
@@ -208,10 +195,7 @@ fn rejects_a_path_equal_to_base_path() {
     let fixture = fixture();
     let message = stray(
         &fixture,
-        BffPaths {
-            session: "/auth".to_owned(),
-            ..BffPaths::default()
-        },
+        BffPaths::default().with_session("/auth".to_owned()),
     );
     assert!(message.contains(r#"session ("/auth")"#), "{message}");
 }
@@ -222,10 +206,7 @@ fn ignores_the_backchannel_path_while_back_channel_logout_is_off() {
     let app = App::new(
         with_paths(
             &fixture,
-            BffPaths {
-                backchannel: "/elsewhere".to_owned(),
-                ..BffPaths::default()
-            },
+            BffPaths::default().with_backchannel("/elsewhere".to_owned()),
         )
         .unwrap(),
     );
@@ -244,10 +225,7 @@ fn checks_the_backchannel_path_once_back_channel_logout_is_on() {
     let message = fixture
         .bff()
         .backchannel_logout(crate::attach_token::verifier(Some("u1"), None))
-        .paths(BffPaths {
-            backchannel: "/elsewhere".to_owned(),
-            ..BffPaths::default()
-        })
+        .paths(BffPaths::default().with_backchannel("/elsewhere".to_owned()))
         .build()
         .err()
         .unwrap()
@@ -272,10 +250,7 @@ fn path_problem(fixture: &Fixture, paths: BffPaths) -> String {
 fn refuses_a_base_path_without_a_leading_slash() {
     let message = path_problem(
         &fixture(),
-        BffPaths {
-            base_path: "auth".to_owned(),
-            ..BffPaths::default()
-        },
+        BffPaths::default().with_base_path("auth".to_owned()),
     );
     assert!(message.contains("base_path"), "{message}");
 }
@@ -284,11 +259,9 @@ fn refuses_a_base_path_without_a_leading_slash() {
 fn refuses_a_route_path_without_a_leading_slash() {
     let message = path_problem(
         &fixture(),
-        BffPaths {
-            base_path: String::new(),
-            login: "login".to_owned(),
-            ..BffPaths::default()
-        },
+        BffPaths::default()
+            .with_base_path(String::new())
+            .with_login("login".to_owned()),
     );
     assert!(message.contains("login"), "{message}");
 }
@@ -297,10 +270,7 @@ fn refuses_a_route_path_without_a_leading_slash() {
 fn refuses_two_routes_at_one_path() {
     let message = path_problem(
         &fixture(),
-        BffPaths {
-            session: "/auth/login".to_owned(),
-            ..BffPaths::default()
-        },
+        BffPaths::default().with_session("/auth/login".to_owned()),
     );
     assert!(message.contains("session repeats"), "{message}");
 }

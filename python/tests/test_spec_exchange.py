@@ -120,7 +120,7 @@ async def exchange_fixture(
             device_code=Secret("spec-device-code"),
             user_code=Secret("SPEC-CODE"),
             expires_at=expires_at,
-            interval=0,
+            interval=timedelta(seconds=0),
             client=CLIENT,
             user=USER,
             authorized=True,

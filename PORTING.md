@@ -176,7 +176,7 @@ withdrawn rule keeps its number and says so.
    | --- | --- | --- |
    | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; an upstream error (one the library's client raised) is answered as `server_error` |
    | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; an `OAuth2Error` the library's client raised carries an upstream mark (`is_upstream`) and is answered as `server_error` |
-   | Go | `return err` | checks the returned value's own type, not `errors.As`. `spec/exchange.yaml` currently lets Go look through wrapping when classifying a store's exchange error; #490 settles that exception. |
+   | Go | `return err` | checks the returned value's own type, not `errors.As`. Exchange stores follow the same rule under `spec/exchange.yaml`. |
    | Python, PHP, Java, Ruby | raise or throw | catch at the handler and inspect the caught exception, not its cause |
    | C# | throw any exception | inspect only the caught exception. Never unwrap `InnerException` or search an `AggregateException`. Propagate `OperationCanceledException` for the request's own cancelled token. Answer the client's sealed `UpstreamOAuth2Exception` as `server_error`. |
 
@@ -319,6 +319,38 @@ withdrawn rule keeps its number and says so.
     `IDisposable` in C#; `AutoCloseable` in Java; `Closeable.use` in Kotlin;
     cancellation or `deinit` in Swift; a block form in Ruby; a returned
     `stop func()` in Go.
+
+### Local development for browser sign-in
+
+Reserve one opt-in name for the loopback-only behavior in
+[#1757](https://github.com/udibo/oauth2/issues/1757). This records the
+contract for implementations. It does not announce availability.
+
+| Languages | Boolean option, off by default |
+| --- | --- |
+| TypeScript, Java, PHP | `localDevelopment` |
+| C#, Go | `LocalDevelopment` |
+| Python, Ruby, Rust | `local_development` |
+
+Keep the existing individual options and defaults. Before listening, check
+every configured address, including the bind address, origin, issuer,
+callback, explicit endpoints, key URLs, APIs and proxy destinations. Accept
+only HTTP or HTTPS URLs whose raw host is `127.0.0.1` or
+`[::1]`. Inspect the authority before parsing can normalize an alternate
+address. Reject user information, malformed URLs, wildcard binds and other
+names, even names resolving to loopback. Pin connections to loopback.
+Apply these checks before every
+dynamic request, including discovery results and redirect hops. Reject
+transports or dynamic settings that cannot enforce them.
+
+Refuse startup in framework production mode. For localhost report
+`Use 127.0.0.1 or [::1] instead of localhost for local development.`
+Name the offending option and the allowed hosts in startup errors. Never
+include credentials. Warn once at startup that local HTTP and local cookies
+are enabled. Allow non-Secure pending and session cookies only on local
+HTTP. Keep Secure on HTTPS. Preserve HttpOnly, SameSite, binding, CSRF,
+issuer, audience, state, PKCE and redirect checks. An invalid configuration
+must fail before use.
 
 ## Tests
 

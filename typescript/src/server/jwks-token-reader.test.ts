@@ -654,6 +654,22 @@ describe("JwksTokenReader", () => {
       expect(calls.length).toBe(2);
     });
 
+    it("does not turn a known-kid signature refusal into success on refresh", async () => {
+      const old = await createKey("shared");
+      const current = await createKey("shared");
+      const state = { keys: [old.jwk] };
+      const { fetch } = jwksFetch(state);
+      const reader = createReader(fetch, {
+        cacheMaxAgeMs: ALWAYS_STALE,
+        minFetchIntervalMs: 0,
+      });
+      await reader.getToken(await signToken(old, claimsFor()));
+      state.keys = [current.jwk];
+      const signed = await signToken(current, claimsFor());
+      expect(await reader.getToken(signed)).toBeUndefined();
+      expect((await reader.getToken(signed))?.client.id).toBe("my-client");
+    });
+
     it("refetches once when a token names an unknown kid", async () => {
       const keyA = await createKey("key-a");
       const keyB = await createKey("key-b");
@@ -1411,7 +1427,7 @@ describe("JwksTokenReader", () => {
       );
     });
 
-    it("serves cached keys without blocking on a hanging refresh", async () => {
+    it("awaits the initiating refresh while concurrent reads use valid cached keys", async () => {
       const key = await createKey("key-a");
       const state = { hang: false };
       let release: (() => void) | undefined;
@@ -1429,11 +1445,43 @@ describe("JwksTokenReader", () => {
       await reader.getToken(await signToken(key, claimsFor()));
 
       state.hang = true;
-      const token = await reader.getToken(await signToken(key, claimsFor()));
-
-      expect(token?.client.id).toBe("my-client");
+      const signed = await signToken(key, claimsFor());
+      let completed = false;
+      const first = reader.getToken(signed).finally(() => {
+        completed = true;
+      });
+      await vi.waitFor(() => expect(release).toBeDefined());
+      expect((await reader.getToken(signed))?.client.id).toBe("my-client");
+      expect(completed).toBe(false);
       expect(calls.length).toBe(2);
       release!();
+      expect((await first)?.client.id).toBe("my-client");
+    });
+
+    it("refuses stale keys when a failed refresh crosses the hard deadline", async () => {
+      const key = await createKey("key-a");
+      let now = Date.now();
+      const state: { keys: PublishedJwk[]; fail?: () => Response } = {
+        keys: [key.jwk],
+      };
+      const { fetch } = jwksFetch(state);
+      const reader = createReader(fetch, {
+        clock: { now: () => now },
+        cacheMaxAgeMs: 1,
+        maxStaleMs: 10,
+        minFetchIntervalMs: 0,
+      });
+      const signed = await signToken(key, claimsFor());
+      await reader.getToken(signed);
+      now += 5;
+      state.fail = () => {
+        now += 6;
+        return new Response("boom", { status: 503 });
+      };
+      await rejection(
+        () => reader.getToken(signed),
+        TemporarilyUnavailableError,
+      );
     });
 
     it("retries a timed-out fetch on a new connection", async () => {

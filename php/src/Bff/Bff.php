@@ -10,7 +10,7 @@ use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
 use Udibo\OAuth2\Resource\{AuthenticatedContext,RequestAuthority,ResourceServer};
 use Udibo\HttpError\HttpError;
 use Udibo\OAuth2\{AuthRequestRecord,ErrorCode,OAuth2Error,Scope,Secret,Text,TokenTypeHint};
-use Udibo\OAuth2\Client\{Challenge,ClientHttp,DirectClient,DiscoveryCacheInterface,MemoryDiscoveryCache,SessionState,TokenBundle};
+use Udibo\OAuth2\Client\{BffDiscoveryCache,Challenge,ClientHttp,DirectClient,DiscoveryCacheInterface,MemoryDiscoveryCache,SessionState,TokenBundle};
 use Udibo\OAuth2\Crypto\Jwk;
 use Udibo\OAuth2\Store\{Database,ReplayStoreInterface};
 
@@ -31,7 +31,6 @@ final readonly class Bff implements RequestHandlerInterface
     private const MAX_RECORDED_SESSION_ID_LENGTH = 512;
     private const MAX_LOGIN_COOKIE_BYTES = 4000;
     private DiscoveryCacheInterface $discovery;
-    private \Udibo\OAuth2\Client\IdTokenKeyMemo $keyMemo;
     private string $sessionName;
     private string $loginName;
     private int $lifetime;
@@ -111,15 +110,14 @@ final readonly class Bff implements RequestHandlerInterface
         if ($this->lifetime <= 0 || $this->lifetime > 34560000) {
             throw new \InvalidArgumentException('Invalid browser session lifetime');
         }
-        $this->discovery = $discovery ?? new MemoryDiscoveryCache($clock);
-        $this->keyMemo = new \Udibo\OAuth2\Client\IdTokenKeyMemo();
+        $this->discovery = new BffDiscoveryCache($discovery ?? new MemoryDiscoveryCache($clock));
         $prefix = $secure ? '__Host-' : '';
         $this->sessionName = $prefix . self::SESSION_COOKIE;
         $this->loginName = $prefix . self::LOGIN_COOKIE;
     }
     private function client(BrowserRequestsInterface $pending): DirectClient
     {
-        return new DirectClient($this->http, $this->clock, $pending, $this->issuer, $this->clientId, $this->origin . $this->paths->callback, $this->clientSecret, cache: $this->discovery, engine: $this->engine, jwksCache: $this->jwksCache, logger: $this->logger, idTokenAlgorithms: $this->idTokenAlgorithms, idTokenKeyMemo: $this->keyMemo);
+        return new DirectClient($this->http, $this->clock, $pending, $this->issuer, $this->clientId, $this->origin . $this->paths->callback, $this->clientSecret, cache: $this->discovery, engine: $this->engine, jwksCache: $this->jwksCache, logger: $this->logger, idTokenAlgorithms: $this->idTokenAlgorithms);
     }
     private static function safe(string $path): bool
     {

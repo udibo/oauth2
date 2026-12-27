@@ -13,8 +13,8 @@ class ClientTest < Minitest::Test
     assert_raises(ArgumentError) { Client.new(**OPTIONS, issuer: "") }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, issuer: "http://issuer.example") }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, issuer: "bad url") }
-    assert_raises(ArgumentError) { Client.new(**OPTIONS, timeout: 0) }
-    assert_raises(ArgumentError) { Client.new(**OPTIONS, timeout: Float::INFINITY) }
+    assert_raises(ArgumentError) { Client.new(**OPTIONS, timeout_seconds: 0) }
+    assert_raises(ArgumentError) { Client.new(**OPTIONS, timeout_seconds: Float::INFINITY) }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, client_secret: "plaintext") }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, client_secret: OAuth::Secret.new("")) }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, token_endpoint_auth_method: "client_secret_post") }

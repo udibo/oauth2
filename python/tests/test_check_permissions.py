@@ -87,7 +87,7 @@ async def test_omits_resource_for_the_credentials_own_scope() -> None:
 async def test_sends_the_request_with_a_deadline() -> None:
     transport = answering(OWN_SCOPE_RESULT)
     await check_permissions(ENDPOINT, "token-1", "posts:write", transport=transport)
-    assert transport.limits[0].timeout == REQUEST_TIMEOUT
+    assert transport.limits[0].timeout.total_seconds() == REQUEST_TIMEOUT
 
 
 async def test_unreachable_or_failing_endpoint_is_temporarily_unavailable() -> None:

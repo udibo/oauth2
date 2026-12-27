@@ -237,7 +237,7 @@ class Fixture:
     def short_lived_access_tokens(self, seconds: int = 1) -> None:
         """Issue access tokens that last ``seconds``, so the next API call refreshes them."""
         self.services.token_policy = default_token_policy(
-            access_token_lifetime=seconds, clock=self.clock
+            access_token_lifetime=timedelta(seconds=seconds), clock=self.clock
         )
 
     async def protected_session(self, bff: Bff, *, scope: Scope | None = None) -> str:

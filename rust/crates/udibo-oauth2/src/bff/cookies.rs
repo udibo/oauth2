@@ -39,6 +39,7 @@ impl SameSite {
 /// `__Secure-` prefix the other attributes contradict is refused when the
 /// store is built, instead of emitting a cookie every browser drops.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CookieOptions {
     /// The cookie name; a prefix-aware default when `None`.
     pub name: Option<String>,
@@ -51,6 +52,43 @@ pub struct CookieOptions {
     pub same_site: Option<SameSite>,
     /// The cookie domain; host-bound when `None` or empty.
     pub domain: Option<String>,
+}
+
+impl CookieOptions {
+    /// Set [`name`](Self::name), preserving the other options.
+    #[must_use]
+    pub fn with_name(mut self, value: Option<String>) -> Self {
+        self.name = value;
+        self
+    }
+
+    /// Set [`path`](Self::path), preserving the other options.
+    #[must_use]
+    pub fn with_path(mut self, value: Option<String>) -> Self {
+        self.path = value;
+        self
+    }
+
+    /// Set [`secure`](Self::secure), preserving the other options.
+    #[must_use]
+    pub fn with_secure(mut self, value: Option<bool>) -> Self {
+        self.secure = value;
+        self
+    }
+
+    /// Set [`same_site`](Self::same_site), preserving the other options.
+    #[must_use]
+    pub fn with_same_site(mut self, value: Option<SameSite>) -> Self {
+        self.same_site = value;
+        self
+    }
+
+    /// Set [`domain`](Self::domain), preserving the other options.
+    #[must_use]
+    pub fn with_domain(mut self, value: Option<String>) -> Self {
+        self.domain = value;
+        self
+    }
 }
 
 /// A cookie configuration no browser would accept.

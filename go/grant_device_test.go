@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -25,7 +26,7 @@ func (*deviceClients) LookupClient(_ context.Context, id string) (*oauth2.Regist
 func TestDeviceCodeGeneration(t *testing.T) {
 	t.Run("[contract:device-authorization-service/generatedevicecode-generateusercode-produce-unique-strings]", func(t *testing.T) {
 		store, _, now := memoryFixture(t)
-		server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Clock: now, Clients: &deviceClients{}, Tokens: store, DeviceCodes: store}, DeviceCode: &oauth2.DeviceCodeGrant{VerificationURI: "https://issuer.example/verify"}})
+		server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Clock: now, Clients: &deviceClients{}, Tokens: store, DeviceCodes: store}, DeviceCode: &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: "https://issuer.example/verify"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,6 +72,7 @@ func TestDeviceExchangeAfterStoreFailure(t *testing.T) {
 		commit       bool
 		first, retry string
 	}{
+		{"wrapped refusal", fmt.Errorf("store: %w", denied), false, "server_error", "slow_down"},
 		{"before commit", errors.New("storage unavailable"), false, "server_error", "slow_down"},
 		{"after commit", errors.New("ack lost"), true, "server_error", "invalid_grant"},
 		{"refused", denied, false, "invalid_scope", "invalid_grant"},

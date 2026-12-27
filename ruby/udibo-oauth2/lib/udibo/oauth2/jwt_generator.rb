@@ -9,18 +9,21 @@ module Udibo
       # @example
       #   keys = Udibo::OAuth2::StaticSigningKeyProvider.new([Udibo::OAuth2::SigningKey.generate])
       #   Udibo::OAuth2::JwtTokenGenerator.new(issuer: "https://issuer.example", signing_keys: keys)
-      def initialize(issuer:, signing_keys:, audience: nil, lifetime: DEFAULTS.fetch("access_token_lifetime"),
-                     max_token_bytes: DEFAULTS.fetch("max_access_token_bytes"), clock: Clock.new, user_claims: nil)
-        super()
+      def initialize(issuer:, signing_keys:, audience: nil, lifetime_seconds: DEFAULTS.fetch("access_token_lifetime"),
+                     max_token_bytes: DEFAULTS.fetch("max_access_token_bytes"), clock: Clock.new, user_claims: nil,
+                     random: SecureRandom, **removed)
+        raise ArgumentError, "unknown keyword. Use lifetime_seconds:" unless removed.empty?
+
+        super(random: random)
         raise ArgumentError, "signing keys required" unless signing_keys
         raise ArgumentError, "issuer required" unless issuer.is_a?(String) && !issuer.empty?
-        raise ArgumentError, "invalid lifetime" unless lifetime.is_a?(Integer) && lifetime.positive?
+        raise ArgumentError, "invalid lifetime" unless lifetime_seconds.is_a?(Integer) && lifetime_seconds.positive?
         raise ArgumentError, "invalid token size limit" unless max_token_bytes.is_a?(Numeric) && max_token_bytes.positive?
 
         @issuer = issuer.dup.freeze
         @keys = signing_keys
         @audience = audience&.dup&.freeze
-        @lifetime = lifetime
+        @lifetime = lifetime_seconds
         @limit = max_token_bytes
         @claims = user_claims
         @clock = clock
@@ -47,7 +50,7 @@ module Udibo
 
         payload = extra.except("scope", "scp", "act", "cnf").merge(
           "iss" => @issuer, "sub" => user ? user.id : client.id, "client_id" => client.id,
-          "aud" => resource || @audience || client.id, "iat" => now, "exp" => expiry, "jti" => SecureRandom.uuid
+          "aud" => resource || @audience || client.id, "iat" => now, "exp" => expiry, "jti" => (@random || SecureRandom).uuid
         )
         payload["scope"] = scope.to_s if scope&.any?
         payload["act"] = extensions["actor"] if extensions && extensions["actor"]

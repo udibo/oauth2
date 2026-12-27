@@ -3,6 +3,7 @@ package oauth2_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"sync"
 	"testing"
@@ -44,6 +45,7 @@ func TestGrantCodeExchangeRetry(t *testing.T) {
 		{"store refused", oauth2.CodeExchange{}, denied, false, false, "invalid_scope"},
 		{"store unavailable", oauth2.CodeExchange{}, outage, false, true, "temporarily_unavailable"},
 		{"server refusal", oauth2.CodeExchange{Kind: oauth2.Refused, Refusal: outage}, nil, false, true, "temporarily_unavailable"},
+		{"wrapped refusal", oauth2.CodeExchange{}, fmt.Errorf("store: %w", denied), false, true, "server_error"},
 		{"before commit", oauth2.CodeExchange{}, errors.New("connection lost"), false, true, "server_error"},
 		{"after commit", oauth2.CodeExchange{}, errors.New("connection lost"), true, false, "server_error"},
 	} {
