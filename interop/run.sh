@@ -28,20 +28,20 @@ cd "$work"
 npm ci --no-audit --no-fund --ignore-scripts
 case "$lang" in
   typescript) ;;
-  python) python3 -m venv env; env/bin/pip install 'udibo-oauth2==0.11.0' aiohttp ;;
+  python) python3 -m venv env; env/bin/pip install 'udibo-oauth2==0.11.1' aiohttp ;;
   java)
     mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.outputFile=cp
     javac -cp "$(cat cp)" Lab.java ;;
   ruby)
     openssl req -x509 -newkey rsa:2048 -nodes -keyout tls.key -out ports/lab.crt -days 1 -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost'
-    bash tool.sh ruby:3.4-slim gem install --install-dir /lab/gems udibo-oauth2 -v 0.10.0 --no-document ;;
-  php) bash tool.sh composer:2 composer require --no-interaction --no-plugins --no-scripts udibo/oauth2:0.8.0 nyholm/psr7 guzzlehttp/guzzle ;;
-  go) bash tool.sh golang:1.26 sh -ec 'cd go; go mod init example.org/lab; go get github.com/udibo/oauth2/go@v0.28.0; go build -o lab main.go' ;;
+    bash tool.sh ruby:3.4-slim gem install --install-dir /lab/gems udibo-oauth2 -v 0.10.1 --no-document ;;
+  php) bash tool.sh composer:2 composer require --no-interaction --no-plugins --no-scripts udibo/oauth2:0.9.0 udibo/http-error:0.1.1 nyholm/psr7 guzzlehttp/guzzle ;;
+  go) bash tool.sh golang:1.26 sh -ec 'cd go; go mod init example.org/lab; go get github.com/udibo/oauth2/go@v0.29.0; go build -o lab main.go' ;;
   rust) bash tool.sh rust:1.100-slim sh -ec 'cd rs; cargo build' ;;
   csharp)
     lang=cs
     mkdir -p ports/cs
-    bash tool.sh mcr.microsoft.com/dotnet/sdk:10.0 sh -ec 'cd cs; dotnet new console; dotnet add package Udibo.OAuth2 --version 0.6.1; cp ../lab.cs Program.cs; dotnet build' ;;
+    bash tool.sh mcr.microsoft.com/dotnet/sdk:10.0 sh -ec 'cd cs; dotnet new console; dotnet add package Udibo.OAuth2 --version "[0.7.0]"; dotnet add package Udibo.HttpError --version "[0.1.1]"; cp ../lab.cs Program.cs; dotnet build' ;;
   *) echo 'Expected typescript, python, java, ruby, php, go, rust or csharp' >&2; exit 2 ;;
 esac
 start() {
