@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- fix(ruby)!: preserve the refresh grant across narrower access requests (#1846)
+- refactor(ruby)!: label durations in seconds and reject legacy options (#1841)
+- feat(ruby)!: scope listeners, resolve resource servers and hide internal fixtures (#1834)
+
 ## 0.6.4
 
 - fix: retain permission check refusal metadata across seven clients (#1767)
