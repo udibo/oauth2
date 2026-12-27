@@ -47,8 +47,8 @@ const (
 // IdentityEventHook receives identity events. It must not block for long.
 type IdentityEventHook func(context.Context, IdentityEvent)
 
-// AccountLockoutPolicy reserves and releases attempts atomically for each user.
-type AccountLockoutPolicy interface {
+// AccountLockout reserves and releases attempts atomically for each user.
+type AccountLockout interface {
 	Status(context.Context, string) (LockoutStatus, error)
 	ReserveAttempt(context.Context, string) (LockoutStatus, error)
 	ReleaseAttempt(context.Context, string) error
@@ -64,7 +64,7 @@ func (s *Service[P, U]) emit(ctx context.Context, e IdentityEvent) {
 	s.o.OnEvent(ctx, e)
 }
 
-func (s *Service[P, U]) requireLimit(ctx context.Context, l *RateLimiter, key string, event IdentityEvent) error {
+func (s *Service[P, U]) requireLimit(ctx context.Context, l *DefaultRateLimiter, key string, event IdentityEvent) error {
 	if l == nil {
 		return nil
 	}

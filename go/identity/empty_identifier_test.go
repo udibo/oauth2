@@ -10,7 +10,7 @@ import (
 
 func TestEmptyIdentifierNamesNoAccountAndNeverReachesTheResolver(t *testing.T) {
 	users := newMemUsers()
-	hasher := identity.PasswordHasher{Iterations: 10}
+	hasher := identity.PBKDF2PasswordHasher{Iterations: 10}
 	resolved := 0
 	s, err := identity.NewService(identity.ServiceOptions[memProfile, memUser]{
 		Users: users, Passwords: hasher, Clock: time.Now,
