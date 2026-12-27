@@ -4,6 +4,8 @@
 
 OAuth 2.0 and OpenID Connect for Rust: a resource server that checks access tokens, a client and backend-for-frontend that sign users in, and an authorization server that issues tokens. It has the same protocol behavior as the [`@udibo/oauth2`](https://github.com/udibo/oauth2/tree/main/typescript) TypeScript package, proven by a shared conformance suite, and works with any framework through `http` types; [`udibo-oauth2-axum`](https://crates.io/crates/udibo-oauth2-axum) adds axum adapters.
 
+Before updating, follow the [0.x upgrade steps for Rust](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Test a Rust OAuth2 server in 20 lines
 
 A Rust OpenID Connect provider needs an issuer URL and signing keys.

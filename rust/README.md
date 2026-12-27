@@ -18,6 +18,8 @@ The crates are published on [crates.io](https://crates.io/crates/udibo-oauth2)
 and documented on [docs.rs](https://docs.rs/udibo-oauth2). They are still 0.x:
 a minor release may change the API before 1.0.
 
+Before updating, follow the [0.x upgrade steps for Rust](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Choose your path
 
 | Your application needs                      | Start here                                                                            |

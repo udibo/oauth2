@@ -1,9 +1,15 @@
-# Support extensible BFF options with builders
+# Update BFF options
 
 Construct `BffPaths`, `BffCookieOptions`, `CookieOptions`, `CsrfOptions`,
-`BackchannelLogout` and `RotatedCookieGrace` with defaults and the new builder
-methods or field assignments. For example, replace a paths literal with `let
-mut p = BffPaths::default(); p.login = path;`. Include `..` in patterns. Run
-`python3 codemods/bff.py file.rs` from rust/ to preview simple literal edits.
-Follow the dependency instructions in the script. Inspect aliases, macros,
-constants and non-default bases, then run rustfmt and tests.
+`BackchannelLogout` and `RotatedCookieGrace` with defaults and builder
+methods or field assignments. For example, replace
+`BffPaths { login: path, ..Default::default() }` with
+`BffPaths::default().with_login(path)`. Include `..` in patterns.
+
+For a preview from `rust/`, install `tree-sitter==0.27.0` and
+`tree-sitter-rust==0.24.2` in a Python environment, then run
+`python3 codemods/bff.py file.rs > proposed.rs`. Use it only where
+those six unqualified names refer to the library's types. Inspect
+aliases, macros, constants and non-default bases, then run `cargo fmt`
+and `cargo test`. This change affects construction and pattern matching.
+Keep existing cookie names, keys and settings.

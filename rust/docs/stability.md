@@ -4,6 +4,16 @@ How the Rust crates version, what counts as a breaking change, and which Rust
 versions and targets they support. Use it to decide when to upgrade and what to
 check when you do.
 
+## Upgrade an existing application
+
+For 0.10.0 through 0.12.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
+1. Replace [BFF option literals and patterns](../upgrades/bff-options.md).
+2. Wrap [session identifiers and TOTP bytes](../upgrades/held-secrets.md).
+3. Persist [refresh scope](../upgrades/refresh-scope.md) and test your store.
+
+Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
+
 ## Versioning
 
 The crates follow [semantic versioning](https://semver.org/) as Cargo applies

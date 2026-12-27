@@ -3,6 +3,8 @@
 Guides for the `udibo-oauth2` crates. Every Rust example in them compiles and
 runs in CI (`crates/udibo-oauth2-docs`), so they stay in step with the code.
 
+Updating an existing application? Follow the [Rust upgrade steps](stability.md#upgrade-an-existing-application).
+
 New here? The [quick start](quickstart.md) runs sign-in, a BFF and a
 protected API on your machine in a few minutes.
 
