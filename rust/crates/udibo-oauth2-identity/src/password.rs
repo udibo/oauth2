@@ -19,6 +19,11 @@ mod native;
 #[cfg(feature = "argon2")]
 pub use native::{Argon2idPasswordHasher, MixedPasswordHasher};
 
+#[cfg(all(feature = "argon2", test))]
+thread_local! {
+    pub(crate) static DERIVATIONS: std::cell::RefCell<Vec<(&'static str, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// The PBKDF2-SHA-256 iteration count new credentials are minted at, matching
 /// current OWASP guidance.
 pub const DEFAULT_PBKDF2_ITERATIONS: u32 = 600_000;
@@ -172,6 +177,8 @@ pub fn hash_password(password: &str, salt: &str, iterations: u32) -> String {
         return String::new();
     };
     let mut out = [0; 32];
+    #[cfg(all(feature = "argon2", test))]
+    DERIVATIONS.with_borrow_mut(|calls| calls.push(("pb", iterations.get())));
     crypto::pbkdf2(
         HashAlgorithm::Sha256,
         password.as_bytes(),

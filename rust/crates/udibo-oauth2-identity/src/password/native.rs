@@ -20,6 +20,8 @@ pub struct Argon2idPasswordHasher {
 
 impl Argon2idPasswordHasher {
     fn derive(&self, password: &str, salt: &[u8; 16], memory: u32) -> Option<String> {
+        #[cfg(test)]
+        super::DERIVATIONS.with_borrow_mut(|calls| calls.push(("argon", memory)));
         let params = Params::new(memory, 2, 1, Some(32)).ok()?;
         let _permit = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         let mut digest = [0; 32];
@@ -101,9 +103,13 @@ pub struct MixedPasswordHasher {
 }
 
 impl MixedPasswordHasher {
-    /// Retain a deployment's configured PBKDF2 work factor during migration.
+    /// Set the PBKDF2 work budget for verification and writing.
+    ///
+    /// # Panics
+    /// Panics if the configured budget exceeds 10,000,000 iterations.
     #[must_use]
     pub fn with_iterations(mut self, iterations: std::num::NonZeroU32) -> Self {
+        assert!(iterations.get() <= 10_000_000, "mixed PBKDF2 work limit");
         self.pb = self.pb.with_iterations(iterations);
         self
     }
@@ -123,23 +129,60 @@ impl MixedPasswordHasher {
             ..Self::default()
         }
     }
+
+    // The service hashes for unknown identifiers. Execute the same sequence on
+    // that path and when checking a stored row, including all supported profiles.
+    fn work(&self, password: &str, row: Option<&PasswordCredential>) -> (PasswordCredential, bool) {
+        let mut salt = [0; 16];
+        crypto::fill_random(&mut salt);
+        let text = hex(&salt);
+        let budget = self.pb.iterations();
+        let pb = row.and_then(|c| {
+            let n = match &c.params {
+                Some(p) if p.algorithm == PBKDF2_SHA256 && p.settings.is_none() => p.iterations,
+                None => super::LEGACY_PBKDF2_ITERATIONS,
+                _ => return None,
+            };
+            (1..=budget).contains(&n).then_some((c.salt.as_str(), n))
+        });
+        let (pb_salt, n) = pb.unwrap_or((&text, budget));
+        let mut digest = super::hash_password(password, pb_salt, n);
+        self.pb.spend_remaining_work(password, n);
+        let expected = row.map_or(
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            |c| c.hash.as_str(),
+        );
+        let mut matched = crypto::timing_safe_equal_string(&digest, expected) && pb.is_some();
+        let mut params = PasswordHashParams::new(PBKDF2_SHA256, budget);
+        let (raw, selected) = row
+            .and_then(Argon2idPasswordHasher::profile)
+            .unwrap_or((salt, 0));
+        for memory in [19456, 32768, 65536] {
+            let value = self
+                .argon
+                .derive(password, &raw, memory)
+                .unwrap_or_default();
+            if crypto::timing_safe_equal_string(&value, expected) && selected == memory {
+                matched = true;
+            }
+            if matches!(self.policy, Policy::Argon2id) && memory == 32768 {
+                digest = value;
+                params = PasswordHashParams::new("argon2id", 2);
+                params.settings = Some(SETTINGS.to_owned());
+            }
+        }
+        (PasswordCredential::new(digest, text, Some(params)), matched)
+    }
 }
 
 #[async_trait]
 impl PasswordHasher for MixedPasswordHasher {
     async fn hash(&self, password: &str) -> PasswordCredential {
-        match self.policy {
-            Policy::Argon2id => self.argon.hash(password).await,
-            _ => self.pb.hash(password).await,
-        }
+        self.work(password, None).0
     }
 
     async fn verify(&self, password: &str, c: &PasswordCredential) -> bool {
-        if c.params.as_ref().is_some_and(|p| p.algorithm == "argon2id") {
-            self.argon.verify(password, c).await
-        } else {
-            self.pb.verify(password, c).await
-        }
+        self.work(password, Some(c)).1
     }
 
     fn needs_rehash(&self, c: &PasswordCredential) -> bool {
@@ -159,6 +202,57 @@ impl PasswordHasher for MixedPasswordHasher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_profiles_and_limits() {
+        futures_executor::block_on(async {
+            let n = std::num::NonZeroU32::new(8).unwrap();
+            let forward = MixedPasswordHasher::write_argon2id().with_iterations(n);
+            for (memory, digest) in [
+                (
+                    19456,
+                    "794a6a97cb4276bbc583b3350b5e828d58b9422cf60d919f65960c202a162250",
+                ),
+                (
+                    65536,
+                    "2164bd90a0b24e5c4d0aa30035d9e48fb19f49707afd8c6809ac023674b55b0e",
+                ),
+            ] {
+                let mut params = PasswordHashParams::new("argon2id", 2);
+                params.settings = Some(format!("v=19,m={memory},p=1"));
+                let c = PasswordCredential::new(
+                    digest,
+                    "00112233445566778899aabbccddeeff",
+                    Some(params),
+                );
+                assert!(forward.verify("forest owl", &c).await);
+                assert_eq!(forward.needs_rehash(&c), memory == 19456);
+                let mut bad = c.clone();
+                bad.hash.pop();
+                assert!(!forward.argon.verify("forest owl", &bad).await);
+                let mut bad = c.clone();
+                bad.salt.make_ascii_uppercase();
+                assert!(!forward.argon.verify("forest owl", &bad).await);
+                let mut bad = c;
+                bad.params.as_mut().unwrap().settings = None;
+                assert!(!forward.argon.verify("forest owl", &bad).await);
+            }
+            let mut c = forward.pb.hash("example").await;
+            c.params.as_mut().unwrap().settings = Some("extra".to_owned());
+            assert!(!forward.pb.verify("example", &c).await);
+            c.params = Some(PasswordHashParams::new(PBKDF2_SHA256, 10_000_001));
+            super::super::DERIVATIONS.with_borrow_mut(Vec::clear);
+            assert!(!forward.pb.verify("example", &c).await);
+            super::super::DERIVATIONS.with_borrow(|calls| assert_eq!(calls, &[("pb", 8)]));
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "mixed PBKDF2 work limit")]
+    fn bounds_the_mixed_budget() {
+        let _ = MixedPasswordHasher::default()
+            .with_iterations(std::num::NonZeroU32::new(10_000_001).unwrap());
+    }
 
     #[test]
     fn mixed_rollback_preserves_argon_until_explicit_migration() {
