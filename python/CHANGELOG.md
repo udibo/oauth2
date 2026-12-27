@@ -86,6 +86,15 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.9.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.9.0) (2026-12-27)
+
+### Breaking changes
+
+- preserve the refresh grant across narrower access requests (#1851) (34f9032f)
+- require duration values and time local rate limits with a monotonic clock (#1838) (455f85fb)
+- require expiry by default for signed token exchange subjects (#1855) (38088f37)
+- wrap held session identifiers and generated key bytes (#1863) (741a1580)
+
 ## [0.8.3](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.3) (2026-12-26)
 
 ### Bug fixes
