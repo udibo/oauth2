@@ -19,7 +19,7 @@ final readonly class StoredSessionData
         return new self(new Secret(json_encode([
             'created' => $session->createdAt->format('Y-m-d\TH:i:s.uP'),
             'updated' => $session->updatedAt->format('Y-m-d\TH:i:s.uP'),
-            'issuer' => $session->issuer,'user' => $session->user,
+            'issuer' => $session->issuer,'user' => $session->userClaims(),
             'access' => $tokens->accessToken->expose(),'type' => $tokens->tokenType,
             'expires' => $tokens->accessTokenExpiresAt?->format('Y-m-d\TH:i:s.uP'),
             'scope' => $tokens->scope,'refresh' => $tokens->refreshToken?->expose(),

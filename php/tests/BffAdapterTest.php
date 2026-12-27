@@ -198,6 +198,25 @@ final class BffAdapterTest extends TestCase
             $this->refusal($invalid, InvalidArgumentException::class);
         }
     }
+    public function testCookieRestoresTheWrappedProviderSessionClaim(): void
+    {
+        $time = $this->clock->now();
+        $store = new EncryptedCookieSessionStore($this->key, 'app', $this->clock);
+        $reader = new Udibo\OAuth2\SealKey($this->key, 'udibo:oauth2:bff:session-cookie:v1:context:app');
+        $claims = (object) ['sid' => 'provider-id','sub' => 'user'];
+        foreach ([null, new Secret(str_repeat('x', 4000))] as $hint) {
+            $tokens = new TokenBundle(new Secret('access'), 'Bearer', idToken: $hint, providerSession: new Secret('provider-id'));
+            $cookie = $store->create(new SessionData($tokens, $time, $time, $claims))->expose();
+            $body = $reader->unsealJson($cookie)->data;
+            self::assertSame($claims->sid, $body->sid);
+            self::assertEquals($claims, $body->user);
+            $restored = $store->read($cookie);
+            self::assertTrue($restored->user->sid->matches('provider-id'));
+            self::assertEquals($claims, $restored->userClaims());
+            self::assertStringNotContainsString('provider-id', print_r($restored, true) . json_encode($restored));
+        }
+    }
+
     public function testCookieKeyRotationAndByteLimits(): void
     {
         $time = $this->clock->now();

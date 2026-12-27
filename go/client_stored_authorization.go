@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"time"
 )
 
 // A browser binding is a server-validated session secret. Combining it with
@@ -58,7 +59,7 @@ func (c *DirectClient) AuthorizeStoredWithOptions(ctx context.Context, store Aut
 	row := AuthRequestRecord{
 		Binding: key, Issuer: p.issuer, AlternateIssuer: p.alternateIssuer, RequireIssuer: new(p.requireIssuer),
 		CodeVerifier: secret(p.verifier), Scope: o.Scope.String(), MaxAge: p.maxAge, ReturnTo: o.ReturnTo, ReplacesSession: o.ReplacesSession,
-		CreatedAt: p.expires.Add(-c.options.AuthRequestTTL).UnixMilli(), ExpiresAt: new(p.expires.UnixMilli()),
+		CreatedAt: p.expires.Add(-c.options.AuthRequestTTL).Truncate(time.Millisecond), ExpiresAt: new(p.expires.Truncate(time.Millisecond)),
 	}
 	if o.ScopeForwarded != nil {
 		row.ScopeForwardedSet = true

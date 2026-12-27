@@ -40,6 +40,12 @@ func TestBrowserSessionFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			f := bfftest.TestSessions{Handler: h}
+			if _, err := f.Read(t.Context(), nil); err == nil {
+				t.Fatal("nil cookie accepted")
+			}
+			if _, err := f.CreateAuthenticated(t.Context(), bfftest.AuthenticatedSessionOptions{}); err == nil {
+				t.Fatal("missing token store accepted")
+			}
 			ctx := t.Context()
 			cookie, err := f.CreateAuthenticated(ctx, bfftest.AuthenticatedSessionOptions{Tokens: tokens, Subject: oauth2.GrantSubject{Client: client}, Claims: map[string]json.RawMessage{"name": json.RawMessage(`"Ada"`)}})
 			if err != nil {
