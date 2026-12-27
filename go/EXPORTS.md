@@ -145,7 +145,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `saveIssuedToken` | TokenStore.Save (atomic access and refresh pair) | Available |
 | `TokenRequest` | GrantRequest.Request and Form | Available |
 | `TokenRequestBinding` | GrantRequest.Confirmation | Available |
-| `AuthorizationCodeGrant` | AuthorizationCodeGrant (PKCE required for every authorization-code client) | Available |
+| `AuthorizationCodeGrant` | AuthorizationCodeGrant (PKCE required by default and always for public clients. PKCEOptional lets only confidential OpenID Connect clients use a nonce instead) | Available |
 | `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant hooks; confidential clients must authenticate at the token endpoint | Available |
 | `AuthorizationCodeGrantServices` | ServerServices and AuthorizationCodeStore | Available |
 | `CodeReuseEvent` | CodeReuseEvent | Available |

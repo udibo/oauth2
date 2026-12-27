@@ -49,7 +49,7 @@ const contractInputs: Record<string, string> = {
 const implemented: Record<string, string> = {
   PrivateNetworkRefusedError: "ErrPrivateNetworkRefused (errors.Is)",
   PasskeyUserVerification: "passkey.UserVerification",
-  AuthorizationCodeGrant: "AuthorizationCodeGrant (PKCE required for every authorization-code client)",
+  AuthorizationCodeGrant: "AuthorizationCodeGrant (PKCE required by default and always for public clients. PKCEOptional lets only confidential OpenID Connect clients use a nonce instead)",
   AuthorizationCodeGrantOptions: "AuthorizationCodeGrant hooks; confidential clients must authenticate at the token endpoint",
   DEFAULT_PROXY_FORWARD_HEADERS: "bff.DefaultProxyForwardHeaders", HonoBffProxyOptions: "bff.ProxyOptions and Options.ProxyBase",
   BoundedSessionStore: "bff.BoundedSessionStore", DEFAULT_SESSION_MAX_AGE_MS: "bff.DefaultSessionMaxAge",
