@@ -252,7 +252,7 @@ export class SessionStorageAuthRequestStorage implements AuthRequestStorage {
       const parsed = restoreAuthRequestRecord(
         JSON.parse(raw) as StoredAuthRequestRecord,
       );
-      if (this.#clock.now() - parsed.createdAt > this.#ttlMs) {
+      if (this.#clock.now() - parsed.createdAtMs > this.#ttlMs) {
         storage.removeItem(this.#keyPrefix + state);
         return null;
       }

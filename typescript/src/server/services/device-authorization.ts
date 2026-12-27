@@ -86,7 +86,7 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * Lifetime of device codes in seconds. RFC 8628 sets no default; 15–30
    * minutes is common.
    */
-  lifetime: number;
+  lifetimeSeconds: number;
 
   /**
    * Minimum polling interval in seconds, copied onto each new authorization
@@ -94,7 +94,7 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * with `slow_down` and adds 5 seconds to that authorization's interval
    * (RFC 8628 §3.5).
    */
-  interval: number;
+  intervalSeconds: number;
 
   /**
    * Generates a unique device code.

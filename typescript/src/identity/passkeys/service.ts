@@ -9,6 +9,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../../utils/_time-options.ts";
 import { enforces } from "../_options.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import {
@@ -179,14 +180,14 @@ export interface PasskeyChallenge {
    */
   userId?: string;
   /** Epoch milliseconds after which the challenge is refused. */
-  expiresAt: number;
+  expiresAtMs: number;
 }
 
 /**
  * App-owned, short-lived storage for ceremony challenges. {@link take} **must
  * be atomic** — read and delete in one step (Redis `GETDEL`, a `DELETE …
  * RETURNING`) — because that is what makes each challenge single-use under
- * concurrent submission. Expire entries yourself at or after `expiresAt`.
+ * concurrent submission. Expire entries yourself at or after `expiresAtMs`.
  */
 export interface PasskeyChallengeStore {
   /** Store a challenge under an unguessable ceremony id. */
@@ -973,12 +974,12 @@ export class PasskeyService {
   }
 
   async #putChallenge(
-    challenge: Omit<PasskeyChallenge, "expiresAt">,
+    challenge: Omit<PasskeyChallenge, "expiresAtMs">,
   ): Promise<string> {
     const ceremonyId = randomToken(32);
     await this.#challenges.put(ceremonyId, {
       ...challenge,
-      expiresAt: this.#clock.now() + this.#challengeTtlMs,
+      expiresAtMs: this.#clock.now() + this.#challengeTtlMs,
     });
     return ceremonyId;
   }
@@ -988,7 +989,10 @@ export class PasskeyService {
   ): Promise<PasskeyChallenge | undefined> {
     if (typeof ceremonyId !== "string" || ceremonyId === "") return undefined;
     const challenge = await this.#challenges.take(ceremonyId);
-    if (!challenge || challenge.expiresAt <= this.#clock.now())
+    if (challenge) rejectLegacyTime(challenge, "expiresAt", "Ms");
+    if (challenge && !Number.isFinite(challenge.expiresAtMs))
+      throw new TypeError("Expected finite expiresAtMs");
+    if (!challenge || challenge.expiresAtMs <= this.#clock.now())
       return undefined;
     return challenge;
   }
@@ -1555,7 +1559,7 @@ export class MemoryPasskeyChallengeStore implements PasskeyChallengeStore {
   put(ceremonyId: string, challenge: PasskeyChallenge): Promise<void> {
     const now = this.#clock.now();
     for (const [id, stored] of this.#challenges) {
-      if (stored.expiresAt <= now) this.#challenges.delete(id);
+      if (stored.expiresAtMs <= now) this.#challenges.delete(id);
     }
     this.#challenges.set(ceremonyId, { ...challenge });
     return Promise.resolve();

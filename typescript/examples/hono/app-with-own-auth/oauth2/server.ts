@@ -277,12 +277,12 @@ class SessionBoundDeviceService implements DeviceAuthorizationService<{
     this.#devices = devices;
   }
 
-  get lifetime(): number {
-    return this.#devices.lifetime;
+  get lifetimeSeconds(): number {
+    return this.#devices.lifetimeSeconds;
   }
 
-  get interval(): number {
-    return this.#devices.interval;
+  get intervalSeconds(): number {
+    return this.#devices.intervalSeconds;
   }
 
   generateDeviceCode(

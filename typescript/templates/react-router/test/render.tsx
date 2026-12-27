@@ -13,7 +13,7 @@ type StubRoutes = Parameters<typeof createRoutesStub>[0];
 export const signedOut: SessionState = {
   isAuthenticated: false,
   user: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 };
 
@@ -27,7 +27,7 @@ export function signedIn(
   return {
     isAuthenticated: true,
     user: user as SessionState["user"],
-    sessionExpiresIn: 900,
+    sessionExpiresInSeconds: 900,
     logoutUrl: "/auth/logout",
   };
 }

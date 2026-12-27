@@ -1,3 +1,4 @@
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { InvalidRequestError } from "../errors.ts";
 import type {
   AuthenticationContext,
@@ -82,7 +83,7 @@ export function parseAuthenticationRequest(
   }
   return Object.freeze({
     prompt: Object.freeze(prompt),
-    ...(rawMaxAge === undefined ? {} : { maxAge: Number(rawMaxAge) }),
+    ...(rawMaxAge === undefined ? {} : { maxAgeSeconds: Number(rawMaxAge) }),
     acrValues: Object.freeze(spaceDelimited(params.get("acr_values"))),
   });
 }
@@ -96,14 +97,15 @@ export function authenticationShortfall(
   outcome: AuthenticationOutcome,
   now: number,
 ): string | undefined {
+  rejectLegacyTime(request, "maxAge");
   const reauthenticated = outcome.reauthenticated === true;
   if (request.prompt.includes("login") && !reauthenticated) {
     return "prompt=login requires the user to authenticate again";
   }
-  if (request.maxAge === 0 && !reauthenticated) {
+  if (request.maxAgeSeconds === 0 && !reauthenticated) {
     return "max_age=0 requires the user to authenticate again";
   }
-  if (request.maxAge === undefined) return undefined;
+  if (request.maxAgeSeconds === undefined) return undefined;
   const authTime = outcome.authenticationContext?.auth_time;
   if (typeof authTime !== "number" || !Number.isFinite(authTime)) {
     return "max_age requires the time the user authenticated";
@@ -112,7 +114,7 @@ export function authenticationShortfall(
   if (age < -MAX_AUTH_TIME_SKEW_SECONDS) {
     return "the user's authentication time is in the future";
   }
-  if (request.maxAge > 0 && age > request.maxAge) {
+  if (request.maxAgeSeconds > 0 && age > request.maxAgeSeconds) {
     return "the user's last authentication is older than max_age";
   }
   return undefined;
@@ -140,7 +142,7 @@ export function authenticationShortfall(
  *
  * const now = Date.now();
  * const fresh = satisfiesAuthenticationRequest(
- *   { prompt: [], maxAge: 300, acrValues: [] },
+ *   { prompt: [], maxAgeSeconds: 300, acrValues: [] },
  *   { authenticationContext: { auth_time: Math.floor(now / 1000) } },
  *   now,
  * );

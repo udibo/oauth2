@@ -150,7 +150,7 @@ function signedInDirectClient(options: {
   tokenStorage.set({
     accessToken: new Secret("at-1"),
     tokenType: "Bearer",
-    accessTokenExpiresAt: Date.now() + 3_600_000,
+    accessTokenExpiresAtMs: Date.now() + 3_600_000,
     idToken: new Secret(unsignedIdToken(options.idTokenClaims)),
   });
   const userInfoRequests: Request[] = [];
@@ -643,7 +643,7 @@ describe("useAuthorization under OAuth2Provider", () => {
   it("waits for a usable access token before reading UserInfo", async () => {
     const client = createMockDirectClient({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     using userInfo = vi
       .spyOn(client, "getUserInfo")
@@ -849,7 +849,7 @@ describe("MockOAuth2Provider + useOAuth2", () => {
       probe.resolve({
         isAuthenticated: true,
         user: { sub: "u-second" },
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       });
       await probe.promise;
@@ -1227,7 +1227,7 @@ describe("OAuth2Provider renew timer", () => {
     using time = new FakeTime();
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 120,
+      sessionExpiresInSeconds: 120,
     });
     await act(async () => {
       render(
@@ -1248,7 +1248,7 @@ describe("OAuth2Provider renew timer", () => {
     using time = new FakeTime();
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 120,
+      sessionExpiresInSeconds: 120,
     });
     await act(async () => {
       render(
@@ -1270,7 +1270,7 @@ describe("OAuth2Provider renew timer", () => {
 
   it("arms after an interactive login, whose event carries the expiry", async () => {
     using time = new FakeTime();
-    const client = createMockOAuth2Client({ sessionExpiresIn: 120 });
+    const client = createMockOAuth2Client({ sessionExpiresInSeconds: 120 });
     await act(async () => {
       render(
         <OAuth2Provider client={client} initialState={{ user: null }}>
@@ -1315,7 +1315,7 @@ describe("OAuth2Provider renew timer", () => {
 
   it("schedules nothing while signed out", async () => {
     using time = new FakeTime();
-    const client = createMockOAuth2Client({ sessionExpiresIn: 120 });
+    const client = createMockOAuth2Client({ sessionExpiresInSeconds: 120 });
     await act(async () => {
       render(
         <OAuth2Provider client={client}>
@@ -1333,7 +1333,7 @@ describe("OAuth2Provider renew timer", () => {
     using time = new FakeTime();
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 120,
+      sessionExpiresInSeconds: 120,
     });
     await act(async () => {
       render(
@@ -1360,7 +1360,7 @@ describe("OAuth2Provider renew timer", () => {
     using time = new FakeTime();
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1385,7 +1385,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1415,7 +1415,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1451,7 +1451,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1484,7 +1484,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1516,7 +1516,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1555,15 +1555,15 @@ describe("OAuth2Provider renew timer", () => {
     const seeded = {
       isAuthenticated: true,
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     };
     const first = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     const second = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     const tree = (client: typeof first): ReactNode => (
       <OAuth2Provider client={client} initialState={seeded}>
@@ -1597,7 +1597,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 20,
+      sessionExpiresInSeconds: 20,
     });
     await act(async () => {
       render(
@@ -1624,7 +1624,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0.999);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 20,
+      sessionExpiresInSeconds: 20,
     });
     await act(async () => {
       render(
@@ -1652,7 +1652,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 130,
+      sessionExpiresInSeconds: 130,
     });
     await act(async () => {
       render(
@@ -1677,7 +1677,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 3_000_000,
+      sessionExpiresInSeconds: 3_000_000,
     });
     await act(async () => {
       render(
@@ -1705,7 +1705,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 40,
+      sessionExpiresInSeconds: 40,
     });
     await act(async () => {
       render(
@@ -1730,7 +1730,7 @@ describe("OAuth2Provider renew timer", () => {
     using _random = vi.spyOn(Math, "random").mockReturnValue(0);
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 120,
+      sessionExpiresInSeconds: 120,
     });
     await act(async () => {
       render(
@@ -1763,7 +1763,7 @@ describe("OAuth2Provider renew timer", () => {
     using time = new FakeTime();
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 0,
+      sessionExpiresInSeconds: 0,
     });
     await act(async () => {
       render(
@@ -1784,7 +1784,7 @@ describe("OAuth2Provider renew timer", () => {
     using time = new FakeTime();
     const client = createMockOAuth2Client({
       user: { sub: "u1" },
-      sessionExpiresIn: 120,
+      sessionExpiresInSeconds: 120,
     });
     let unmount = () => {};
     await act(async () => {

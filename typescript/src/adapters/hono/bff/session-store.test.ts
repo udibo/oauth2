@@ -30,8 +30,8 @@ function makeSessionData(overrides: Partial<SessionData> = {}): SessionData {
     },
     refreshToken: new Secret("r1"),
     user: { sub: "u1" },
-    createdAt: now,
-    updatedAt: now,
+    createdAtMs: now,
+    updatedAtMs: now,
     ...overrides,
   };
 }
@@ -302,8 +302,8 @@ describe("EncryptedCookieSessionStore keyContext", () => {
       },
       refreshToken: new Secret("r1"),
       user: { sub: "u1" },
-      createdAt: FIXTURE_SEALED_AT,
-      updatedAt: FIXTURE_SEALED_AT,
+      createdAtMs: FIXTURE_SEALED_AT,
+      updatedAtMs: FIXTURE_SEALED_AT,
     });
   });
 

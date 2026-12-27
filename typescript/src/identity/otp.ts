@@ -18,6 +18,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { enforces, positiveInteger, positiveMs } from "./_options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
@@ -63,7 +64,7 @@ export interface OtpRecord {
   /** Hash of the raw code (opaque to the store; the service computes it). */
   codeHash: string;
   /** Expiry, epoch ms. */
-  expiresAt: number;
+  expiresAtMs: number;
   /**
    * Verification attempts recorded so far — every checked attempt, counted
    * before the code is compared, not only the wrong ones.
@@ -75,7 +76,7 @@ export interface OtpRecord {
    */
   maxAttempts: number;
   /** Created, epoch ms. */
-  createdAt: number;
+  createdAtMs: number;
 }
 
 /**
@@ -87,8 +88,8 @@ export interface OtpStore {
   /** Persist a new active record. */
   create(record: OtpRecord): Promise<void>;
   /**
-   * The active record with the greatest `createdAt` for `(email, purpose)`, or
-   * `null` — ordered by `createdAt`, never by insertion, since `consume`
+   * The active record with the greatest `createdAtMs` for `(email, purpose)`, or
+   * `null` — ordered by `createdAtMs`, never by insertion, since `consume`
    * retires records by the same field. Must still return an expired record —
    * the service reports expiry itself.
    */
@@ -187,7 +188,7 @@ export interface RequestOtpOptions {
 /** What {@link EmailOtpService.request} returns after storing + delivering. */
 export interface RequestedOtp {
   /** When the code expires, epoch ms. */
-  expiresAt: number;
+  expiresAtMs: number;
   /**
    * The stored record's id — pass it to
    * {@link EmailOtpService.invalidateCode} to drop exactly this code.
@@ -337,13 +338,13 @@ export class EmailOtpService {
       purpose,
       subject: options.subject,
       codeHash: await hashOtpCode(email, purpose, code),
-      expiresAt,
+      expiresAtMs: expiresAt,
       attempts: 0,
       maxAttempts: this.#maxAttempts,
-      createdAt: now,
+      createdAtMs: now,
     });
     await options.onDeliver(new Secret(code), expiresAt, id);
-    return { expiresAt, id };
+    return { expiresAtMs: expiresAt, id };
   }
 
   /**
@@ -392,7 +393,10 @@ export class EmailOtpService {
       timingSafeEqualString(submittedHash, submittedHash);
       return { status: "invalid" };
     }
-    if (record.expiresAt <= this.#clock.now()) return { status: "expired" };
+    rejectLegacyTime(record, "expiresAt", "Ms");
+    if (!Number.isFinite(record.expiresAtMs))
+      throw new TypeError("Expected finite expiresAtMs");
+    if (record.expiresAtMs <= this.#clock.now()) return { status: "expired" };
 
     const attempts = await this.#store.recordAttempt(record.id);
     if (attempts > record.maxAttempts) {
@@ -428,7 +432,7 @@ export class MemoryOtpStore implements OtpStore {
   }
 
   /**
-   * The active record with the greatest `createdAt` for `(email, purpose)`,
+   * The active record with the greatest `createdAtMs` for `(email, purpose)`,
    * expired or not; else `null`.
    */
   findActive(email: string, purpose: string): Promise<OtpRecord | null> {
@@ -439,7 +443,7 @@ export class MemoryOtpStore implements OtpStore {
         record &&
         record.email === email &&
         record.purpose === purpose &&
-        (!latest || record.createdAt >= latest.createdAt)
+        (!latest || record.createdAtMs >= latest.createdAtMs)
       ) {
         latest = record;
       }
@@ -469,7 +473,7 @@ export class MemoryOtpStore implements OtpStore {
         record &&
         record.email === claimed.email &&
         record.purpose === claimed.purpose &&
-        record.createdAt <= claimed.createdAt
+        record.createdAtMs <= claimed.createdAtMs
       ) {
         this.#active.delete(activeId);
       }
