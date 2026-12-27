@@ -36,7 +36,7 @@ export const OAUTH2_CONTEXT_KEY = "@udibo/oauth2" as const;
  * `Request` satisfies it, so handlers accept either without a dependency on
  * `express` or its types.
  */
-export interface ExpressRequestLike extends IncomingMessage {
+export interface ExpressRequest extends IncomingMessage {
   /** The URL as received, before any mount path was stripped. */
   originalUrl?: string;
   /**
@@ -55,7 +55,7 @@ export interface ExpressRequestLike extends IncomingMessage {
 }
 
 /** The parts of an Express response the adapters write. */
-export interface ExpressResponseLike extends ServerResponse {
+export interface ExpressResponse extends ServerResponse {
   /** Express's per-request locals, where `protect` stores its context. */
   locals: Record<string, unknown>;
 }
@@ -65,8 +65,8 @@ export type ExpressNextFunction = (error?: unknown) => void;
 
 /** A middleware or route handler Express can mount. */
 export type ExpressMiddleware<
-  Req extends ExpressRequestLike = ExpressRequestLike,
-  Res extends ExpressResponseLike = ExpressResponseLike,
+  Req extends ExpressRequest = ExpressRequest,
+  Res extends ExpressResponse = ExpressResponse,
 > = (req: Req, res: Res, next: ExpressNextFunction) => void;
 
 /**
@@ -96,7 +96,7 @@ const DOTTED_HOST = /^[^/?#@\\]*(?:\.|%2e)(?::\d*)?$/;
  * `stream`, when a body parser already read the body.
  */
 export function toFetchRequest(
-  req: ExpressRequestLike,
+  req: ExpressRequest,
   source: BodySource,
 ): Request {
   const method = req.method ?? "GET";
@@ -158,7 +158,7 @@ function hostHeaderCount(rawHeaders: string[]): number {
   return count;
 }
 
-function requestUrl(req: ExpressRequestLike): URL {
+function requestUrl(req: ExpressRequest): URL {
   const host = req.headers.host?.toLowerCase();
   if (!host) throw new Error("The request has no Host header.");
   if (hostHeaderCount(req.rawHeaders) > 1) {
@@ -205,7 +205,7 @@ function isPlainPath(target: string): boolean {
   );
 }
 
-function parsedFormBody(req: ExpressRequestLike): string | null {
+function parsedFormBody(req: ExpressRequest): string | null {
   if (!req.readableEnded) return null;
   if (!req.headers["content-type"]?.includes(FORM_TYPE)) return null;
   const { body } = req;
@@ -263,8 +263,8 @@ export function writeResponseHeaders(
  * OAuth2 error is answered with it, unless `server` has `throwOnError` set.
  */
 export function fetchHandler<
-  Req extends ExpressRequestLike,
-  Res extends ExpressResponseLike,
+  Req extends ExpressRequest,
+  Res extends ExpressResponse,
 >(
   server: { readonly throwOnError: boolean },
   handle: (request: Request, req: Req, res: Res) => Promise<Response>,
@@ -375,7 +375,7 @@ function assertingMiddleware<App extends OAuth2Types>(
  */
 export function authenticateExpressRequest<App extends OAuth2Types>(
   server: ResourceServer<App>,
-  req: ExpressRequestLike | Request,
+  req: ExpressRequest | Request,
   requiredScope?: Scope,
 ): Promise<AuthenticatedContext<App>> {
   if (!(req instanceof Request)) {
@@ -408,7 +408,7 @@ function baseAuthenticate<App extends OAuth2Types>(
  * `adapterName`.
  */
 export function readContext<App extends OAuth2Types>(
-  res: ExpressResponseLike,
+  res: ExpressResponse,
   adapterName: string,
 ): AuthenticatedContext<App> {
   const context = res.locals[OAUTH2_CONTEXT_KEY] as

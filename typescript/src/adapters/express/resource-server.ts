@@ -46,16 +46,16 @@ import {
   createRequireMiddleware,
   createRequireScopeMiddleware,
   type ExpressMiddleware,
-  type ExpressRequestLike,
-  type ExpressResponseLike,
+  type ExpressRequest,
+  type ExpressResponse,
   readContext,
 } from "./_common.ts";
 
 export {
   type ExpressMiddleware,
   type ExpressNextFunction,
-  type ExpressRequestLike,
-  type ExpressResponseLike,
+  type ExpressRequest,
+  type ExpressResponse,
   OAUTH2_CONTEXT_KEY,
 } from "./_common.ts";
 
@@ -128,7 +128,7 @@ class ExpressResourceServerClass<
    * {@link ResourceServer.handleAuthError} to convert to a response.
    */
   override authenticate(
-    req: ExpressRequestLike | Request,
+    req: ExpressRequest | Request,
     requiredScope?: Scope,
   ): Promise<AuthenticatedContext<App>> {
     return authenticateExpressRequest(this, req, requiredScope);
@@ -140,7 +140,7 @@ class ExpressResourceServerClass<
    *
    * @throws {Error} If `protect` did not run first for this request.
    */
-  getContext(res: ExpressResponseLike): AuthenticatedContext<App> {
+  getContext(res: ExpressResponse): AuthenticatedContext<App> {
     return readContext<App>(res, "ExpressResourceServer");
   }
 }
