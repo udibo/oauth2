@@ -2033,6 +2033,39 @@ describe("IdentityService password rehash on sign-in", () => {
     return { user, credential };
   }
 
+  it("upgrades only on success, survives a reader rollback and reverses only by request", async () => {
+    const { store, creds } = makeStore();
+    const { user, credential } = await seedLegacyUser(store);
+    const signIn = (passwords: PasswordHasher, password = "hunter2hunter2") =>
+      serviceWithoutSignInFloor({ users: store, passwords }).signIn({
+        identifier: "a@b.co",
+        password,
+      });
+    if (typeof (await import("node:crypto")).argon2 !== "function") {
+      expect(() => PasswordIdentityService.mixed()).toThrow("Node 24.7");
+      expect((await signIn(new PasswordIdentityService()))?.id).toBe(user.id);
+      return;
+    }
+    const forward = PasswordIdentityService.mixed({ write: "argon2id" });
+    expect(await signIn(forward, "incorrect")).toBeNull();
+    expect(creds.get(user.id)).toStrictEqual(credential);
+    expect((await signIn(forward))?.id).toBe(user.id);
+    const upgraded = creds.get(user.id);
+    expect(upgraded?.params?.algorithm).toBe("argon2id");
+    expect(await signIn(forward, "incorrect")).toBeNull();
+    expect((await signIn(PasswordIdentityService.mixed()))?.id).toBe(user.id);
+    expect(creds.get(user.id)).toStrictEqual(upgraded);
+    expect(
+      (
+        await signIn(
+          PasswordIdentityService.mixed({ migrateFromArgon2id: true }),
+        )
+      )?.id,
+    ).toBe(user.id);
+    expect(creds.get(user.id)?.params?.algorithm).toBe(PBKDF2_SHA256);
+    expect((await signIn(new PasswordIdentityService()))?.id).toBe(user.id);
+  });
+
   it("verifies a credential stored without params against the original work factor", async () => {
     const { store } = makeStore();
     const { user } = await seedLegacyUser(store);

@@ -1077,6 +1077,7 @@ function sameCredential(
     a.salt === b.salt &&
     a.params?.algorithm === b.params?.algorithm &&
     a.params?.iterations === b.params?.iterations &&
+    (a.params?.settings ?? null) === (b.params?.settings ?? null) &&
     (a.params === undefined) === (b.params === undefined)
   );
 }
@@ -1470,12 +1471,7 @@ const OPS: Record<string, Op> = {
     const credential = record?.credential;
     return {
       has_credential: credential !== undefined,
-      credential_params: credential?.params
-        ? {
-            algorithm: credential.params.algorithm,
-            iterations: credential.params.iterations,
-          }
-        : null,
+      credential_params: credential?.params ? { ...credential.params } : null,
       legacy: record?.legacy !== null && record?.legacy !== undefined,
       verified: record?.verified ?? false,
     };

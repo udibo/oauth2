@@ -171,6 +171,14 @@ export function runIdentityUserStoreContractTests<U extends IdentityUser>(
           ...ORIGINAL,
           params: { algorithm: "pbkdf2-sha256", iterations: 600_001 },
         },
+        {
+          ...ORIGINAL,
+          params: {
+            algorithm: "pbkdf2-sha256",
+            iterations: 600_000,
+            settings: "changed",
+          },
+        },
         { hash: ORIGINAL.hash, salt: ORIGINAL.salt },
       ];
       for (const expected of mismatches) {

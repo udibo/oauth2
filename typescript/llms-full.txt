@@ -5133,31 +5133,27 @@ lost to a reset or a change to a different password is rejected.
 Measure hashing and verification on your deployment hardware and choose a work
 factor consistent with your security and latency requirements.
 
-**Bring your own hasher.** `passwords` is typed as `PasswordHasher`, not as
-the concrete class, so argon2id or scrypt from your own dependency drops in:
+**Choosing a native format.** Prefer Argon2id for new deployments on Node
+24.7 or later. The built-in Node crypto implementation runs asynchronously.
+Use PBKDF2-SHA-256 with an appropriately validated provider where FIPS rules
+apply. Algorithm choice alone does not establish compliance.
 
-Add this adapter to your password module where you define `argon2id`
-and `isBelowPolicy`. The wrapper must produce and verify a
-`PasswordCredential` using your application's hashing policy.
+First pass `PasswordIdentityService.mixed()` to every server. This keeps
+PBKDF2 writes and reads both formats. Once every server and the rollback
+release can read both, pass `PasswordIdentityService.mixed({ write: "argon2id" })`.
+New credentials use 32 MiB, two passes and one lane. Existing PBKDF2
+credentials move on successful sign-in. Returning to `mixed()` stops new
+Argon2id writes and preserves those already made. Only use
+`mixed({ migrateFromArgon2id: true })` to move them back deliberately.
 
-```ts ignore
-import type {
-  PasswordCredential,
-  PasswordHasher,
-} from "@udibo/oauth2/identity";
-
-const argon2: PasswordHasher = {
-  hash: (password) => argon2id.hash(password),
-  verify: (password, credential) => argon2id.verify(password, credential),
-  needsRehash: (credential: PasswordCredential) => isBelowPolicy(credential),
-};
-```
-
-Implement `hash`, `verify` and `needsRehash`; return `true` from `needsRehash`
-for a credential minted with outdated settings, and the service re-hashes the
-just-verified password through the store's `replaceCredential`. Return `false`
-to never rehash. This is the answer to "the package only ships
-PBKDF2" — PBKDF2 is the zero-dependency floor, not a ceiling.
+Preserve `params.settings` exactly. Native Argon2id stores
+`v=19,m=32768,p=1` there and records the pass count in `iterations`.
+The reader also accepts 19456 and 65536 KiB at the same version, pass count
+and parallelism. The salt represents 16 raw bytes in hex. PBKDF2 uses the
+salt text as written. The PBKDF2 reader accepts up to 10 million iterations
+or the configured writer cost if higher. Reuse the hasher to limit active work to two calls per
+algorithm. Rate limit requests before lookup and set the failed-sign-in floor
+above your slowest refusal including queue time.
 
 Construct it explicitly only when something else needs the same hasher — for
 example a legacy sign-in path you're migrating:
