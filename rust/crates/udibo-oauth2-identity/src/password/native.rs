@@ -101,6 +101,13 @@ pub struct MixedPasswordHasher {
 }
 
 impl MixedPasswordHasher {
+    /// Retain a deployment's configured PBKDF2 work factor during migration.
+    #[must_use]
+    pub fn with_iterations(mut self, iterations: std::num::NonZeroU32) -> Self {
+        self.pb = self.pb.with_iterations(iterations);
+        self
+    }
+
     /// Write Argon2id and migrate verified PBKDF2 credentials.
     pub fn write_argon2id() -> Self {
         Self {
