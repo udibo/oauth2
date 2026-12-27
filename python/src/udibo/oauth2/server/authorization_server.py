@@ -78,6 +78,7 @@ from udibo.oauth2.scope import Scope, ScopePredicate
 from udibo.oauth2.secret import is_secret_placeholder
 from udibo.oauth2.server._asgi_routes import AuthorizationServerApp
 from udibo.oauth2.server._claims import actor_json, check_clock_skew, copy_actor, resolve
+from udibo.oauth2.server._code_request import validate_code_request
 from udibo.oauth2.server._endpoint import (
     NO_STORE,
     fixed_answer,
@@ -113,7 +114,6 @@ from udibo.oauth2.server.dpop import (
 )
 from udibo.oauth2.server.grants.authorization_code import (
     AuthorizationCodeGrant,
-    _validate_code_request,
 )
 from udibo.oauth2.server.grants.grant import (
     Grant,
@@ -1460,7 +1460,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             raise UnsupportedResponseTypeError("response_type not supported")
         requested_scope = parse_scope(params.scope)
         self._assert_scope_supported(requested_scope, context.scopes_supported)
-        await _validate_code_request(
+        await validate_code_request(
             grant,
             services.client_service,
             client_id=client.id,
