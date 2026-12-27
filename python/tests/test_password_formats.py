@@ -53,6 +53,8 @@ async def test_failed_sign_in_work(write: bool) -> None:
         ("missing", None),
         ("none", None),
         ("pb", old),
+        ("low", replace(old, params=PasswordHashParams(algorithm="pbkdf2-sha256", iterations=3))),
+        ("over", replace(old, params=PasswordHashParams(algorithm="pbkdf2-sha256", iterations=9))),
         ("argon", argon),
         ("invalid", replace(argon, salt="bad")),
         ("unknown", replace(old, params=PasswordHashParams(algorithm="unknown", iterations=9))),
@@ -65,13 +67,14 @@ async def test_failed_sign_in_work(write: bool) -> None:
         with patch.object(kdf, "hash_password", wraps=kdf.hash_password) as pb:
             identifier = "missing@example.test" if name == "missing" else "owl@example.test"
             assert await service.sign_in(identifier=identifier, password="wrong") is None
-            assert [c.args[2] for c in pb.call_args_list] == [8, 1]
+            assert [c.args[2] for c in pb.call_args_list] == ([3, 6] if name == "low" else [8, 1])
             assert [c.args[2:5] for c in memory.call_args_list] == [
                 (2, m, 1) for m in (19456, 32768, 65536)
             ]
 
 
 async def test_supported_profiles_and_stored_limits() -> None:
+    single = kdf.Argon2idPasswordHasher()
     forward = MixedPasswordHasher(write_argon2id=True, iterations=2)
     for memory, digest in (
         (19456, "794a6a97cb4276bbc583b3350b5e828d58b9422cf60d919f65960c202a162250"),
@@ -85,12 +88,15 @@ async def test_supported_profiles_and_stored_limits() -> None:
         )
         assert await forward.verify("forest owl", row)
         assert forward.needs_rehash(row) == (memory == 19456)
+        assert await single.verify("forest owl", row)
+        assert single.needs_rehash(row) == (memory == 19456)
     for bad in (
         replace(row, hash="abcd"),
         replace(row, salt="Z" * 32),
         replace(row, params=replace(params, settings=None)),
     ):
         assert not await forward.verify("forest owl", bad)
+        assert not await single.verify("forest owl", bad)
     pb = Pbkdf2PasswordHasher(iterations=2)
     credential = await pb.hash("valid")
     assert credential.params is not None
@@ -105,3 +111,10 @@ async def test_supported_profiles_and_stored_limits() -> None:
             assert derive.call_args.args[2] == (n if n == 10_000_000 else 2)
     with pytest.raises(ValueError, match="budget"):
         MixedPasswordHasher(iterations=10_000_001)
+
+
+def test_missing_optional_provider_is_a_configuration_error() -> None:
+    with patch.dict("sys.modules", {"argon2.low_level": None}):
+        with pytest.raises(ImportError, match="identity"):
+            MixedPasswordHasher()
+        assert Pbkdf2PasswordHasher().iterations == 600_000
