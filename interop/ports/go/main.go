@@ -47,11 +47,7 @@ func main() {
 	must(e)
 	_, e = c.Discover(ctx)
 	must(e)
-	scope := "openid profile email"
-	if n != "kc" {
-		scope += " offline_access"
-	}
-	s, e := o.ParseScope(scope)
+	s, e := o.ParseScope(os.Args[3])
 	must(e)
 	params := map[string]string{}
 	if n == "op" {
@@ -86,7 +82,14 @@ func main() {
 	check(ask("api "+n+" "+t.AccessToken.Expose()) == "ok", "HTTP OK")
 	url, e := c.EndSessionURL(ctx, "http://127.0.0.1:9100/done", t.IDToken.Expose())
 	must(e)
+	if os.Args[4] == "switch" {
+		must(c.Revoke(ctx, t.RefreshToken.Expose(), "refresh_token"))
+		t = nil
+	}
 	check(strings.HasSuffix(ask(url), "/done"), "logout OK")
+	if os.Args[4] == "switch" {
+		return
+	}
 	ask("rotate " + n)
 	check(kid != strings.Split(login().IDToken.Expose(), ".")[0], "keys OK")
 }

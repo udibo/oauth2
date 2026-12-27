@@ -1,31 +1,23 @@
-import subprocess, sys, asyncio, json, base64
+import sys, asyncio, json, base64
 from urllib.parse import urlsplit
 from udibo.oauth2.client import *
 from udibo.oauth2.server.introspection_token_reader import IntrospectionTokenReader
 from udibo.oauth2.transport import AiohttpTransport
 
-b = subprocess.Popen(
-    ["node", "bridge.mjs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
-)
-
 
 def ask(line):
-    print(line, file=b.stdin, flush=True)
-    return b.stdout.readline().strip()
+    print(line, flush=True)
+    return input()
 
 
-async def run(n):
-    issuer = (
-        "http://127.0.0.1:"
-        + dict(kc="9101/realms/lab", op="9102", hydra="4444/", dex="9103")[n]
-    )
+async def run(n, issuer, scope, mode):
     rt, ts = MemoryRefreshTokenStorage(), MemoryTokenStorage()
     async with DirectClient(
         client_id="lab",
         client_secret="lab-secret",
         issuer=issuer,
         redirect_uri="http://127.0.0.1:9100/cb",
-        scope="openid profile email" + ("" if n == "kc" else " offline_access"),
+        scope=scope,
         allow_insecure_endpoints=True,
         auth_request_storage=MemoryAuthRequestStorage(),
         refresh_token_storage=rt,
@@ -67,12 +59,12 @@ async def run(n):
         print(n, "api")
         end = (await c.logout(return_to="http://127.0.0.1:9100/done")).url
         assert end and ask(end).endswith("/done")
+        if mode == "switch":
+            assert not await ts.get() and not await rt.get()
+            return
         assert ask("rotate " + n) == "ok"
         assert await login() != kid
         print(n, "keys OK")
 
 
-for n in sys.argv[1:]:
-    asyncio.run(run(n))
-b.stdin.close()
-assert b.wait() == 0
+asyncio.run(run(*sys.argv[1:]))

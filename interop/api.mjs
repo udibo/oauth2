@@ -1,6 +1,7 @@
 import http from "node:http";
 import { ResourceServer, IntrospectionTokenReader } from "@udibo/oauth2/server/resource";
 const endpoints = {
+  udibo: "9104/introspect",
   kc: "9101/realms/lab/protocol/openid-connect/token/introspect",
   op: "9102/token/introspection",
   dex: "9103/token/introspect",
