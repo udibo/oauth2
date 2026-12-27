@@ -19,3 +19,16 @@ the user that URI. It also carries the code.
 Use `generated.exposeBytes()` in place of `generated.secret()` to obtain
 a fresh copy of the TOTP key. The model holds the wrapped `base32()`
 value and decodes bytes on demand.
+
+## Recompile password record patterns
+
+If you deconstruct password parameters in a switch or an `instanceof` check,
+replace `PasswordHashParams(var algorithm, var iterations)` with
+`PasswordHashParams(var algorithm, var iterations, var settings)`. The
+two-argument constructor still works. It sets `settings` to `null`, which
+is how to read older PBKDF2 rows. An empty string is a different value.
+
+Store and compare the nullable settings with the other credential fields.
+Before enabling a new format, deploy [readers for both formats](../docs/guides/migrate-passwords.md#moving-between-native-password-formats)
+everywhere, including the rollback build. Keep the existing write format
+until that rollout is complete.

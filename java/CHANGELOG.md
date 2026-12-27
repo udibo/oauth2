@@ -13,6 +13,12 @@ in `gradle.properties` bumped to match, is released as written.
 
 - stage Argon2id and PBKDF2 password migration in Java (#1895) (d8e2b9f7)
 
+### Migrating password parameter record patterns from 0.10.1
+
+The third component of `PasswordHashParams` changes how Java 21 record
+patterns compile. [Update the pattern and the stored fields](upgrades/held-values.md#recompile-password-record-patterns)
+before switching password formats.
+
 ## [0.10.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.10.1) (2026-12-27)
 
 ### Bug fixes
