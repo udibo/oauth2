@@ -19,31 +19,31 @@ import org.junit.jupiter.api.Test;
  * The {@code token-policy} contract suite ({@code conformance/contracts/token-policy.yaml}).
  * Implement it in a test class whose {@link #newPolicy()} returns the policy under test.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenPolicyContract<C extends Client, U extends User> {
+public interface TokenPolicyContract<TClient extends Client, TUser extends User> {
   /**
    * The policy under test, fresh for each test.
    *
    * @return the policy
    * @throws Exception when it cannot be built
    */
-  TokenPolicy<C, U> newPolicy() throws Exception;
+  TokenPolicy<TClient, TUser> newPolicy() throws Exception;
 
   /**
    * The fixture client.
    *
    * @return the client
    */
-  C client();
+  TClient client();
 
   /**
    * The fixture user.
    *
    * @return the user
    */
-  U user();
+  TUser user();
 
   /**
    * A scope the policy grants the fixture client. Override it when {@code acceptedScope} refuses
@@ -125,8 +125,8 @@ public interface TokenPolicyContract<C extends Client, U extends User> {
     assertAccessExpiry(null);
   }
 
-  private void assertAccessExpiry(@Nullable U user) throws Exception {
-    TokenPolicy<C, U> policy = newPolicy();
+  private void assertAccessExpiry(@Nullable TUser user) throws Exception {
+    TokenPolicy<TClient, TUser> policy = newPolicy();
     Instant before = clock().instant();
     Instant expiresAt = policy.accessTokenExpiresAt(client(), user, Scope.parse(supportedScope()));
     if (expiresAt != null) {
@@ -144,7 +144,7 @@ public interface TokenPolicyContract<C extends Client, U extends User> {
       "dates a refresh token's expiry after now"
           + " [contract:token-policy/dates-refresh-expiry-after-now]")
   default void datesRefreshExpiry() throws Exception {
-    TokenPolicy<C, U> policy = newPolicy();
+    TokenPolicy<TClient, TUser> policy = newPolicy();
     Instant before = clock().instant();
     Instant expiresAt =
         policy.refreshTokenExpiresAt(client(), user(), Scope.parse(supportedScope()));
@@ -162,7 +162,7 @@ public interface TokenPolicyContract<C extends Client, U extends User> {
   @DisplayName(
       "ends a family no earlier than its anchor [contract:token-policy/ends-family-after-anchor]")
   default void endsAFamilyAfterItsAnchor() throws Exception {
-    TokenPolicy<C, U> policy = newPolicy();
+    TokenPolicy<TClient, TUser> policy = newPolicy();
     Instant anchor = clock().instant();
     Instant expiresAt =
         policy.refreshTokenFamilyExpiresAt(client(), user(), anchor, Scope.parse(supportedScope()));

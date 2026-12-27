@@ -12,11 +12,11 @@ import org.jspecify.annotations.Nullable;
  * @param client the client the replayed token was issued to
  * @param user the replayed token's user, or {@code null}
  * @param familyRevoked whether the revocation removed anything
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record TokenReuseEvent<C extends Client, U extends User>(
-    String familyId, C client, @Nullable U user, boolean familyRevoked) {
+public record TokenReuseEvent<TClient extends Client, TUser extends User>(
+    String familyId, TClient client, @Nullable TUser user, boolean familyRevoked) {
   /** Checks the required fields. */
   public TokenReuseEvent {
     Objects.requireNonNull(familyId, "familyId");

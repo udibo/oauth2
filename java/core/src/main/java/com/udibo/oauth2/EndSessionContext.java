@@ -18,11 +18,11 @@ import org.jspecify.annotations.Nullable;
  *     to choose which sessions to end
  * @param logoutHint the relying party's {@code logout_hint}, verbatim, or {@code null}. Unvalidated
  *     and unauthenticated: a suggestion for a chooser UI, never an identifier to end a session by
- * @param <C> the application's client type
+ * @param <TClient> the application's client type
  */
-public record EndSessionContext<C extends Client>(
+public record EndSessionContext<TClient extends Client>(
     HttpRequest request,
-    @Nullable C client,
+    @Nullable TClient client,
     @Nullable String subject,
     @Nullable String logoutHint) {
   /** Checks the request. */

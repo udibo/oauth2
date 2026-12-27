@@ -25,14 +25,14 @@ import org.jspecify.annotations.Nullable;
  * @param actor the RFC 8693 actor acting for the user; stores must restore it unchanged, since the
  *     grant refuses a code that lost it, or {@code null}
  * @param dpopJkt the RFC 9449 section 10 thumbprint, or {@code null} for an unbound code
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record AuthorizationCode<C extends Client, U extends User>(
+public record AuthorizationCode<TClient extends Client, TUser extends User>(
     Secret code,
     Instant expiresAt,
-    C client,
-    U user,
+    TClient client,
+    TUser user,
     @Nullable Scope scope,
     @Nullable String redirectUri,
     @Nullable String challenge,
@@ -66,8 +66,8 @@ public record AuthorizationCode<C extends Client, U extends User>(
   public AuthorizationCode(
       Secret code,
       Instant expiresAt,
-      C client,
-      U user,
+      TClient client,
+      TUser user,
       @Nullable Scope scope,
       @Nullable String redirectUri,
       @Nullable String challenge,
@@ -108,12 +108,12 @@ public record AuthorizationCode<C extends Client, U extends User>(
    * @param expiresAt when the code expires
    * @param client the client
    * @param user the user
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
-      Secret code, Instant expiresAt, C client, U user) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      Secret code, Instant expiresAt, TClient client, TUser user) {
     return new Builder<>(code, expiresAt, client, user);
   }
 
@@ -122,8 +122,8 @@ public record AuthorizationCode<C extends Client, U extends User>(
    *
    * @return the builder
    */
-  public Builder<C, U> toBuilder() {
-    Builder<C, U> b = new Builder<>(code, expiresAt, client, user);
+  public Builder<TClient, TUser> toBuilder() {
+    Builder<TClient, TUser> b = new Builder<>(code, expiresAt, client, user);
     b.scope = scope;
     b.redirectUri = redirectUri;
     b.challenge = challenge;
@@ -139,14 +139,14 @@ public record AuthorizationCode<C extends Client, U extends User>(
   /**
    * Builds an {@link AuthorizationCode}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private final Secret code;
     private final Instant expiresAt;
-    private final C client;
-    private final U user;
+    private final TClient client;
+    private final TUser user;
     private @Nullable Scope scope;
     private @Nullable String redirectUri;
     private @Nullable String challenge;
@@ -157,7 +157,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
     private @Nullable String dpopJkt;
     private @Nullable ActorClaim actor;
 
-    private Builder(Secret code, Instant expiresAt, C client, U user) {
+    private Builder(Secret code, Instant expiresAt, TClient client, TUser user) {
       this.code = code;
       this.expiresAt = expiresAt;
       this.client = client;
@@ -170,7 +170,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the SHA-256 JWK thumbprint, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> dpopJkt(@Nullable String value) {
+    public Builder<TClient, TUser> dpopJkt(@Nullable String value) {
       this.dpopJkt = value;
       return this;
     }
@@ -181,7 +181,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> scope(@Nullable Scope value) {
+    public Builder<TClient, TUser> scope(@Nullable Scope value) {
       this.scope = value;
       return this;
     }
@@ -192,7 +192,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> redirectUri(@Nullable String value) {
+    public Builder<TClient, TUser> redirectUri(@Nullable String value) {
       this.redirectUri = value;
       return this;
     }
@@ -203,7 +203,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> challenge(@Nullable String value) {
+    public Builder<TClient, TUser> challenge(@Nullable String value) {
       this.challenge = value;
       return this;
     }
@@ -214,7 +214,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> challengeMethod(@Nullable String value) {
+    public Builder<TClient, TUser> challengeMethod(@Nullable String value) {
       this.challengeMethod = value;
       return this;
     }
@@ -225,7 +225,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> nonce(@Nullable String value) {
+    public Builder<TClient, TUser> nonce(@Nullable String value) {
       this.nonce = value;
       return this;
     }
@@ -236,7 +236,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> authenticationContext(@Nullable AuthenticationContext value) {
+    public Builder<TClient, TUser> authenticationContext(@Nullable AuthenticationContext value) {
       this.authenticationContext = value;
       return this;
     }
@@ -247,7 +247,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> resource(@Nullable String value) {
+    public Builder<TClient, TUser> resource(@Nullable String value) {
       this.resource = value;
       return this;
     }
@@ -258,7 +258,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      * @param value the value, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> actor(@Nullable ActorClaim value) {
+    public Builder<TClient, TUser> actor(@Nullable ActorClaim value) {
       this.actor = value;
       return this;
     }
@@ -268,7 +268,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
      *
      * @return the code
      */
-    public AuthorizationCode<C, U> build() {
+    public AuthorizationCode<TClient, TUser> build() {
       return new AuthorizationCode<>(
           code,
           expiresAt,

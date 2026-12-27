@@ -14,11 +14,11 @@ import org.jspecify.annotations.Nullable;
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="refresh"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class RefreshTokenGrant<C extends Client, U extends User>
-    implements Grant<C, U, RefreshTokenGrantServices<C, U>> {
+public final class RefreshTokenGrant<TClient extends Client, TUser extends User>
+    implements Grant<TClient, TUser, RefreshTokenGrantServices<TClient, TUser>> {
   /** The grant type. */
   public static final String GRANT_TYPE = "refresh_token";
 
@@ -26,11 +26,11 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
   private static final System.Logger LOG = System.getLogger("com.udibo.oauth2");
 
   private final GrantSettings settings;
-  private final @Nullable TokenReuseHook<C, U> onTokenReuse;
+  private final @Nullable TokenReuseHook<TClient, TUser> onTokenReuse;
   private final Duration replayGrace;
   private final boolean resourceIndicators;
 
-  private RefreshTokenGrant(Builder<C, U> b) {
+  private RefreshTokenGrant(Builder<TClient, TUser> b) {
     this.settings = new GrantSettings(true, b.clock);
     this.onTokenReuse = b.onTokenReuse;
     this.replayGrace = b.replayGrace;
@@ -41,11 +41,11 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
    * A builder with the defaults: the system clock, no replay grace, no reuse hook and resource
    * indicators off.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -79,21 +79,22 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
   }
 
   @Override
-  public AuthenticatedClient<C> authenticateClient(
-      TokenRequest request, RefreshTokenGrantServices<C, U> services) throws InterruptedException {
+  public AuthenticatedClient<TClient> authenticateClient(
+      TokenRequest request, RefreshTokenGrantServices<TClient, TUser> services)
+      throws InterruptedException {
     return ClientAuthentication.authenticateRequest(
         request.request(), request.body(), services.clientService());
   }
 
   @Override
-  public IssuedToken<C, U> token(
+  public IssuedToken<TClient, TUser> token(
       TokenRequest request,
-      RefreshTokenGrantServices<C, U> services,
-      AuthenticatedClient<C> authenticated,
+      RefreshTokenGrantServices<TClient, TUser> services,
+      AuthenticatedClient<TClient> authenticated,
       TokenRequestBinding binding)
       throws Exception {
-    RefreshTokenStore<C, U> tokenService = services.tokenService();
-    C client = authenticated.client();
+    RefreshTokenStore<TClient, TUser> tokenService = services.tokenService();
+    TClient client = authenticated.client();
     Form body = request.body();
     String presented = body.first("refresh_token");
     if (presented == null) {
@@ -103,7 +104,7 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
     if (Secret.isPlaceholder(presented)) {
       throw invalidGrant("invalid refresh_token");
     }
-    RefreshToken<C, U> current = tokenService.getRefreshToken(presented);
+    RefreshToken<TClient, TUser> current = tokenService.getRefreshToken(presented);
     if (current == null) {
       detectReuse(tokenService, presented, client);
       throw invalidGrant("invalid refresh_token");
@@ -112,8 +113,8 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
     if (Expiry.isStoredExpired(current.refreshTokenExpiresAt(), now, Duration.ZERO)) {
       throw invalidGrant("invalid refresh_token");
     }
-    Token<C, U> currentToken = current.token();
-    U user = currentToken.user();
+    Token<TClient, TUser> currentToken = current.token();
+    TUser user = currentToken.user();
     Scope scope = currentToken.scope();
     if (!client.id().equals(currentToken.client().id())) {
       throw invalidGrant("refresh_token was issued to another client");
@@ -160,12 +161,12 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
       throw invalidGrant("refresh_token family expired");
     }
 
-    IssuedToken<C, U> generated =
+    IssuedToken<TClient, TUser> generated =
         Grants.generateToken(
             settings,
             services.tokenPolicy(),
             services.tokenGenerator(),
-            GenerateTokenRequest.<C, U>builder(client)
+            GenerateTokenRequest.<TClient, TUser>builder(client)
                 .user(user)
                 .scope(nextScope)
                 .authenticationContext(currentToken.authenticationContext())
@@ -173,10 +174,10 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
                 .resource(resource)
                 .extensions(binding.extensions())
                 .build());
-    RefreshToken<C, U> next =
+    RefreshToken<TClient, TUser> next =
         switch (generated) {
-          case IssuedToken.WithRefresh<C, U> w -> w.refresh();
-          case IssuedToken.Access<C, U> a ->
+          case IssuedToken.WithRefresh<TClient, TUser> w -> w.refresh();
+          case IssuedToken.Access<TClient, TUser> a ->
               RefreshToken.of(a.token(), current.refreshToken())
                   .withRefreshTokenExpiresAt(current.refreshTokenExpiresAt());
         };
@@ -186,28 +187,30 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
         next.withFamily(
             current.familyId() != null ? current.familyId() : next.familyId(),
             familyCreatedAt != null ? familyCreatedAt : next.familyCreatedAt());
-    IssuedToken<C, U> capped = new IssuedToken.WithRefresh<>(next);
+    IssuedToken<TClient, TUser> capped = new IssuedToken.WithRefresh<>(next);
     if (familyExpiresAt != null) {
       capped = Grants.capAtFamilyExpiry(capped, familyExpiresAt);
     }
-    RefreshToken<C, U> toRotate = ((IssuedToken.WithRefresh<C, U>) capped).refresh();
+    RefreshToken<TClient, TUser> toRotate =
+        ((IssuedToken.WithRefresh<TClient, TUser>) capped).refresh();
     request.prepare(toRotate.token());
-    RefreshToken<C, U> rotated = tokenService.rotate(current, toRotate);
+    RefreshToken<TClient, TUser> rotated = tokenService.rotate(current, toRotate);
     if (rotated == null) {
       throw invalidGrant("refresh_token was already consumed");
     }
-    IssuedToken<C, U> issued = new IssuedToken.WithRefresh<>(rotated);
+    IssuedToken<TClient, TUser> issued = new IssuedToken.WithRefresh<>(rotated);
     if (resourceIndicators) {
       Grants.assertStoredResource(tokenService, issued, resource);
     }
     return issued;
   }
 
-  private void detectReuse(RefreshTokenStore<C, U> tokenService, String presented, C client)
+  private void detectReuse(
+      RefreshTokenStore<TClient, TUser> tokenService, String presented, TClient client)
       throws Exception {
     // An unknown but previously rotated token means an old member of a rotation family was
     // replayed (stolen or raced): revoke the entire family so neither party keeps a live session.
-    RefreshToken<C, U> replayed = tokenService.getRevokedRefreshToken(presented);
+    RefreshToken<TClient, TUser> replayed = tokenService.getRevokedRefreshToken(presented);
     if (replayed == null) {
       return;
     }
@@ -224,7 +227,9 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
   }
 
   private boolean withinReplayGrace(
-      RefreshTokenStore<C, U> tokenService, RefreshToken<C, U> replayed, String familyId)
+      RefreshTokenStore<TClient, TUser> tokenService,
+      RefreshToken<TClient, TUser> replayed,
+      String familyId)
       throws Exception {
     Instant rotatedAt = replayed.rotatedAt();
     if (replayGrace.isZero() || rotatedAt == null) {
@@ -240,8 +245,8 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
     return tokenService.hasLiveRefreshToken(familyId);
   }
 
-  private void notifyTokenReuse(TokenReuseEvent<C, U> event) {
-    TokenReuseHook<C, U> hook = onTokenReuse;
+  private void notifyTokenReuse(TokenReuseEvent<TClient, TUser> event) {
+    TokenReuseHook<TClient, TUser> hook = onTokenReuse;
     if (hook == null) {
       return;
     }
@@ -264,29 +269,29 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
   /**
    * Reports detected refresh token reuse.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface TokenReuseHook<C extends Client, U extends User> {
+  public interface TokenReuseHook<TClient extends Client, TUser extends User> {
     /**
      * Called after the replayed token's family is revoked.
      *
      * @param event what was replayed
      * @throws Exception when the hook fails; it is logged and the answer does not change
      */
-    void onTokenReuse(TokenReuseEvent<C, U> event) throws Exception;
+    void onTokenReuse(TokenReuseEvent<TClient, TUser> event) throws Exception;
   }
 
   /**
    * Builds a {@link RefreshTokenGrant}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private Clock clock = Clock.systemUTC();
-    private @Nullable TokenReuseHook<C, U> onTokenReuse;
+    private @Nullable TokenReuseHook<TClient, TUser> onTokenReuse;
     private Duration replayGrace = Duration.ZERO;
     private boolean resourceIndicators;
 
@@ -298,7 +303,7 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -310,7 +315,7 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
      * @param value the hook, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> onTokenReuse(@Nullable TokenReuseHook<C, U> value) {
+    public Builder<TClient, TUser> onTokenReuse(@Nullable TokenReuseHook<TClient, TUser> value) {
       this.onTokenReuse = value;
       return this;
     }
@@ -323,7 +328,7 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
      * @param value a non-negative duration
      * @return this builder
      */
-    public Builder<C, U> replayGrace(Duration value) {
+    public Builder<TClient, TUser> replayGrace(Duration value) {
       Objects.requireNonNull(value, "replayGrace");
       if (value.isNegative()) {
         throw new IllegalArgumentException("replayGrace must not be negative");
@@ -339,7 +344,7 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
      * @param value whether to enable resource indicators
      * @return this builder
      */
-    public Builder<C, U> resourceIndicators(boolean value) {
+    public Builder<TClient, TUser> resourceIndicators(boolean value) {
       this.resourceIndicators = value;
       return this;
     }
@@ -349,7 +354,7 @@ public final class RefreshTokenGrant<C extends Client, U extends User>
      *
      * @return the grant
      */
-    public RefreshTokenGrant<C, U> build() {
+    public RefreshTokenGrant<TClient, TUser> build() {
       return new RefreshTokenGrant<>(this);
     }
   }

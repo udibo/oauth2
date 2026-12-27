@@ -18,11 +18,11 @@ import org.jspecify.annotations.Nullable;
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="authorization-code"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class AuthorizationCodeGrant<C extends Client, U extends User>
-    implements Grant<C, U, AuthorizationCodeGrantServices<C, U>> {
+public final class AuthorizationCodeGrant<TClient extends Client, TUser extends User>
+    implements Grant<TClient, TUser, AuthorizationCodeGrantServices<TClient, TUser>> {
   /** The grant type. */
   public static final String GRANT_TYPE = "authorization_code";
 
@@ -33,10 +33,10 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   private final Map<String, Pkce.ChallengeMethod> challengeMethods;
   private final boolean requirePkce;
   private final boolean requireClientAuthentication;
-  private final @Nullable ResourcePolicy<C, U> resourcePolicy;
-  private final @Nullable CodeReuseHook<C> onCodeReuse;
+  private final @Nullable ResourcePolicy<TClient, TUser> resourcePolicy;
+  private final @Nullable CodeReuseHook<TClient> onCodeReuse;
 
-  private AuthorizationCodeGrant(Builder<C, U> b) {
+  private AuthorizationCodeGrant(Builder<TClient, TUser> b) {
     this.settings = new GrantSettings(b.allowRefreshToken, b.clock);
     this.challengeMethods = Map.copyOf(b.challengeMethods);
     this.requirePkce = b.requirePkce;
@@ -49,11 +49,11 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
    * A builder with the defaults: refresh tokens on, {@code S256} only, PKCE and client
    * authentication required, no resource indicators and the system clock.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -100,7 +100,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
    *
    * @return the policy, or {@code null}
    */
-  public @Nullable ResourcePolicy<C, U> resourcePolicy() {
+  public @Nullable ResourcePolicy<TClient, TUser> resourcePolicy() {
     return resourcePolicy;
   }
 
@@ -133,10 +133,10 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
    * @throws OAuth2Exception {@code invalid_client} when there is none or the service refuses
    * @throws InterruptedException when the thread is interrupted
    */
-  public C getClient(String clientId, ClientService<C, U> clientService)
+  public TClient getClient(String clientId, ClientService<TClient, TUser> clientService)
       throws InterruptedException {
-    FixedAnswer.Answer<C> found = FixedAnswer.run(() -> clientService.get(clientId));
-    C client = found == null ? null : found.value();
+    FixedAnswer.Answer<TClient> found = FixedAnswer.run(() -> clientService.get(clientId));
+    TClient client = found == null ? null : found.value();
     if (client == null) {
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_CLIENT, "client not found");
     }
@@ -148,16 +148,16 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
    * {@code code_verifier} identifies its client by id alone, and the method is {@code none}.
    */
   @Override
-  public AuthenticatedClient<C> authenticateClient(
-      TokenRequest request, AuthorizationCodeGrantServices<C, U> services)
+  public AuthenticatedClient<TClient> authenticateClient(
+      TokenRequest request, AuthorizationCodeGrantServices<TClient, TUser> services)
       throws InterruptedException {
     PresentedClientCredentials credentials =
         ClientAuthentication.extract(request.request(), request.body());
     String codeVerifier = request.body().first("code_verifier");
     if (codeVerifier != null && !codeVerifier.isEmpty() && !requireClientAuthentication) {
-      FixedAnswer.Answer<C> found =
+      FixedAnswer.Answer<TClient> found =
           FixedAnswer.run(() -> services.clientService().get(credentials.clientId()));
-      C client = found == null ? null : found.value();
+      TClient client = found == null ? null : found.value();
       if (client == null) {
         throw OAuth2Exception.of(ErrorCode.Standard.INVALID_CLIENT, "client authentication failed");
       }
@@ -178,12 +178,13 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
    *     indicators, or the store does not keep the resource, actor or DPoP key
    * @throws Exception when a service fails
    */
-  public AuthorizationCode<C, U> generateAuthorizationCode(
-      GenerateAuthorizationCodeRequest<C, U> request, AuthorizationCodeGrantServices<C, U> services)
+  public AuthorizationCode<TClient, TUser> generateAuthorizationCode(
+      GenerateAuthorizationCodeRequest<TClient, TUser> request,
+      AuthorizationCodeGrantServices<TClient, TUser> services)
       throws Exception {
-    AuthorizationCodeService<C, U> codes = services.authorizationCodeService();
-    C client = request.client();
-    U user = request.user();
+    AuthorizationCodeService<TClient, TUser> codes = services.authorizationCodeService();
+    TClient client = request.client();
+    TUser user = request.user();
     String jkt = request.dpopJkt();
     String resource = request.resource();
     if (resource != null && resourcePolicy == null) {
@@ -198,7 +199,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     String challenge = request.challenge();
     String challengeMethod = request.challengeMethod();
     String nonce = request.nonce();
-    AuthorizationCode<C, U> code =
+    AuthorizationCode<TClient, TUser> code =
         AuthorizationCode.builder(
                 Secret.of(codes.generateCode(client, user, scope)),
                 codes.expiresAt(client, user, scope),
@@ -215,8 +216,8 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
             .dpopJkt(jkt)
             .actor(actor)
             .build();
-    AuthorizationCode<C, U> saved = codes.save(code);
-    AuthorizationCode<C, U> readBack =
+    AuthorizationCode<TClient, TUser> saved = codes.save(code);
+    AuthorizationCode<TClient, TUser> readBack =
         jkt != null || resource != null || actor != null ? codes.get(code.code().expose()) : null;
     if (jkt != null
         && (!jkt.equals(saved.dpopJkt()) || readBack == null || !jkt.equals(readBack.dpopJkt()))) {
@@ -239,15 +240,15 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   }
 
   @Override
-  public IssuedToken<C, U> token(
+  public IssuedToken<TClient, TUser> token(
       TokenRequest request,
-      AuthorizationCodeGrantServices<C, U> services,
-      AuthenticatedClient<C> authenticated,
+      AuthorizationCodeGrantServices<TClient, TUser> services,
+      AuthenticatedClient<TClient> authenticated,
       TokenRequestBinding binding)
       throws Exception {
-    AuthorizationCodeService<C, U> codes = services.authorizationCodeService();
-    AuthorizationCodeTokenStore<C, U> tokenService = services.tokenService();
-    C client = authenticated.client();
+    AuthorizationCodeService<TClient, TUser> codes = services.authorizationCodeService();
+    AuthorizationCodeTokenStore<TClient, TUser> tokenService = services.tokenService();
+    TClient client = authenticated.client();
     Form body = request.body();
     String code = body.first("code");
     if (code == null) {
@@ -256,8 +257,8 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     if (Secret.isPlaceholder(code)) {
       throw invalidGrant("invalid code");
     }
-    CodeReplay<C> replay = new CodeReplay<>(code, authenticated, body.first("code_verifier"));
-    AuthorizationCode<C, U> authorizationCode = codes.get(code);
+    CodeReplay<TClient> replay = new CodeReplay<>(code, authenticated, body.first("code_verifier"));
+    AuthorizationCode<TClient, TUser> authorizationCode = codes.get(code);
     if (authorizationCode == null) {
       throw refuseClaimedCode(tokenService, replay, "invalid code");
     }
@@ -266,7 +267,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
       throw invalidGrant("invalid code");
     }
     String resource = authorizationCode.resource();
-    IssuedToken<C, U> token;
+    IssuedToken<TClient, TUser> token;
     try {
       checkExchange(authorizationCode, client, body);
       String expectedJkt = authorizationCode.dpopJkt();
@@ -285,7 +286,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
               settings,
               services.tokenPolicy(),
               services.tokenGenerator(),
-              GenerateTokenRequest.<C, U>builder(client)
+              GenerateTokenRequest.<TClient, TUser>builder(client)
                   .user(authorizationCode.user())
                   .scope(authorizationCode.scope())
                   .authenticationContext(authorizationCode.authenticationContext())
@@ -306,18 +307,18 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
                 .build());
     String nonce = authorizationCode.nonce();
     request.prepare(nonce == null ? token.token() : token.token().toBuilder().nonce(nonce).build());
-    IssuedToken<C, U> toSave = token;
-    CodeExchangeOutcome<C, U> exchange =
+    IssuedToken<TClient, TUser> toSave = token;
+    CodeExchangeOutcome<TClient, TUser> exchange =
         Grants.settleCodeExchange(() -> tokenService.exchangeCode(code, authorizationCode, toSave));
-    IssuedToken<C, U> saved =
+    IssuedToken<TClient, TUser> saved =
         switch (exchange) {
-          case CodeExchangeOutcome.Claimed<C, U> c ->
+          case CodeExchangeOutcome.Claimed<TClient, TUser> c ->
               throw refuseClaimedCode(tokenService, replay, null);
-          case CodeExchangeOutcome.Refused<C, U> r -> {
+          case CodeExchangeOutcome.Refused<TClient, TUser> r -> {
             consumeFailedExchange(codes, tokenService, replay);
             throw r.error();
           }
-          case CodeExchangeOutcome.Exchanged<C, U> e -> e.token();
+          case CodeExchangeOutcome.Exchanged<TClient, TUser> e -> e.token();
         };
     if (resource != null || resourcePolicy != null) {
       Grants.assertStoredResource(tokenService, saved, resource);
@@ -331,7 +332,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
         : withAccess(saved, saved.token().toBuilder().nonce(nonce).build());
   }
 
-  private void checkExchange(AuthorizationCode<C, U> code, C client, Form body) {
+  private void checkExchange(AuthorizationCode<TClient, TUser> code, TClient client, Form body) {
     String codeVerifier = body.first("code_verifier");
     if (codeVerifier != null) {
       if (!Pkce.isValidCodeVerifier(codeVerifier)) {
@@ -371,7 +372,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     }
   }
 
-  private boolean verifyCode(AuthorizationCode<C, U> code, String verifier) {
+  private boolean verifyCode(AuthorizationCode<TClient, TUser> code, String verifier) {
     String challenge = code.challenge();
     if (challenge == null) {
       return false;
@@ -386,13 +387,13 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   }
 
   /** What a refusal needs to revoke a replayed code's tokens. */
-  private record CodeReplay<C extends Client>(
-      String code, AuthenticatedClient<C> client, @Nullable String codeVerifier) {}
+  private record CodeReplay<TClient extends Client>(
+      String code, AuthenticatedClient<TClient> client, @Nullable String codeVerifier) {}
 
   private void consumeFailedExchange(
-      AuthorizationCodeService<C, U> codes,
-      AuthorizationCodeTokenStore<C, U> tokenService,
-      CodeReplay<C> replay) {
+      AuthorizationCodeService<TClient, TUser> codes,
+      AuthorizationCodeTokenStore<TClient, TUser> tokenService,
+      CodeReplay<TClient> replay) {
     try {
       if (!codes.revoke(replay.code())) {
         refuseClaimedCode(tokenService, replay, null);
@@ -408,11 +409,11 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   }
 
   private OAuth2Exception refuseClaimedCode(
-      AuthorizationCodeTokenStore<C, U> tokenService,
-      CodeReplay<C> replay,
+      AuthorizationCodeTokenStore<TClient, TUser> tokenService,
+      CodeReplay<TClient> replay,
       @Nullable String unrevokedMessage)
       throws Exception {
-    C client = replay.client().client();
+    TClient client = replay.client().client();
     boolean revoked = false;
     String verifier = replay.codeVerifier();
     if (replay.client().method().authenticated()) {
@@ -427,8 +428,8 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     return invalidGrant("code already used");
   }
 
-  private void notifyCodeReuse(CodeReuseEvent<C> event) {
-    CodeReuseHook<C> hook = onCodeReuse;
+  private void notifyCodeReuse(CodeReuseEvent<TClient> event) {
+    CodeReuseHook<TClient> hook = onCodeReuse;
     if (hook == null) {
       return;
     }
@@ -443,11 +444,13 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     }
   }
 
-  private static <C extends Client, U extends User> void assertStoredActor(
-      AuthorizationCodeTokenStore<C, U> tokenService, Token<C, U> saved, ActorClaim actor)
+  private static <TClient extends Client, TUser extends User> void assertStoredActor(
+      AuthorizationCodeTokenStore<TClient, TUser> tokenService,
+      Token<TClient, TUser> saved,
+      ActorClaim actor)
       throws Exception {
     if (actor.equals(saved.actor())) {
-      Token<C, U> readBack = tokenService.getToken(saved.accessToken().expose());
+      Token<TClient, TUser> readBack = tokenService.getToken(saved.accessToken().expose());
       if (readBack == null) {
         throw invalidGrant("grant was revoked");
       }
@@ -465,8 +468,10 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     throw serverError("token storage did not preserve actor");
   }
 
-  private static <C extends Client, U extends User> void revokeQuietly(
-      AuthorizationCodeService<C, U> codes, AuthorizationCode<C, U> code, String dropped) {
+  private static <TClient extends Client, TUser extends User> void revokeQuietly(
+      AuthorizationCodeService<TClient, TUser> codes,
+      AuthorizationCode<TClient, TUser> code,
+      String dropped) {
     try {
       codes.revoke(code.code().expose());
     } catch (InterruptedException e) {
@@ -478,11 +483,12 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     }
   }
 
-  private static <C extends Client, U extends User> IssuedToken<C, U> withAccess(
-      IssuedToken<C, U> token, Token<C, U> access) {
+  private static <TClient extends Client, TUser extends User>
+      IssuedToken<TClient, TUser> withAccess(
+          IssuedToken<TClient, TUser> token, Token<TClient, TUser> access) {
     return switch (token) {
-      case IssuedToken.Access<C, U> a -> new IssuedToken.Access<>(access);
-      case IssuedToken.WithRefresh<C, U> w ->
+      case IssuedToken.Access<TClient, TUser> a -> new IssuedToken.Access<>(access);
+      case IssuedToken.WithRefresh<TClient, TUser> w ->
           new IssuedToken.WithRefresh<>(w.refresh().withToken(access));
     };
   }
@@ -498,33 +504,33 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
   /**
    * Reports a replayed authorization code.
    *
-   * @param <C> the application's client type
+   * @param <TClient> the application's client type
    */
   @FunctionalInterface
-  public interface CodeReuseHook<C extends Client> {
+  public interface CodeReuseHook<TClient extends Client> {
     /**
      * Called after the tokens issued from the code are revoked.
      *
      * @param event what was replayed
      * @throws Exception when the hook fails; it is logged and the answer does not change
      */
-    void onCodeReuse(CodeReuseEvent<C> event) throws Exception;
+    void onCodeReuse(CodeReuseEvent<TClient> event) throws Exception;
   }
 
   /**
    * Builds an {@link AuthorizationCodeGrant}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private boolean allowRefreshToken = true;
     private Clock clock = Clock.systemUTC();
     private Map<String, Pkce.ChallengeMethod> challengeMethods = Pkce.CHALLENGE_METHODS;
     private boolean requirePkce = true;
     private boolean requireClientAuthentication = true;
-    private @Nullable ResourcePolicy<C, U> resourceIndicators;
-    private @Nullable CodeReuseHook<C> onCodeReuse;
+    private @Nullable ResourcePolicy<TClient, TUser> resourceIndicators;
+    private @Nullable CodeReuseHook<TClient> onCodeReuse;
 
     private Builder() {}
 
@@ -534,7 +540,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value whether to issue them
      * @return this builder
      */
-    public Builder<C, U> allowRefreshToken(boolean value) {
+    public Builder<TClient, TUser> allowRefreshToken(boolean value) {
       this.allowRefreshToken = value;
       return this;
     }
@@ -545,7 +551,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -557,7 +563,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value the methods
      * @return this builder
      */
-    public Builder<C, U> challengeMethods(Map<String, Pkce.ChallengeMethod> value) {
+    public Builder<TClient, TUser> challengeMethods(Map<String, Pkce.ChallengeMethod> value) {
       this.challengeMethods = Map.copyOf(value);
       return this;
     }
@@ -568,7 +574,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value whether PKCE is required
      * @return this builder
      */
-    public Builder<C, U> requirePkce(boolean value) {
+    public Builder<TClient, TUser> requirePkce(boolean value) {
       this.requirePkce = value;
       return this;
     }
@@ -580,7 +586,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value whether client authentication is required
      * @return this builder
      */
-    public Builder<C, U> requireClientAuthentication(boolean value) {
+    public Builder<TClient, TUser> requireClientAuthentication(boolean value) {
       this.requireClientAuthentication = value;
       return this;
     }
@@ -591,7 +597,8 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value the policy, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> resourceIndicators(@Nullable ResourcePolicy<C, U> value) {
+    public Builder<TClient, TUser> resourceIndicators(
+        @Nullable ResourcePolicy<TClient, TUser> value) {
       this.resourceIndicators = value;
       return this;
     }
@@ -602,7 +609,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      * @param value the hook, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> onCodeReuse(@Nullable CodeReuseHook<C> value) {
+    public Builder<TClient, TUser> onCodeReuse(@Nullable CodeReuseHook<TClient> value) {
       this.onCodeReuse = value;
       return this;
     }
@@ -612,7 +619,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
      *
      * @return the grant
      */
-    public AuthorizationCodeGrant<C, U> build() {
+    public AuthorizationCodeGrant<TClient, TUser> build() {
       return new AuthorizationCodeGrant<>(this);
     }
   }

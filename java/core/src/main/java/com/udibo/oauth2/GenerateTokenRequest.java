@@ -17,12 +17,12 @@ import org.jspecify.annotations.Nullable;
  *     null}; the expiries are clamped to it before the access token is minted
  * @param resource the exact URI the resource policy accepted, or {@code null}
  * @param extensions claims the token states, such as an actor or a DPoP key
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record GenerateTokenRequest<C extends Client, U extends User>(
-    C client,
-    @Nullable U user,
+public record GenerateTokenRequest<TClient extends Client, TUser extends User>(
+    TClient client,
+    @Nullable TUser user,
     @Nullable Scope scope,
     @Nullable AuthenticationContext authenticationContext,
     @Nullable Instant familyExpiresAt,
@@ -38,30 +38,31 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
    * A builder for {@code client}.
    *
    * @param client the client
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(C client) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      TClient client) {
     return new Builder<>(client);
   }
 
   /**
    * Builds a {@link GenerateTokenRequest}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
-    private final C client;
-    private @Nullable U user;
+  public static final class Builder<TClient extends Client, TUser extends User> {
+    private final TClient client;
+    private @Nullable TUser user;
     private @Nullable Scope scope;
     private @Nullable AuthenticationContext authenticationContext;
     private @Nullable Instant familyExpiresAt;
     private @Nullable String resource;
     private AccessTokenExtensions extensions = AccessTokenExtensions.NONE;
 
-    private Builder(C client) {
+    private Builder(TClient client) {
       this.client = Objects.requireNonNull(client, "client");
     }
 
@@ -71,7 +72,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      * @param value the user, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> user(@Nullable U value) {
+    public Builder<TClient, TUser> user(@Nullable TUser value) {
       this.user = value;
       return this;
     }
@@ -82,7 +83,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      * @param value the scope, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> scope(@Nullable Scope value) {
+    public Builder<TClient, TUser> scope(@Nullable Scope value) {
       this.scope = value;
       return this;
     }
@@ -93,7 +94,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      * @param value the event, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> authenticationContext(@Nullable AuthenticationContext value) {
+    public Builder<TClient, TUser> authenticationContext(@Nullable AuthenticationContext value) {
       this.authenticationContext = value;
       return this;
     }
@@ -104,7 +105,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      * @param value the ceiling, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> familyExpiresAt(@Nullable Instant value) {
+    public Builder<TClient, TUser> familyExpiresAt(@Nullable Instant value) {
       this.familyExpiresAt = value;
       return this;
     }
@@ -115,7 +116,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      * @param value the resource, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> resource(@Nullable String value) {
+    public Builder<TClient, TUser> resource(@Nullable String value) {
       this.resource = value;
       return this;
     }
@@ -126,7 +127,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      * @param value the extensions
      * @return this builder
      */
-    public Builder<C, U> extensions(AccessTokenExtensions value) {
+    public Builder<TClient, TUser> extensions(AccessTokenExtensions value) {
       this.extensions = Objects.requireNonNull(value, "extensions");
       return this;
     }
@@ -136,7 +137,7 @@ public record GenerateTokenRequest<C extends Client, U extends User>(
      *
      * @return the request
      */
-    public GenerateTokenRequest<C, U> build() {
+    public GenerateTokenRequest<TClient, TUser> build() {
       return new GenerateTokenRequest<>(
           client, user, scope, authenticationContext, familyExpiresAt, resource, extensions);
     }

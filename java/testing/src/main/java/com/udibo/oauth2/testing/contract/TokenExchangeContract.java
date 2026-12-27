@@ -24,17 +24,17 @@ import org.junit.jupiter.api.Test;
  * issued token's actor chain and {@code exchangedFrom} link survive the save and read round trip,
  * and revoking a subject token ends every token exchanged from it, recursively.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenExchangeContract<C extends Client, U extends User> {
+public interface TokenExchangeContract<TClient extends Client, TUser extends User> {
   /**
    * A fresh, empty store for one test.
    *
    * @return the store under test
    * @throws Exception when it cannot be built
    */
-  TokenStore<C, U> newStore() throws Exception;
+  TokenStore<TClient, TUser> newStore() throws Exception;
 
   /**
    * A client with the given id: {@code exchange-subject-client} or {@code exchange-agent-client}.
@@ -42,14 +42,14 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
    * @param id the client id
    * @return the client
    */
-  C client(String id);
+  TClient client(String id);
 
   /**
    * The user the tokens are issued for.
    *
    * @return the user
    */
-  U user();
+  TUser user();
 
   /**
    * The clock the suite builds fixture times from. The system clock by default.
@@ -61,11 +61,14 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
   }
 
   private String save(
-      TokenStore<C, U> store, C client, @Nullable ActorClaim actor, @Nullable String exchangedFrom)
+      TokenStore<TClient, TUser> store,
+      TClient client,
+      @Nullable ActorClaim actor,
+      @Nullable String exchangedFrom)
       throws Exception {
     String accessToken = UUID.randomUUID().toString();
     store.save(
-        Token.<C, U>builder(Secret.of(accessToken), client)
+        Token.<TClient, TUser>builder(Secret.of(accessToken), client)
             .user(user())
             .accessTokenExpiresAt(clock().instant().plusSeconds(3600))
             .actor(actor)
@@ -74,7 +77,7 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
     return accessToken;
   }
 
-  private String exchangeFrom(TokenStore<C, U> store, String subject, ActorClaim actor)
+  private String exchangeFrom(TokenStore<TClient, TUser> store, String subject, ActorClaim actor)
       throws Exception {
     return save(store, client("exchange-agent-client"), actor, Crypto.sha256Hex(subject));
   }
@@ -94,13 +97,13 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
       "round-trips a nested actor chain and the exchange link"
           + " [contract:token-exchange/round-trips-nested-actor-chain]")
   default void roundTripsTheActorChainAndLink() throws Exception {
-    TokenStore<C, U> store = newStore();
+    TokenStore<TClient, TUser> store = newStore();
     String subject = save(store, client("exchange-subject-client"), null, null);
     String agent = client("exchange-agent-client").id();
     ActorClaim actor =
         new ActorClaim(agent, agent, new ActorClaim("earlier", "earlier-client", null));
     String exchanged = exchangeFrom(store, subject, actor);
-    Token<C, U> read = store.getToken(exchanged);
+    Token<TClient, TUser> read = store.getToken(exchanged);
     assertNotNull(read);
     assertEquals(actor, read.actor());
     assertEquals(Crypto.sha256Hex(subject), read.exchangedFrom());
@@ -116,9 +119,9 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
       "leaves a token saved without an actor without one"
           + " [contract:token-exchange/leaves-token-saved-without-actor]")
   default void leavesAPlainTokenPlain() throws Exception {
-    TokenStore<C, U> store = newStore();
+    TokenStore<TClient, TUser> store = newStore();
     String subject = save(store, client("exchange-subject-client"), null, null);
-    Token<C, U> read = store.getToken(subject);
+    Token<TClient, TUser> read = store.getToken(subject);
     assertNotNull(read);
     assertNull(read.actor());
     assertNull(read.exchangedFrom());
@@ -134,7 +137,7 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
       "ends exchanged tokens, recursively, when the subject is revoked"
           + " [contract:token-exchange/ends-exchanged-tokens-recursively-subject]")
   default void endsExchangedTokensRecursively() throws Exception {
-    TokenStore<C, U> store = newStore();
+    TokenStore<TClient, TUser> store = newStore();
     String subject = save(store, client("exchange-subject-client"), null, null);
     String child = exchangeFrom(store, subject, agent());
     String grandchild = exchangeFrom(store, child, agent());
@@ -155,12 +158,12 @@ public interface TokenExchangeContract<C extends Client, U extends User> {
       "keeps the subject when an exchanged token is revoked"
           + " [contract:token-exchange/keeps-subject-exchanged-token-revoked]")
   default void keepsTheSubject() throws Exception {
-    TokenStore<C, U> store = newStore();
+    TokenStore<TClient, TUser> store = newStore();
     String subject = save(store, client("exchange-subject-client"), null, null);
     String child = exchangeFrom(store, subject, agent());
     store.revoke(child, TokenTypeHint.ACCESS_TOKEN);
     assertNull(store.getToken(child));
-    Token<C, U> read = store.getToken(subject);
+    Token<TClient, TUser> read = store.getToken(subject);
     assertNotNull(read);
     assertEquals(subject, read.accessToken().expose());
   }

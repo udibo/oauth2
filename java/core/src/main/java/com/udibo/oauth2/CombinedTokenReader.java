@@ -14,13 +14,13 @@ import org.jspecify.annotations.Nullable;
  * one of the JWT types ({@code at+jwt} by default, compared like {@link JwksTokenReader} does). The
  * choice only routes: each reader still validates everything.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class CombinedTokenReader<C extends Client, U extends User>
-    implements TokenReader<C, U> {
-  private final TokenReader<C, U> jwt;
-  private final TokenReader<C, U> introspection;
+public final class CombinedTokenReader<TClient extends Client, TUser extends User>
+    implements TokenReader<TClient, TUser> {
+  private final TokenReader<TClient, TUser> jwt;
+  private final TokenReader<TClient, TUser> introspection;
   private final Set<String> jwtTypes;
 
   /**
@@ -29,7 +29,8 @@ public final class CombinedTokenReader<C extends Client, U extends User>
    * @param jwt the JWT reader, usually a {@link JwksTokenReader}
    * @param introspection the reader for other tokens, usually an {@link IntrospectionTokenReader}
    */
-  public CombinedTokenReader(TokenReader<C, U> jwt, TokenReader<C, U> introspection) {
+  public CombinedTokenReader(
+      TokenReader<TClient, TUser> jwt, TokenReader<TClient, TUser> introspection) {
     this(jwt, introspection, List.of("at+jwt"));
   }
 
@@ -42,7 +43,9 @@ public final class CombinedTokenReader<C extends Client, U extends User>
    * @throws IllegalArgumentException when {@code jwtTypes} is empty or holds an empty type
    */
   public CombinedTokenReader(
-      TokenReader<C, U> jwt, TokenReader<C, U> introspection, List<String> jwtTypes) {
+      TokenReader<TClient, TUser> jwt,
+      TokenReader<TClient, TUser> introspection,
+      List<String> jwtTypes) {
     if (jwtTypes.isEmpty()) {
       throw new IllegalArgumentException("name at least one JWT access token type");
     }
@@ -56,7 +59,7 @@ public final class CombinedTokenReader<C extends Client, U extends User>
   }
 
   @Override
-  public @Nullable Token<C, U> getToken(String accessToken) throws Exception {
+  public @Nullable Token<TClient, TUser> getToken(String accessToken) throws Exception {
     return (isJwt(accessToken) ? jwt : introspection).getToken(accessToken);
   }
 

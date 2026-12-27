@@ -18,11 +18,11 @@ import org.jspecify.annotations.Nullable;
  * naming it by either code. Each must resolve the same stored authorization, and {@link #revoke}
  * must drop both of its lookups, whichever code the key carries.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  * @see <a href="https://datatracker.ietf.org/doc/html/rfc8628">RFC 8628</a>
  */
-public interface DeviceAuthorizationService<C extends Client, U extends User> {
+public interface DeviceAuthorizationService<TClient extends Client, TUser extends User> {
   /** The memory service uses 30 minutes. RFC 8628 sets no default. */
   Duration DEFAULT_LIFETIME = Duration.ofMinutes(30);
 
@@ -65,7 +65,7 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the code
    * @throws Exception when it cannot be generated
    */
-  default String generateDeviceCode(C client, @Nullable Scope scope) throws Exception {
+  default String generateDeviceCode(TClient client, @Nullable Scope scope) throws Exception {
     return UUID.randomUUID().toString();
   }
 
@@ -78,7 +78,7 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the code
    * @throws Exception when it cannot be generated
    */
-  default String generateUserCode(C client, @Nullable Scope scope) throws Exception {
+  default String generateUserCode(TClient client, @Nullable Scope scope) throws Exception {
     return UserCodes.generate();
   }
 
@@ -90,7 +90,7 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the expiry
    * @throws Exception when it cannot be computed
    */
-  default Instant expiresAt(C client, @Nullable Scope scope) throws Exception {
+  default Instant expiresAt(TClient client, @Nullable Scope scope) throws Exception {
     return clock().instant().plus(lifetime());
   }
 
@@ -102,7 +102,8 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the stored authorization
    * @throws Exception when it cannot be stored
    */
-  DeviceAuthorization<C, U> save(DeviceAuthorization<C, U> authorization) throws Exception;
+  DeviceAuthorization<TClient, TUser> save(DeviceAuthorization<TClient, TUser> authorization)
+      throws Exception;
 
   /**
    * The authorization a device code names, for the device's polls.
@@ -111,7 +112,7 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the authorization, or {@code null}
    * @throws Exception when the lookup fails
    */
-  @Nullable DeviceAuthorization<C, U> getByDeviceCode(String deviceCode) throws Exception;
+  @Nullable DeviceAuthorization<TClient, TUser> getByDeviceCode(String deviceCode) throws Exception;
 
   /**
    * The authorization a user code names, for the verification page.
@@ -120,7 +121,7 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the authorization, or {@code null}
    * @throws Exception when the lookup fails
    */
-  @Nullable DeviceAuthorization<C, U> getByUserCode(String userCode) throws Exception;
+  @Nullable DeviceAuthorization<TClient, TUser> getByUserCode(String userCode) throws Exception;
 
   /**
    * Marks a pending authorization approved by {@code user}.
@@ -142,8 +143,8 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the updated authorization
    * @throws Exception when the authorization is not pending, or the store fails
    */
-  DeviceAuthorization<C, U> approve(DeviceAuthorizationKey key, U user, @Nullable Scope scope)
-      throws Exception;
+  DeviceAuthorization<TClient, TUser> approve(
+      DeviceAuthorizationKey key, TUser user, @Nullable Scope scope) throws Exception;
 
   /**
    * Marks a pending authorization denied. The precondition of {@link #approve} applies: deny only a
@@ -154,7 +155,7 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the updated authorization
    * @throws Exception when the authorization is not pending, or the store fails
    */
-  DeviceAuthorization<C, U> deny(DeviceAuthorizationKey key) throws Exception;
+  DeviceAuthorization<TClient, TUser> deny(DeviceAuthorizationKey key) throws Exception;
 
   /**
    * Records that the device polled now, storing its current polling interval, and returns the
@@ -173,8 +174,8 @@ public interface DeviceAuthorizationService<C extends Client, U extends User> {
    * @return the updated authorization
    * @throws Exception when the authorization is not stored, or the store fails
    */
-  DeviceAuthorization<C, U> updateLastPolled(DeviceAuthorizationKey key, Duration interval)
-      throws Exception;
+  DeviceAuthorization<TClient, TUser> updateLastPolled(
+      DeviceAuthorizationKey key, Duration interval) throws Exception;
 
   /**
    * Deletes an authorization named by either code, answering {@code true} only for the call that

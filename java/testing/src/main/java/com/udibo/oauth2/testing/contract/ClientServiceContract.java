@@ -21,23 +21,23 @@ import org.junit.jupiter.api.Test;
  * A client that resolves nothing is a machine client whose token carries no resource owner (RFC
  * 6749 section 4.4).
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface ClientServiceContract<C extends Client, U extends User> {
+public interface ClientServiceContract<TClient extends Client, TUser extends User> {
   /**
    * Fresh services for one test, and how to add records to them.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  interface Fixture<C extends Client, U extends User> {
+  interface Fixture<TClient extends Client, TUser extends User> {
     /**
      * The service under test.
      *
      * @return the client service
      */
-    ClientService<C, U> clientService();
+    ClientService<TClient, TUser> clientService();
 
     /**
      * Adds a user that {@link ClientService#getUser} can resolve.
@@ -46,7 +46,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
      * @param password its password
      * @throws Exception when it cannot be added
      */
-    void addUser(U user, String password) throws Exception;
+    void addUser(TUser user, String password) throws Exception;
 
     /**
      * Adds a client.
@@ -56,7 +56,8 @@ public interface ClientServiceContract<C extends Client, U extends User> {
      * @param userId the user {@link ClientService#getUser} returns, or {@code null} for none
      * @throws Exception when it cannot be added
      */
-    void addClient(C client, @Nullable String secret, @Nullable String userId) throws Exception;
+    void addClient(TClient client, @Nullable String secret, @Nullable String userId)
+        throws Exception;
   }
 
   /**
@@ -65,7 +66,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
    * @return the fixture
    * @throws Exception when it cannot be built
    */
-  Fixture<C, U> newFixture() throws Exception;
+  Fixture<TClient, TUser> newFixture() throws Exception;
 
   /**
    * A distinct client for {@code seq}.
@@ -73,7 +74,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
    * @param seq the sequence number
    * @return the client
    */
-  C client(int seq);
+  TClient client(int seq);
 
   /**
    * A distinct user for {@code seq}.
@@ -81,10 +82,11 @@ public interface ClientServiceContract<C extends Client, U extends User> {
    * @param seq the sequence number
    * @return the user
    */
-  U user(int seq);
+  TUser user(int seq);
 
-  private Fixture<C, U> withClient(C client, @Nullable String secret) throws Exception {
-    Fixture<C, U> fixture = newFixture();
+  private Fixture<TClient, TUser> withClient(TClient client, @Nullable String secret)
+      throws Exception {
+    Fixture<TClient, TUser> fixture = newFixture();
     fixture.addClient(client, secret, null);
     return fixture;
   }
@@ -111,8 +113,8 @@ public interface ClientServiceContract<C extends Client, U extends User> {
   @DisplayName(
       "get: returns the registered client [contract:client-service/get/returns-registered-client]")
   default void getReturnsTheRegisteredClient() throws Exception {
-    C client = client(1);
-    C fetched = withClient(client, null).clientService().get(client.id());
+    TClient client = client(1);
+    TClient fetched = withClient(client, null).clientService().get(client.id());
     assertNotNull(fetched);
     assertEquals(client.id(), fetched.id());
   }
@@ -127,8 +129,8 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getAuthenticated: returns the public client without a secret"
           + " [contract:client-service/getauthenticated/returns-public-client-without-secret]")
   default void returnsThePublicClientWithoutASecret() throws Exception {
-    C client = client(2);
-    C auth = withClient(client, null).clientService().getAuthenticated(client.id(), null);
+    TClient client = client(2);
+    TClient auth = withClient(client, null).clientService().getAuthenticated(client.id(), null);
     assertNotNull(auth);
     assertEquals(client.id(), auth.id());
   }
@@ -143,7 +145,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getAuthenticated: returns undefined for a public client that presents a secret"
           + " [contract:client-service/getauthenticated/returns-undefined-public-client-presents]")
   default void refusesAPublicClientThatPresentsASecret() throws Exception {
-    C client = client(9);
+    TClient client = client(9);
     assertNull(withClient(client, null).clientService().getAuthenticated(client.id(), "unissued"));
   }
 
@@ -157,8 +159,8 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getAuthenticated: returns the public client when the presented secret is empty"
           + " [contract:client-service/getauthenticated/returns-public-client-presented-secret]")
   default void returnsThePublicClientForAnEmptySecret() throws Exception {
-    C client = client(10);
-    C auth = withClient(client, null).clientService().getAuthenticated(client.id(), "");
+    TClient client = client(10);
+    TClient auth = withClient(client, null).clientService().getAuthenticated(client.id(), "");
     assertNotNull(auth);
     assertEquals(client.id(), auth.id());
   }
@@ -173,7 +175,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getAuthenticated: returns undefined for a confidential client when no secret is supplied"
           + " [contract:client-service/getauthenticated/returns-undefined-confidential-client-no]")
   default void refusesAConfidentialClientWithoutASecret() throws Exception {
-    C client = client(3);
+    TClient client = client(3);
     assertNull(withClient(client, "secret").clientService().getAuthenticated(client.id(), null));
   }
 
@@ -187,7 +189,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getAuthenticated: returns undefined for a confidential client with a wrong secret"
           + " [contract:client-service/getauthenticated/returns-undefined-confidential-client-wrong]")
   default void refusesAConfidentialClientWithAWrongSecret() throws Exception {
-    C client = client(4);
+    TClient client = client(4);
     assertNull(
         withClient(client, "correct").clientService().getAuthenticated(client.id(), "wrong"));
   }
@@ -204,7 +206,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
           + " secret prints"
           + " [contract:client-service/getauthenticated/returns-undefined-placeholder-secret]")
   default void refusesThePlaceholderASecretPrints() throws Exception {
-    C client = client(15);
+    TClient client = client(15);
     assertNull(
         withClient(client, "correct")
             .clientService()
@@ -222,8 +224,8 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getAuthenticated: returns the confidential client with a matching secret"
           + " [contract:client-service/getauthenticated/returns-confidential-client-matching-secret]")
   default void returnsTheConfidentialClientWithAMatchingSecret() throws Exception {
-    C client = client(5);
-    C auth =
+    TClient client = client(5);
+    TClient auth =
         withClient(client, "matching").clientService().getAuthenticated(client.id(), "matching");
     assertNotNull(auth);
     assertEquals(client.id(), auth.id());
@@ -239,7 +241,7 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getUser: resolves nothing for a client registered without a user, rather than failing"
           + " [contract:client-service/getuser/resolves-nothing-client-registered-without]")
   default void getUserResolvesNothingWithoutAUser() throws Exception {
-    C client = client(6);
+    TClient client = client(6);
     assertNull(withClient(client, null).clientService().getUser(client));
   }
 
@@ -253,12 +255,12 @@ public interface ClientServiceContract<C extends Client, U extends User> {
       "getUser: returns the associated user when one was registered"
           + " [contract:client-service/getuser/returns-associated-user-was-registered]")
   default void getUserReturnsTheAssociatedUser() throws Exception {
-    U user = user(7);
-    C client = client(7);
-    Fixture<C, U> fixture = newFixture();
+    TUser user = user(7);
+    TClient client = client(7);
+    Fixture<TClient, TUser> fixture = newFixture();
     fixture.addUser(user, "pw");
     fixture.addClient(client, null, user.id());
-    U owner = fixture.clientService().getUser(client);
+    TUser owner = fixture.clientService().getUser(client);
     assertNotNull(owner);
     assertEquals(user.id(), owner.id());
   }
