@@ -10,6 +10,8 @@ example uses an in-memory issuer and a test account.
 
 See the [documentation index](docs/index.md) and [PHP decisions](PORTING.md).
 
+Before updating, follow the [0.x upgrade steps for PHP](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Test a PHP OAuth2 server in 20 lines
 
 In an empty directory, run

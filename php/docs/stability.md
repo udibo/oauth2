@@ -6,6 +6,18 @@ breaking changes. Review [the changelog](../CHANGELOG.md) and
 framework and core releases. Keep your application lock file under
 version control.
 
+## Upgrade an existing application
+
+For 0.3.0 through 0.8.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
+1. Remove the internal [client cache argument](../upgrades/client-cache.md).
+2. Check [wrapped profile identifiers](../upgrades/held-secrets.md).
+3. Drain old PDO workers before writing a separate [refresh scope](../upgrades/refresh-scope.md).
+
+Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
+
+## Compatibility
+
 Treat documented classes, interfaces and methods as the consumer API.
 Internal symbols, conformance harnesses and development command fixtures
 can change independently. The [export inventory](../EXPORTS.md) maps

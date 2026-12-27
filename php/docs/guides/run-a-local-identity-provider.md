@@ -16,6 +16,12 @@ tests, the [in-process issuer](testing.md) needs no listening socket.
    option for repeatable application registrations.
 5. Stop the process and remove its test credentials when finished.
 
+Use S256 PKCE for every client. Public clients need PKCE even with
+`"requirePKCE": false`. Under that setting, only a confidential client can
+[omit the challenge](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md).
+It must request and receive `openid`, send a fresh nonce, authenticate at
+redemption and verify the nonce in the signed ID token before using any tokens.
+
 The command is intended only for development. For a deployed application,
 [connect to your provider](adopt-with-your-current-provider.md) or
 [configure the server](host-an-authorization-server.md).
