@@ -172,6 +172,12 @@ describe("mixed native credentials", () => {
     const reader = PasswordIdentityService.mixed({ iterations: 1 });
     const password = "forest owl";
     const c = await reader.hash(password);
+    expect(
+      await reader.verify(password, {
+        ...c,
+        params: { algorithm: PBKDF2_SHA256, iterations: 1, settings: null },
+      }),
+    ).toBe(true);
     for (const params of [
       { algorithm: "pbkdf2-sha256", iterations: 10000001 },
       { algorithm: "pbkdf2-sha256", iterations: 1, settings: "other" },

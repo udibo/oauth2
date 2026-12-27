@@ -63,7 +63,7 @@ export interface PasswordHashParams {
   /** Iteration count or number of passes. */
   iterations: number;
   /** Algorithm-specific settings preserved verbatim. Argon2id uses v, m (KiB) and p in that order. */
-  settings?: string;
+  settings?: string | null;
 }
 
 /**
@@ -318,7 +318,7 @@ export class PasswordIdentityService implements PasswordHasher {
       if (
         params &&
         (params.algorithm !== PBKDF2_SHA256 ||
-          params.settings !== undefined ||
+          (params.settings !== undefined && params.settings !== null) ||
           !Number.isSafeInteger(iterations) ||
           iterations < 1 ||
           iterations > Math.max(10_000_000, this.#iterations))

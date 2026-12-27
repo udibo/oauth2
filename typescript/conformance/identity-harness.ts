@@ -1077,7 +1077,7 @@ function sameCredential(
     a.salt === b.salt &&
     a.params?.algorithm === b.params?.algorithm &&
     a.params?.iterations === b.params?.iterations &&
-    a.params?.settings === b.params?.settings &&
+    (a.params?.settings ?? null) === (b.params?.settings ?? null) &&
     (a.params === undefined) === (b.params === undefined)
   );
 }
