@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.10.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.10.0) (2026-12-27)
+
+### Breaking changes
+
+- require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854) (1f968bd9)
+
 ## [0.9.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.9.0) (2026-12-27)
 
 ### Breaking changes
