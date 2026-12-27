@@ -8,7 +8,7 @@ the [changelog](../CHANGELOG.md).
 
 ## Upgrade an existing application
 
-For 0.3.0 through 0.6.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+For upgrades from 0.3.0, start with the [shared version ranges and preparation steps](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 
 1. Pin the packages together and rebuild callers of [session identifier properties](../upgrades/held-secrets.md).
 2. Persist [refresh scope](../upgrades/refresh-scope.md) and test your store.

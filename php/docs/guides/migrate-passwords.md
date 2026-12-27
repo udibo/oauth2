@@ -89,10 +89,11 @@ establish compliance.
 
 Use ext-sodium for its built-in Argon2id support. Password::hash still produces its existing sodium PHC string. The Identity service uses the portable credential fields. Limit the number of PHP workers to bound simultaneous checks.
 
-Deploy the mixed reader with default options everywhere first. Keep it
-available for rollback. Then select `new MixedPasswordHasher(writeArgon2id: true)`
+The examples below assume 600,000 iterations. For a different budget,
+set the `iterations` argument on every mixed reader, including the rollback build.
+Deploy these readers everywhere with PBKDF2 writes first. Then select `new MixedPasswordHasher(writeArgon2id: true)`
 to write Argon2id and upgrade verified PBKDF2 credentials at sign-in.
-Returning to the mixed reader's default stops new Argon2id writes and
+Switching the writer back to PBKDF2 stops new Argon2id writes and
 preserves existing rows. Use `migrateFromArgon2id: true`
 only for a deliberate return to PBKDF2. Dormant accounts need both readers.
 

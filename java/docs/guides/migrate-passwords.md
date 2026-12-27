@@ -289,10 +289,11 @@ establish compliance.
 
 Identity already uses Bouncy Castle for Argon2 because the JDK does not provide it.
 
-Deploy the mixed reader with default options everywhere first. Keep it
-available for rollback. Then select `MixedPasswordHasher.writeArgon2id()`
+The examples below assume 600,000 iterations. For a different budget,
+set `withIterations` on every mixed reader, including the rollback build.
+Deploy these readers everywhere with PBKDF2 writes first. Then select `MixedPasswordHasher.writeArgon2id()`
 to write Argon2id and upgrade verified PBKDF2 credentials at sign-in.
-Returning to the mixed reader's default stops new Argon2id writes and
+Switching the writer back to PBKDF2 stops new Argon2id writes and
 preserves existing rows. Use `MixedPasswordHasher.migrateFromArgon2id()`
 only for a deliberate return to PBKDF2. Dormant accounts need both readers.
 
