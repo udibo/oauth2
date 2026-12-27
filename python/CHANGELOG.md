@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.11.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.11.0) (2026-12-27)
+
+### Features
+
+- stage Argon2id and PBKDF2 password migration in Python (#1892) (a23b7695)
+
 ## [0.10.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.10.1) (2026-12-27)
 
 ### Bug fixes
