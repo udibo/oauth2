@@ -86,9 +86,9 @@ func shipped(file string) bool {
 
 var header = regexp.MustCompile(`^(\w+)(?:\(([^)]*)\))?(!)?: (.+)$`)
 
-// classify reads a conventional commit message. Before 1.0 a breaking
-// change is a minor bump, as in the TypeScript release rules.
-func classify(message string, stable bool) (bump, string, string) {
+// classify maps breaking headers and footers to the next major version,
+// including the transition from 0.x to 1.0.
+func classify(message string) (bump, string, string) {
 	lines := strings.Split(strings.TrimSpace(message), "\n")
 	m := header.FindStringSubmatch(lines[0])
 	if m == nil {
@@ -101,10 +101,8 @@ func classify(message string, stable bool) (bump, string, string) {
 		}
 	}
 	switch {
-	case breaking && stable:
-		return major, "Breaking changes", subject
 	case breaking:
-		return minor, "Breaking changes", subject
+		return major, "Breaking changes", subject
 	case kind == "feat":
 		return minor, "Features", subject
 	case kind == "fix":
@@ -138,7 +136,7 @@ func next(last version, commits []commit) *plan {
 		if !changes {
 			continue
 		}
-		b, section, subject := classify(c.Message, last.Major >= 1)
+		b, section, subject := classify(c.Message)
 		if b == none {
 			continue
 		}

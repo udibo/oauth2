@@ -34,7 +34,7 @@ func TestOnlyShippedGoFilesCanRelease(t *testing.T) {
 	}
 }
 
-func TestCommitTypesChooseTheBumpAndBreakingIsMinorBefore1(t *testing.T) {
+func TestCommitTypesChooseTheBump(t *testing.T) {
 	code := []string{"go/scope.go"}
 	tests := []string{"go/scope_test.go"}
 	for _, tc := range []struct {
@@ -49,8 +49,9 @@ func TestCommitTypesChooseTheBumpAndBreakingIsMinorBefore1(t *testing.T) {
 		{"fix", version{0, 1, 0}, []commit{{"a", "fix(go): x", code}}, "go/v0.1.1"},
 		{"deps", version{0, 1, 0}, []commit{{"a", "chore(deps): bump", []string{"go/go.sum"}}}, "go/v0.1.1"},
 		{"feat", version{0, 1, 3}, []commit{{"a", "fix: x", code}, {"b", "feat(go): y", code}}, "go/v0.2.0"},
-		{"breaking bang before 1.0", version{0, 1, 3}, []commit{{"a", "feat!: y", code}}, "go/v0.2.0"},
-		{"breaking footer before 1.0", version{0, 1, 3}, []commit{{"a", "fix: y\n\nBREAKING CHANGE: z", code}}, "go/v0.2.0"},
+		{"breaking scoped bang", version{0, 28, 0}, []commit{{"a", "fix: x", code}, {"b", "feat(go)!: y", code}}, "go/v1.0.0"},
+		{"breaking test only", version{0, 28, 0}, []commit{{"a", "feat!: y", tests}}, ""},
+		{"breaking footer before 1.0", version{0, 1, 3}, []commit{{"a", "fix: y\n\nBREAKING CHANGE: z", code}}, "go/v1.0.0"},
 		{"breaking after 1.0", version{1, 2, 3}, []commit{{"a", "refactor!: y", code}}, "go/v2.0.0"},
 		{"other language's feat", version{0, 1, 0}, []commit{{"a", "feat: y", []string{"typescript/src/a.ts"}}}, ""},
 	} {
