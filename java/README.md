@@ -49,6 +49,11 @@ With Maven:
     <groupId>com.udibo</groupId>
     <artifactId>udibo-oauth2-servlet</artifactId>
   </dependency>
+  <dependency>
+    <groupId>com.udibo</groupId>
+    <artifactId>udibo-oauth2-testing</artifactId>
+    <scope>test</scope>
+  </dependency>
 </dependencies>
 ```
 
@@ -114,7 +119,7 @@ The OAuth2 and OpenID Connect discovery documents have different
 requirements. This example shows what a Java client can discover when
 the server has no OpenID Connect signing keys.
 
-In a Java 21 Gradle project with the dependencies above, save
+In a Java 21 Gradle or Maven project with the dependencies above, save
 `IssuerCheck.java` under `src/test/java`.
 
 ```java
@@ -140,8 +145,9 @@ public final class IssuerCheck {
 }
 ```
 
-Run the class from your IDE, or add this task to `build.gradle.kts`
-with the Java plugin and run `gradle checkIssuer`.
+Run the class from your IDE using the test classpath. For Gradle with
+the Java plugin, you can also add this task to `build.gradle.kts` and
+run `gradle checkIssuer`.
 
 ```kotlin
 tasks.register<JavaExec>("checkIssuer") {
