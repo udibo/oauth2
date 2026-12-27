@@ -3,12 +3,23 @@ import { load } from "cheerio";
 export async function flow(start, jar = new CookieJar()) {
   let u = new URL(start),
     body;
+  let submittedPassword = false;
+  if (
+    u.searchParams.get("response_type") === "code" &&
+    (u.searchParams.get("code_challenge_method") !== "S256" ||
+      !u.searchParams.get("code_challenge"))
+  ) {
+    throw Error("Missing S256 PKCE");
+  }
   for (let i = 0; i < 30; i++) {
     if (u.hostname !== "127.0.0.1") throw Error("nonlocal");
     if (u.port === "9100") {
       const step = u.pathname.slice(1);
       if (u.searchParams.has("error"))
         console.error("OIDC", u.searchParams.get("error"), u.searchParams.get("error_description"));
+      if (step === "cb" && process.env.INTEROP_MODE === "switch" && !submittedPassword) {
+        throw Error("Expected a fresh user sign-in");
+      }
       if (step.startsWith("auth/") || ["cb", "done"].includes(step)) return u;
       const key = step + "_challenge";
       const api = "http://127.0.0.1:4445/admin/oauth2/auth/requests/" + step;
@@ -55,7 +66,7 @@ export async function flow(start, jar = new CookieJar()) {
     body = new URLSearchParams();
     for (const el of f.find("input[name],button[name]")) {
       const k = el.attribs.name;
-      if (["cancel", "deny"].includes(k)) continue;
+      if (["cancel", "deny", "as"].includes(k)) continue;
       body.set(
         k,
         {
@@ -69,6 +80,7 @@ export async function flow(start, jar = new CookieJar()) {
           "",
       );
     }
+    if (body.has("password")) submittedPassword = true;
     if (u.pathname.includes("session/end")) body.set("logout", "yes");
     u = new URL(f.attr("action") || u, u);
   }

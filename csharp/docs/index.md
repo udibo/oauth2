@@ -5,6 +5,8 @@
 [quickstart](quickstart.md) to exercise a protected route without an account.
 The packages target .NET 10. Install them with `dotnet add package Udibo.OAuth2`.
 
+Updating an existing application? Follow the [C# upgrade steps](stability.md#upgrade-an-existing-application).
+
 To check both sides of a sign-in, [test server-side PKCE](guides/add-sign-in.md#test-server-side-pkce)
 or [verify your ASP.NET Core issuer routes](guides/host-an-authorization-server.md#check-aspnet-core-routes).
 

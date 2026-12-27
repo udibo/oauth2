@@ -19,6 +19,12 @@ Use a local HTTP exception only for development. Sign in from a browser
 and confirm the application receives the registered callback and exchanges
 the code with its original PKCE verifier.
 
+Use S256 PKCE for every client. Public clients need PKCE even with
+`"requirePKCE": false`. Under that setting, only a confidential client can
+[omit the challenge](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md).
+It must request and receive `openid`, send a fresh nonce, authenticate at
+redemption and verify the nonce in the signed ID token before using any tokens.
+
 For repeatable keys, run `./tools/udibo-oauth2 oidc keygen` and
 supply the key through `IDP_SIGNING_KEY`. Protect any administration token with
 `IDP_ADMIN_TOKEN`. Never reuse a production key. Restarting clears memory

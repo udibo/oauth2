@@ -4,6 +4,16 @@ How the Python package versions, what counts as a breaking change, and which
 Python versions it supports. Use it to decide when to upgrade and what to
 check when you do.
 
+## Upgrade an existing application
+
+For 0.7.0 through 0.10.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
+1. Convert [durations](../upgrades/durations.md) to `timedelta`.
+2. Wrap [held values](../upgrades/held-values.md) in client and session models.
+3. Persist [refresh scope](../upgrades/refresh-scope.md) and test your store.
+
+Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
+
 ## Versioning
 
 `udibo-oauth2` follows [semantic versioning](https://semver.org/), in

@@ -1,0 +1,22 @@
+{
+  "port": 9104,
+  "hostname": "127.0.0.1",
+  "signingAlgorithms": ["RS256"],
+  "clients": [
+    {
+      "id": "lab",
+      "secret": "lab-secret",
+      "grants": ["authorization_code", "refresh_token"],
+      "redirectUris": ["http://127.0.0.1:9100/cb"],
+      "postLogoutRedirectUris": ["http://127.0.0.1:9100/done"]
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice",
+      "password": "testpass",
+      "claims": { "name": "Alice Test", "email": "alice@example.org" }
+    }
+  ]
+}

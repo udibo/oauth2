@@ -6,6 +6,18 @@ the tests on .NET 11. The public target follows supported .NET LTS releases.
 Reassess the minimum when its LTS support ends and announce a change in
 the [changelog](../CHANGELOG.md).
 
+## Upgrade an existing application
+
+For 0.3.0 through 0.6.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
+1. Pin the packages together and rebuild callers of [session identifier properties](../upgrades/held-secrets.md).
+2. Persist [refresh scope](../upgrades/refresh-scope.md) and test your store.
+3. Existing `SessionChanged` handlers still work. Use `using var sub = client.Subscribe(handler)` to stop delivery at the end of a scope.
+
+Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
+
+## Compatibility
+
 Pin the same version of the libraries and tool. Before a minor update,
 review the changelog and rerun the store contracts against your implementation.
 Breaking changes can occur in 0.x minor releases. The conformance executable and repository scripts are private.

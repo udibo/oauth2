@@ -29,6 +29,12 @@ Start the application on port 3000 and sign in as `alice@example.com`
 using the disposable password `password`. The callback must use the exact
 registered loopback address. Stop the process to discard its state.
 For the complete self-contained flow see the [Rails example](../../examples/app-with-own-auth/README.md).
+Use S256 PKCE for every client. Public clients need PKCE even with
+`"requirePKCE": false`. Under that setting, only a confidential client can
+[omit the challenge](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md).
+It must request and receive `openid`, send a fresh nonce, authenticate at
+redemption and verify the nonce in the signed ID token before using any tokens.
+
 Keep both development settings out of deployed configuration.
 
 When you [connect your deployed issuer](adopt-with-your-current-provider.md),

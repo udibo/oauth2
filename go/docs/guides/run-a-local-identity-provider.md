@@ -49,6 +49,12 @@ Use separate credentials for each environment. When using Udibo Identity,
 
 `--config idp.json` seeds your own users, clients, scopes and settings. Go rejects unknown fields. See the shared configuration examples and admin routes in the TypeScript [local identity provider guide](../../../typescript/docs/guides/run-a-local-identity-provider.md).
 
+Use S256 PKCE for every client. Public clients need PKCE even with
+`"requirePKCE": false`. Under that setting, only a confidential client can
+[omit the challenge](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md).
+It must request and receive `openid`, send a fresh nonce, authenticate at
+redemption and verify the nonce in the signed ID token before using any tokens.
+
 The signing key comes from `IDP_SIGNING_KEY`, then the config's `signingKey`. Otherwise one is generated per process. Generate a stable one with `udibo-oauth2 oidc keygen`.
 
 ## What it enforces

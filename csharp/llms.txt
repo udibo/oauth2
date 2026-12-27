@@ -25,7 +25,7 @@ Use a fake tenant for local tests and transactional stores for deployment.
 - [Run the development identity provider](docs/guides/run-a-local-identity-provider.md): a development provider for local sign-in
 - [Test an OAuth integration](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
 - [Choose extension points](docs/extension-points.md): the interfaces and hooks you can implement
-- [Stability and support](docs/stability.md): versions, supported runtimes and what counts as breaking
+- [Stability and support](docs/stability.md): ordered upgrade steps, versions, supported runtimes and what counts as breaking
 
 ## Examples
 

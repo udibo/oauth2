@@ -220,7 +220,7 @@ def _banner(
     pkce = (
         "required"
         if config.require_pkce
-        else "optional (requirePKCE is false; a client may omit code_challenge)"
+        else "optional only for confidential OpenID Connect clients using a nonce"
     )
     lines = [
         "udibo-oauth2 development identity provider",

@@ -53,7 +53,7 @@ internal static partial class Program
                 ID token algorithms: {string.Join(", ", config.Keys.Algorithms)} (default {config.Keys.Algorithms[0]}, client option idTokenSignedResponseAlg)
                 Signing keys: {(config.Pinned ? "configured" : "ephemeral")}
                 Consent: {(config.Prompt ? "prompt" : "auto")}
-                PKCE required: {config.PkceRequired}
+                PKCE: {(config.PkceRequired ? "required" : "optional only for confidential OpenID Connect clients using a nonce")}
                 Users: {Ids(config.Users.Keys)}
                 Clients: {Ids(config.Clients.Keys)}
                 Use IDP_ADMIN_TOKEN to configure the x-admin-token header for test administration.

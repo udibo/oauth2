@@ -1,4 +1,5 @@
-import { probe } from "./probe.mjs";
+import { config } from "./providers.mjs";
+import { probe, refused } from "./probe.mjs";
 import { rotate } from "./rotate.mjs";
 import {
   DirectClient,
@@ -11,12 +12,11 @@ import { decodeProtectedHeader } from "jose";
 import { CookieJar } from "tough-cookie";
 import assert from "node:assert/strict";
 import { flow } from "./flow.mjs";
-const servers = { kc: "9101/realms/lab", op: "9102", dex: "9103", hydra: "4444/" };
+const jar = new CookieJar();
 async function run(name) {
-  const issuer = "http://127.0.0.1:" + servers[name],
+  const { issuer, scope } = config(name),
     rt = new MemoryRefreshTokenStorage(),
-    ts = new MemoryTokenStorage(),
-    jar = new CookieJar();
+    ts = new MemoryTokenStorage();
   const clientId = "lab",
     clientSecret = "lab-secret";
   const c = new DirectClient({
@@ -25,7 +25,7 @@ async function run(name) {
     clientId,
     clientSecret,
     redirectUri: "http://127.0.0.1:9100/cb",
-    scope: "openid profile email" + (name === "kc" ? "" : " offline_access"),
+    scope,
     allowPrivateNetwork: true,
     allowInsecureEndpoints: true,
     authRequestStorage: new MemoryAuthRequestStorage(),
@@ -36,7 +36,6 @@ async function run(name) {
   console.log(name, "discovered", m.introspection_endpoint, m.end_session_endpoint);
   async function login() {
     const { url } = await c.login(name === "op" ? { prompt: "consent" } : {});
-    assert.equal(new URL(url).searchParams.get("code_challenge_method"), "S256");
     const cb = await flow(url, jar);
     if (!cb.searchParams.has("code"))
       throw Error(cb.searchParams.get("error_description") || cb.searchParams.get("error"));
@@ -62,6 +61,7 @@ async function run(name) {
       assert(rt.get()?.expose() !== before && rt.get());
     }
   });
+  const access = ts.get().accessToken.expose();
   await check("api", async () => {
     const reader = new IntrospectionTokenReader({
       fetchTimeoutMs: 20000,
@@ -72,7 +72,7 @@ async function run(name) {
       getClient: (d) => ({ id: d.client_id }),
       getUser: (d) => ({ id: d.sub }),
     });
-    await probe(name, ts.get().accessToken.expose());
+    await probe(name, access);
     assert(await reader.getToken(ts.get().accessToken.expose()));
     assert(!(await reader.getToken("invalid")));
   });
@@ -81,6 +81,10 @@ async function run(name) {
     assert(url);
     assert.equal((await flow(url, jar)).pathname, "/done");
   });
+  if (process.env.INTEROP_MODE === "switch") {
+    assert(!ts.get() && !rt.get());
+    return refused(name, access);
+  }
   await check("rotate", async () => {
     await rotate(name);
     await new Promise((r) => setTimeout(r, 31000));
