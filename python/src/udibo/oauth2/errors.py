@@ -239,7 +239,9 @@ class OAuth2Error(HttpError):
                 ``error_description`` and ``error_uri`` are reserved.
             headers: Response headers. Before answering, an endpoint keeps
                 only those ``spec/errors.yaml`` allows for the code.
-            expose: Whether the message is public; defaults to true below 500.
+            expose: Whether a 4xx error's message is public; defaults to true.
+                It has no effect from status 500. Give ``detail`` to send a
+                public description of a 5xx error.
             cause: The exception that caused this one.
 
         Raises:
@@ -264,8 +266,9 @@ class OAuth2Error(HttpError):
         if error_uri:
             members["error_uri"] = error_uri
         members.update(given)
+        answered = status if status is not None else (spec.status if spec else 500)
         super().__init__(
-            status=status if status is not None else (spec.status if spec else 500),
+            status=answered,
             message=message,
             title=title or (spec.title if spec else "OAuth2 Error"),
             detail=detail,
@@ -273,7 +276,7 @@ class OAuth2Error(HttpError):
             instance=instance,
             extensions=members,
             headers=headers,
-            expose=expose,
+            expose=expose if answered < 500 else False,
             cause=cause,
         )
         self._code = resolved
