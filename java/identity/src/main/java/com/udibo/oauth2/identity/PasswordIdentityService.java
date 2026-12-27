@@ -28,7 +28,7 @@ public final class PasswordIdentityService implements PasswordHasher {
    */
   public PasswordIdentityService(int iterations) {
     if (iterations < 1) {
-      throw new IllegalArgumentException("iterations must be at least 1");
+      throw new IllegalArgumentException("iterations must be positive");
     }
     this.iterations = iterations;
   }
@@ -59,7 +59,11 @@ public final class PasswordIdentityService implements PasswordHasher {
   @Override
   public boolean verify(Secret password, PasswordCredential credential) {
     PasswordHashParams params = credential.params();
-    if (params != null && !params.algorithm().equals(Passwords.PBKDF2_SHA256)) {
+    if (params != null
+        && (!params.algorithm().equals(Passwords.PBKDF2_SHA256)
+            || params.settings() != null
+            || params.iterations() < 1
+            || params.iterations() > Math.max(10_000_000, iterations))) {
       spendRemainingWork(password, 0);
       return false;
     }

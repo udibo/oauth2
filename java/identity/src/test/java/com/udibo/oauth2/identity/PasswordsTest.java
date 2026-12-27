@@ -17,6 +17,30 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 class PasswordsTest {
+  @Test
+  void nativeFormatDirectionIsExplicit() throws InterruptedException {
+    var password = Secret.of("example owl");
+    var reader = new MixedPasswordHasher();
+    var forward = MixedPasswordHasher.writeArgon2id();
+    var reverse = MixedPasswordHasher.migrateFromArgon2id();
+    var old = reader.hash(password);
+    assertTrue(forward.verify(password, old));
+    assertTrue(forward.needsRehash(old));
+    var argon = forward.hash(password);
+    assertFalse(reader.verify(Secret.of("wrong"), argon));
+    assertTrue(reader.verify(password, argon));
+    assertFalse(reader.needsRehash(argon));
+    assertFalse(forward.needsRehash(argon));
+    assertTrue(reverse.needsRehash(argon));
+    assertTrue(new PasswordIdentityService().verify(password, reverse.hash(password)));
+    var malformed =
+        new PasswordCredential(
+            argon.hash(),
+            argon.salt(),
+            new PasswordHashParams("argon2id", 2, "v=19,m=99999999,p=1"));
+    assertFalse(reader.verify(password, malformed));
+  }
+
   /** conformance/vectors/pbkdf2.json: the salt is used as UTF-8, not hex-decoded. */
   @TestFactory
   Stream<DynamicTest> pbkdf2Vectors() {
