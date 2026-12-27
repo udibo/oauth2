@@ -30,6 +30,7 @@ final readonly class PasswordCredential
         return $this->hash->matches($other->hash->expose())
             && hash_equals($this->salt, $other->salt)
             && $this->params?->algorithm === $other->params?->algorithm
-            && $this->params?->iterations === $other->params?->iterations;
+            && $this->params?->iterations === $other->params?->iterations
+            && $this->params?->settings === $other->params?->settings;
     }
 }

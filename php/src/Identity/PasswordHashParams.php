@@ -13,5 +13,7 @@ final readonly class PasswordHashParams
         public string $algorithm,
         /** Work factor used to derive this credential. */
         public int $iterations,
+        /** Exact algorithm-specific settings for storage and conditional replacement. */
+        public ?string $settings = null,
     ) {}
 }

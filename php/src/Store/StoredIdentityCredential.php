@@ -27,9 +27,13 @@ final readonly class StoredIdentityCredential
             $column = 'imported';
         } else {
             $column = 'native_data';
-            $plain = json_encode([
+            $record = [
                 $value->hash->expose(), $value->salt, $value->params?->algorithm, $value->params?->iterations,
-            ], JSON_THROW_ON_ERROR);
+            ];
+            if ($value->params?->settings !== null) {
+                $record[] = $value->params->settings;
+            }
+            $plain = json_encode($record, JSON_THROW_ON_ERROR);
         }
         $nonce = $this->random->getBytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
         $cipher = base64_encode($nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
@@ -70,15 +74,15 @@ final readonly class StoredIdentityCredential
             return null;
         }
         $data = json_decode($plain->expose(), depth: 3, flags: JSON_THROW_ON_ERROR);
-        if (!is_array($data) || count($data) !== 4 || !is_string($data[0]) || !is_string($data[1])) {
+        if (!is_array($data) || !array_is_list($data) || (count($data) !== 4 && count($data) !== 5) || !is_string($data[0]) || !is_string($data[1])) {
             throw new \UnexpectedValueException('Invalid password record');
         }
         $params = null;
-        if ($data[2] !== null || $data[3] !== null) {
-            if (!is_string($data[2]) || !is_int($data[3])) {
+        if ($data[2] !== null || $data[3] !== null || count($data) === 5) {
+            if (!is_string($data[2]) || !is_int($data[3]) || (count($data) === 5 && !is_string($data[4]))) {
                 throw new \UnexpectedValueException('Invalid password parameters');
             }
-            $params = new PasswordHashParams($data[2], $data[3]);
+            $params = new PasswordHashParams($data[2], $data[3], is_string($data[4] ?? null) ? $data[4] : null);
         }
         return new PasswordCredential(new Secret($data[0]), $data[1], $params);
     }
