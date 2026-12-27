@@ -46,8 +46,7 @@
 - [Test your integration](docs/guides/testing.md): in-memory servers, clocks and contract suites
 - [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): `udibo-oauth2 idp dev`
 - [Extension reference](docs/extension-points.md): traits and hooks, and whether each can stop a flow
-- [Upgrade an existing Rust application](docs/stability.md#upgrade-an-existing-application)
-- [Versions and compatibility](docs/stability.md): semver, MSRV, features and targets
+- [Versions and compatibility](docs/stability.md): ordered upgrade steps, semver, MSRV, features and targets
 - [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language
 - [Deployment checklist](../docs/hardening-checklist.md): review the boundaries you enabled
 - [Known limitations](../docs/known-limitations.md): limits and what stays your responsibility
