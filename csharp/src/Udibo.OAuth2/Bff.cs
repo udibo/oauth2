@@ -19,7 +19,7 @@ public sealed class BffSessionState
     {
         if (data == null) return;
         IsAuthenticated = true;
-        profile = data.User;
+        profile = data.ProfileForTransport();
         LogoutPath = logoutPath;
         if (data.Tokens.AccessTokenExpiresAt is { } end)
             SessionExpiresIn = Math.Max(0, (long)Math.Round((end - clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
@@ -649,7 +649,7 @@ public sealed partial class Bff
         return new(tokens, options.Clock.GetUtcNow())
         {
             RefreshToken = refresh,
-            Sid = sid,
+            Sid = sid is null ? null : new(sid),
             Subject = subject,
             Issuer = issuer,
             User = options.ResolveUserAsync == null ? profile : await options.ResolveUserAsync(tokens, profile, ct).ConfigureAwait(false)
