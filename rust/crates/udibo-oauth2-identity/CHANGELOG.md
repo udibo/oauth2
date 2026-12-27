@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.12.1...udibo-oauth2-identity-v0.13.0) - 2026-12-27
+
+### Added
+
+- *(identity)* stage Argon2id and PBKDF2 password migration in Rust ([#1893](https://github.com/udibo/oauth2/pull/1893))
+
 ## [0.12.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.12.0...udibo-oauth2-identity-v0.12.1) - 2026-12-27
 
 ### Other

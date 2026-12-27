@@ -33,8 +33,8 @@ Register your backend at the provider as a confidential client:
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.12", features = ["bff", "resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.12", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2 = { version = "0.13", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.13", features = ["bff", "resource", "reqwest"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -192,8 +192,8 @@ entries under `[dependencies]` in `check-pkce/Cargo.toml`.
 bytes = "1"
 http = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
-udibo-oauth2 = { version = "0.12", features = ["client"] }
-udibo-oauth2-testing = { version = "0.12", features = ["tenant"] }
+udibo-oauth2 = { version = "0.13", features = ["client"] }
+udibo-oauth2-testing = { version = "0.13", features = ["tenant"] }
 url = "2"
 ```
 
@@ -491,8 +491,8 @@ dependencies.
 actix-web = { version = "=4.23.1", default-features = false }
 bytes = "1"
 http = "1"
-udibo-oauth2 = { version = "=0.12.1", features = ["bff"] }
-udibo-oauth2-testing = { version = "=0.12.1", features = ["tenant"] }
+udibo-oauth2 = { version = "=0.13.0", features = ["bff"] }
+udibo-oauth2-testing = { version = "=0.13.0", features = ["tenant"] }
 url = "2"
 ```
 
