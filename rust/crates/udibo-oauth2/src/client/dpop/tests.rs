@@ -17,6 +17,15 @@ fn decode(segment: &str) -> Value {
 }
 
 #[test]
+fn debug_omits_presented_credentials() {
+    let url = Url::parse("https://example.org/path?code=presented-code").unwrap();
+    let claims = DpopProofClaims::new("GET", &url)
+        .with_access_token("presented-token")
+        .with_nonce("presented-nonce");
+    assert!(!format!("{claims:?}").contains("presented-"));
+}
+
+#[test]
 fn signs_a_proof_naming_the_request_with_a_fresh_jti() {
     let key = DpopKey::generate().unwrap();
     let url = Url::parse("https://API.example.com:443/orders?page=2#top").unwrap();

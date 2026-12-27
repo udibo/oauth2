@@ -132,6 +132,13 @@ impl DpopReplayStore for Recording {
 }
 
 #[test]
+fn debug_omits_presented_credentials() {
+    let url = Url::parse("https://example.org/path?code=presented-code").unwrap();
+    let target = DpopProofTarget::new(&Method::GET, &url).with_access_token("presented-token");
+    assert!(!format!("{target:?}").contains("presented-"));
+}
+
+#[test]
 fn returns_none_when_the_request_carries_no_proof() {
     assert_eq!(verify(&HeaderMap::new(), &options()).unwrap(), None);
 }

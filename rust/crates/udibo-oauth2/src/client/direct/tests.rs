@@ -2377,7 +2377,7 @@ fn verify_logout_token_returns_the_subject_and_session_of_a_signed_logout_token(
             subject,
             LogoutTokenSubject {
                 sub: Some("user-1".to_owned()),
-                sid: Some("op-session".to_owned()),
+                sid: Some("op-session".into()),
             }
         );
     }
@@ -2385,7 +2385,10 @@ fn verify_logout_token_returns_the_subject_and_session_of_a_signed_logout_token(
     sid_only.as_object_mut().unwrap().remove("sub");
     let subject = block_on(client.verify_logout_token(&id_token(&sid_only))).unwrap();
     assert_eq!(subject.sub, None);
-    assert_eq!(subject.sid.as_deref(), Some("op-session"));
+    assert_eq!(
+        subject.sid.as_ref().map(|sid| sid.expose_secret()),
+        Some("op-session")
+    );
 }
 
 #[test]
@@ -2484,6 +2487,12 @@ fn verify_logout_token_holds_the_claims_to_back_channel_logout_section_2_6() {
             "sid",
             Box::new(|claims| {
                 claims.insert("sid".into(), json!(""));
+            }),
+        ),
+        (
+            "sid",
+            Box::new(|claims| {
+                claims.insert("sid".into(), json!(crate::secret::SECRET_PLACEHOLDER));
             }),
         ),
         (

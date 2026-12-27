@@ -626,7 +626,7 @@ pub struct LogoutTokenSubject {
     /// The `sub` claim: every session of this subject when `sid` is absent.
     pub sub: Option<String>,
     /// The `sid` claim: only the session with this provider session id.
-    pub sid: Option<String>,
+    pub sid: Option<SecretString>,
 }
 
 /// Options for [`DirectClient::exchange_refresh_token`].
@@ -1171,9 +1171,16 @@ impl DirectClient {
                 ))),
             }
         };
+        let sid = text("sid")?;
+        if sid
+            .as_deref()
+            .is_some_and(crate::secret::is_secret_placeholder)
+        {
+            return Err(refuse("the sid claim is a redacted placeholder"));
+        }
         let subject = LogoutTokenSubject {
             sub: text("sub")?,
-            sid: text("sid")?,
+            sid: sid.map(SecretString::from),
         };
         if subject.sub.is_none() && subject.sid.is_none() {
             return Err(refuse("the logout_token names neither sub nor sid"));

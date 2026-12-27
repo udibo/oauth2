@@ -6,7 +6,7 @@ use super::{CryptoError, SignatureAlgorithm};
 
 /// A JSON Web Key (RFC 7517) with the members the supported key types use.
 /// Binary members hold base64url without padding.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Jwk {
     pub(crate) kty: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,6 +39,16 @@ pub(crate) struct Jwk {
     pub(crate) public: Option<String>,
     #[serde(default, rename = "priv", skip_serializing_if = "Option::is_none")]
     pub(crate) private: Option<String>,
+}
+
+// The typed wire representation can carry private key members.
+impl std::fmt::Debug for Jwk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Jwk")
+            .field("kty", &self.kty)
+            .field("alg", &self.alg)
+            .finish_non_exhaustive()
+    }
 }
 
 pub(crate) fn encode(bytes: &[u8]) -> String {

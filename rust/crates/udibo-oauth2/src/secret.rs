@@ -1,4 +1,4 @@
-//! [`SecretString`], the type for tokens, codes and client secrets.
+//! [`SecretString`] for text credentials and [`SecretBytes`] for binary secrets.
 
 use std::fmt;
 
@@ -102,6 +102,31 @@ impl Serialize for SecretString {
 impl<'de> Deserialize<'de> for SecretString {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer).map(Self::new)
+    }
+}
+
+/// Binary credentials with explicit access, redacted debug output and
+/// zeroization on drop. Encode only at a wire or storage boundary.
+#[derive(Clone)]
+pub struct SecretBytes(Zeroizing<Vec<u8>>);
+
+impl SecretBytes {
+    /// Wrap secret bytes without changing their encoding.
+    #[must_use]
+    pub fn new(value: Vec<u8>) -> Self {
+        Self(Zeroizing::new(value))
+    }
+
+    /// Borrow the original bytes for a credential operation.
+    #[must_use]
+    pub fn expose_secret(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretBytes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretBytes([REDACTED])")
     }
 }
 
