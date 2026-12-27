@@ -11,6 +11,19 @@ the per-user cap, and sign-count checks. Your app owns the rows, the routes,
 the session, and the **policy**: whether a passkey satisfies your MFA
 requirement, and which other sign-in methods an account keeps.
 
+## Install the passkey dependency
+
+For npm installations, add the verification library to the application
+that imports the passkey service. If you previously relied on the copy
+installed with `@udibo/oauth2`, add it explicitly before upgrading.
+
+```sh
+npm install @simplewebauthn/server@^14.0.3
+```
+
+The JSR entry point already maps this dependency. Applications that only
+use the OAuth client, resource server or authorization server can omit it.
+
 Everything below imports from `@udibo/oauth2/identity/passkeys`, except the
 forms (`@udibo/oauth2/react/components`) and the test authenticator
 (`@udibo/oauth2/testing`).

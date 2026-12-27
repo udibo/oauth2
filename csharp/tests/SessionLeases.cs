@@ -21,7 +21,7 @@ public sealed class SessionLeases
         var ct = TestContext.Current.CancellationToken;
         var clock = new ControlledClock();
         var store = new MemorySessionStore(clock, TimeSpan.FromSeconds(1));
-        var data = new SessionData(new(new("access"), TokenScheme.Bearer), DateTimeOffset.UnixEpoch) { Subject = "op-user", Sid = "op-session" };
+        var data = new SessionData(new(new("access"), TokenScheme.Bearer), DateTimeOffset.UnixEpoch) { Subject = "op-user", Sid = new("op-session") };
         var id = await store.CreateAsync(data, ct);
         await store.WithRefreshLockAsync(id, async (lease, token) =>
         {

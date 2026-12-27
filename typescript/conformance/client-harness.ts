@@ -109,8 +109,8 @@ async function tokenResponse(
     ...(bundle?.idToken !== undefined
       ? { id_token: bundle.idToken.expose() }
       : {}),
-    ...(bundle?.accessTokenExpiresAt !== undefined
-      ? { expires_at: Math.floor(bundle.accessTokenExpiresAt / 1000) }
+    ...(bundle?.accessTokenExpiresAtMs !== undefined
+      ? { expires_at: Math.floor(bundle.accessTokenExpiresAtMs / 1000) }
       : {}),
     ...(refreshToken ? { refresh_token: refreshToken.expose() } : {}),
   };
@@ -176,7 +176,7 @@ async function run(
     case "device_poll":
       await client.pollDeviceToken(String(body.device_code), {
         ...(typeof body.interval === "number"
-          ? { interval: body.interval }
+          ? { intervalSeconds: body.interval }
           : {}),
       });
       return { result: await tokenResponse(session) };

@@ -321,7 +321,7 @@ interface TokenFlowStore {
 ```
 
 One table backs it — `tokenHash` (primary key), `purpose`, `subject`, `data`
-(jsonb), `expiresAt`, `consumedAt`, `createdAt` — mapping one-to-one onto
+(jsonb), `expiresAtMs`, `consumedAtMs`, `createdAtMs` — mapping one-to-one onto
 `TokenFlowRecord`. Because only hashes are stored, a leaked table or log line
 can't be replayed as a working link. `get` returns a record whatever its state,
 expired and consumed included. `markConsumed` must be a conditional write
@@ -585,7 +585,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "password-reset",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
   sendEmailVerification(message) {
@@ -593,7 +593,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "verify-email",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
   sendAccountUnlock(message) {
@@ -601,7 +601,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "unlock-account",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
 };
@@ -707,7 +707,7 @@ while the stored count still stands, so a lock computed by an over-budget
 attempt cannot land after a concurrent successful sign-in cleared the count. It
 leaves a lock that is still active alone and returns the end in force, so
 concurrent attempts past the threshold cannot move the lock past the
-`lockedUntil` the `lockout` event reported; it returns `undefined` when it
+`lockedUntilMs` the `lockout` event reported; it returns `undefined` when it
 wrote nothing because the count no longer stands.
 Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked

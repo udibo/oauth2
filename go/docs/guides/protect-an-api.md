@@ -123,13 +123,19 @@ required scope. The resulting `http.Handler` checks the token before
 calling your application. A token meant for another API must fail even
 when it grants the right scope.
 
-Run `go test ./docs -run '^Example_verifyJWTAccessTokens$' -v` in the
-repository's `go/` directory. The [test file](../jwt_example_test.go)
-uses the [serviceClient type](../examples_test.go) from the introspection
-example. The fake tenant signs three tokens and answers discovery and
-key requests in process.
+The fake tenant signs three tokens and answers discovery and key requests
+in process. In the repository's `go/` directory, run
+`go test ./docs -run '^Example_verifyJWTAccessTokens$' -v`.
 
-Use `Example_verifyJWTAccessTokens` with the imports and helpers in [`docs/jwt_example_test.go`](../../docs/jwt_example_test.go).
+To try this in your own Go module, run `go get github.com/udibo/oauth2/go`.
+Create `api_test.go` in a new package and start it with `package api_test`.
+Import `context`, `fmt`, `net/http`, `net/http/httptest`, `strings`, `time`,
+`github.com/udibo/oauth2/go` and `github.com/udibo/oauth2/go/oauthtest/tenant`.
+Define [the client type](../examples_test.go) with `type serviceClient string`.
+On the next line add `func (id serviceClient) ClientID() string { return string(id) }`.
+
+Append the [example](../jwt_example_test.go) below and run `go test -v`.
+The three requests should return 401, 403 and 200 in order.
 
 <!-- example: docs/jwt_example_test.go/Example_verifyJWTAccessTokens -->
 ```go

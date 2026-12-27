@@ -1337,7 +1337,7 @@ Udibo.OAuth2.SessionData.Issuer.init -> void
 Udibo.OAuth2.SessionData.RefreshToken.get -> Udibo.OAuth2.Secret?
 Udibo.OAuth2.SessionData.RefreshToken.init -> void
 Udibo.OAuth2.SessionData.SessionData(Udibo.OAuth2.TokenBundle! tokens, System.DateTimeOffset now) -> void
-Udibo.OAuth2.SessionData.Sid.get -> string?
+Udibo.OAuth2.SessionData.Sid.get -> Udibo.OAuth2.Secret?
 Udibo.OAuth2.SessionData.Sid.init -> void
 Udibo.OAuth2.SessionData.Subject.get -> string?
 Udibo.OAuth2.SessionData.Subject.init -> void
@@ -1369,7 +1369,7 @@ Udibo.OAuth2.LogoutCriteria.<Clone>$() -> Udibo.OAuth2.LogoutCriteria!
 Udibo.OAuth2.LogoutCriteria.Equals(Udibo.OAuth2.LogoutCriteria? other) -> bool
 Udibo.OAuth2.LogoutCriteria.LogoutCriteria(string? subject = null, string? sid = null) -> void
 Udibo.OAuth2.LogoutCriteria.Matches(Udibo.OAuth2.SessionData! data) -> bool
-Udibo.OAuth2.LogoutCriteria.Sid.get -> string?
+Udibo.OAuth2.LogoutCriteria.Sid.get -> Udibo.OAuth2.Secret?
 Udibo.OAuth2.LogoutCriteria.Subject.get -> string?
 Udibo.OAuth2.MemorySessionStore
 Udibo.OAuth2.MemorySessionStore.CreateAsync(Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!

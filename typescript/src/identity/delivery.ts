@@ -31,7 +31,7 @@ export interface DeliveryMessage {
   /** The subject the token acts on (typically a user id). */
   subject: string;
   /** Token expiry, epoch ms. */
-  expiresAt: number;
+  expiresAtMs: number;
   /**
    * The browser binding a sign-in link carries, when the app passed one to
    * `IdentityService.requestSignInLink`. `url` already includes it; add it to
@@ -59,7 +59,7 @@ export interface CodeDeliveryMessage {
   /** The subject the code signs in (typically a user id). */
   subject: string;
   /** Code expiry, epoch ms. */
-  expiresAt: number;
+  expiresAtMs: number;
 }
 
 /** A delivery transport callback for one-time codes. */

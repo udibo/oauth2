@@ -22,7 +22,7 @@ export const DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES = 100;
  * What {@link DiscoveryCache.resolve} answers with: the metadata document plus
  * the moment it stops being fresh.
  *
- * A reader holds `metadata` without calling `resolve` again until `expiresAt`,
+ * A reader holds `metadata` without calling `resolve` again until `expiresAtMs`,
  * so a cache that costs a round trip is read once per entry lifetime rather
  * than once per endpoint lookup — which is why a remote implementation needs no
  * memo of its own.
@@ -37,7 +37,7 @@ export interface DiscoveryCacheEntry {
    * stale document in every reader. `Infinity` never expires; a value in the
    * past forces a `resolve` call on every lookup.
    */
-  expiresAt: number;
+  expiresAtMs: number;
 }
 
 type CacheEntry = DiscoveryCacheEntry;
@@ -65,12 +65,12 @@ type CacheEntry = DiscoveryCacheEntry;
  *   async resolve(issuer, load) {
  *     const hit = store.get(issuer);
  *     if (hit && hit.expiresAt > Date.now()) {
- *       return { metadata: JSON.parse(hit.json), expiresAt: hit.expiresAt };
+ *       return { metadata: JSON.parse(hit.json), expiresAtMs: hit.expiresAt };
  *     }
  *     const metadata = await load();
  *     const expiresAt = Date.now() + ttlMs;
  *     store.set(issuer, { json: JSON.stringify(metadata), expiresAt });
- *     return { metadata, expiresAt };
+ *     return { metadata, expiresAtMs: expiresAt };
  *   },
  * };
  * ```
@@ -82,7 +82,7 @@ export interface DiscoveryCache {
    * `load` must not be called when a fresh entry exists, and concurrent calls
    * for one issuer should share a single `load`. A rejected `load` must not be
    * cached — the rejection propagates and the next call retries. The returned
-   * `expiresAt` is what lets a reader skip this call entirely while the
+   * `expiresAtMs` is what lets a reader skip this call entirely while the
    * document it already holds is still fresh, so it must not outlast the
    * entry.
    */
@@ -157,7 +157,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
    * for it, or starts one. Trailing slashes on `issuer` are insignificant. A
    * hit counts as a use, so a busy issuer outlives an idle one under
    * {@link MemoryDiscoveryCacheOptions.maxEntries} pressure. The entry's
-   * `expiresAt` is when this cache would reload, so a reader holding it may
+   * `expiresAtMs` is when this cache would reload, so a reader holding it may
    * skip the call until then.
    */
   resolve(
@@ -167,7 +167,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
     const key = normalizeIssuer(issuer);
     const entry = this.#entries.get(key);
     if (entry) {
-      if (entry.expiresAt > this.#clock.now()) {
+      if (entry.expiresAtMs > this.#clock.now()) {
         this.#entries.delete(key);
         this.#entries.set(key, entry);
         return Promise.resolve({ ...entry });
@@ -202,7 +202,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
   #store(key: string, metadata: AuthorizationServerMetadata): CacheEntry {
     const entry: CacheEntry = {
       metadata: deepFreeze(metadata),
-      expiresAt: this.#clock.now() + this.#ttlMs,
+      expiresAtMs: this.#clock.now() + this.#ttlMs,
     };
     this.#entries.delete(key);
     this.#entries.set(key, entry);
@@ -213,7 +213,7 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
   #prune(): void {
     const now = this.#clock.now();
     for (const [key, entry] of this.#entries) {
-      if (entry.expiresAt <= now) this.#entries.delete(key);
+      if (entry.expiresAtMs <= now) this.#entries.delete(key);
     }
     while (this.#entries.size > this.#maxEntries) {
       const leastRecentlyUsed = this.#entries.keys().next();

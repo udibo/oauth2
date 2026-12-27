@@ -46,7 +46,7 @@ describe("EmailOtpService", () => {
   it("defaults to 6 digits and a 10 minute lifetime", async () => {
     using time = new FakeTime();
     const { delivered, request } = makeService();
-    const { expiresAt } = await request("a@b.co");
+    const { expiresAtMs: expiresAt } = await request("a@b.co");
     expect(delivered[0].code).toMatch(/^\d{6}$/);
     expect(expiresAt).toStrictEqual(time.now + 10 * 60 * 1000);
     expect(delivered[0].expiresAt).toStrictEqual(expiresAt);
@@ -435,7 +435,7 @@ describe("EmailOtpService", () => {
         return Promise.resolve({
           allowed: true,
           remaining: 1,
-          resetAt: 0,
+          resetAtMs: 0,
           retryAfterMs: 0,
         });
       },

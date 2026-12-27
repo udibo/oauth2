@@ -292,7 +292,7 @@ and examples in the [reference](https://jsr.io/@udibo/oauth2/doc).
 | `/express/resource-server`      | Bearer authentication and scope middleware for Express                                          |
 | `/identity`                     | App-owned signup, login, password reset, email verification, passwordless, and protection hooks |
 | `/identity/mfa`                 | TOTP, recovery codes, and MFA storage contract                                                  |
-| `/identity/passkeys`            | Passkey (WebAuthn) registration and sign-in, as a first or second factor                        |
+| `/identity/passkeys`            | Passkey registration and sign-in. Install the optional `@simplewebauthn/server` peer                        |
 | `/identity/external`            | Social and external OIDC sign-in for your own login pages                                       |
 | `/identity/migration`           | Verify imported password hashes and upgrade them at login                                       |
 | `/hono/identity`                | Hono routes for `IdentityService`                                                               |
@@ -1202,7 +1202,10 @@ reading reports. `client.fetch` supplies the access token on each request
 and the API returns the authenticated client ID.
 
 For TypeScript, save the same file as `worker.mts` and run
-`node worker.mts` with Node.js 22.18 or later.
+`node worker.mts` with Node.js 22.18 or later. Node runs the file without
+checking types. For a strict type check, install `typescript` and `@types/node`
+as development dependencies. Include `node` in the compiler's `types` list
+so it can resolve `node:assert/strict` and `node:crypto` here.
 
 Keep the client secret on the worker. In a deployed system, restrict the
 scopes each client can request at the issuer. For an API with a separate
@@ -5161,7 +5164,7 @@ interface TokenFlowStore {
 ```
 
 One table backs it — `tokenHash` (primary key), `purpose`, `subject`, `data`
-(jsonb), `expiresAt`, `consumedAt`, `createdAt` — mapping one-to-one onto
+(jsonb), `expiresAtMs`, `consumedAtMs`, `createdAtMs` — mapping one-to-one onto
 `TokenFlowRecord`. Because only hashes are stored, a leaked table or log line
 can't be replayed as a working link. `get` returns a record whatever its state,
 expired and consumed included. `markConsumed` must be a conditional write
@@ -5425,7 +5428,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "password-reset",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
   sendEmailVerification(message) {
@@ -5433,7 +5436,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "verify-email",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
   sendAccountUnlock(message) {
@@ -5441,7 +5444,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "unlock-account",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
 };
@@ -5547,7 +5550,7 @@ while the stored count still stands, so a lock computed by an over-budget
 attempt cannot land after a concurrent successful sign-in cleared the count. It
 leaves a lock that is still active alone and returns the end in force, so
 concurrent attempts past the threshold cannot move the lock past the
-`lockedUntil` the `lockout` event reported; it returns `undefined` when it
+`lockedUntilMs` the `lockout` event reported; it returns `undefined` when it
 wrote nothing because the count no longer stands.
 Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
@@ -8559,8 +8562,8 @@ session store. It sets no caching policy, so send a page rendered from its
 answer with a private or `no-store` `Cache-Control`.
 
 While signed in, the provider re-checks the session shortly before
-`sessionExpiresIn` elapses. A BFF session whose access token has expired reports
-`sessionExpiresIn: 0` until a proxied call refreshes the token, so the provider
+`sessionExpiresInSeconds` elapses. A BFF session whose access token has expired reports
+`sessionExpiresInSeconds: 0` until a proxied call refreshes the token, so the provider
 backs off rather than polling: it checks after 5 seconds, then doubles the wait
 after each check that fails or reports no later expiry, up to one check every 5
 minutes per tab. A check that reports a later expiry returns it to the
@@ -8611,7 +8614,7 @@ function render(session: SessionState) {
 const signedOut: SessionState = {
   isAuthenticated: false,
   user: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 };
 const signedIn: SessionState = {
@@ -10008,6 +10011,19 @@ the per-user cap, and sign-count checks. Your app owns the rows, the routes,
 the session, and the **policy**: whether a passkey satisfies your MFA
 requirement, and which other sign-in methods an account keeps.
 
+## Install the passkey dependency
+
+For npm installations, add the verification library to the application
+that imports the passkey service. If you previously relied on the copy
+installed with `@udibo/oauth2`, add it explicitly before upgrading.
+
+```sh
+npm install @simplewebauthn/server@^14.0.3
+```
+
+The JSR entry point already maps this dependency. Applications that only
+use the OAuth client, resource server or authorization server can omit it.
+
 Everything below imports from `@udibo/oauth2/identity/passkeys`, except the
 forms (`@udibo/oauth2/react/components`) and the test authenticator
 (`@udibo/oauth2/testing`).
@@ -10574,14 +10590,14 @@ export function createIdentityService(
           to: message.to,
           template: "sign-in-link",
           url: message.url,
-          expiresAt: message.expiresAt,
+          expiresAt: message.expiresAtMs,
         }),
       sendSignInCode: (message) =>
         mail.enqueue({
           to: message.to,
           template: "sign-in-code",
           code: message.code.expose(),
-          expiresAt: message.expiresAt,
+          expiresAt: message.expiresAtMs,
         }),
     },
   });
@@ -17075,6 +17091,15 @@ application observes, the release that made it, and what to do about it.
 Read it when you upgrade from 0.104 or later; the
 [cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md) covers 0.103
 and earlier.
+
+Before the final 0.x upgrade, copy `codemods/time-properties.mjs` from the
+new distribution into a directory with TypeScript 6 installed. Keep your
+app on its old dependencies so the compiler can identify the old names.
+Run `node time-properties.mjs path/to/tsconfig.json`, inspect the proposed
+edits, then repeat with `--write`. Numeric instants use `Ms` and durations
+in seconds use `Seconds`. Keep values and serialized keys unchanged. Check
+untyped fixtures, spreads and custom storage manually. For example, map
+the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
 
 After upgrading, run the codemod on your source. It applies the renames below
 and leaves everything else to the type checker:

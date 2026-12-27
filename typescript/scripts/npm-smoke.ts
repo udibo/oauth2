@@ -22,6 +22,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -54,6 +55,7 @@ const installOnly = process.argv.includes("--install-only");
 const PINNED_CONSUMER_MIN_NPM = [11, 6, 0] as const;
 const CONSUMER_PINS = [
   "@hono/node-server",
+  "@simplewebauthn/server",
   "hono",
   "react",
   "react-dom",
@@ -402,6 +404,26 @@ async function main(): Promise<void> {
     }
 
     if (installOnly) {
+      if (
+        existsSync(
+          join(consumerDir, "node_modules", "@simplewebauthn", "server"),
+        )
+      ) {
+        fail("the basic install pulled in the optional passkey verifier");
+      }
+      run(
+        "node",
+        [
+          "--input-type=module",
+          "-e",
+          [
+            'import "@udibo/oauth2/client"',
+            'import "@udibo/oauth2/server/resource"',
+            'import "@udibo/oauth2/server/authorization"',
+          ].join(";"),
+        ],
+        consumerDir,
+      );
       console.log(
         `npm smoke: ${tarballs[0]} installed with npm ${npmVersion} and ran its command on Node ${process.version}`,
       );

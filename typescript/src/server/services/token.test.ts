@@ -59,8 +59,8 @@ describe("defaultTokenPolicy", () => {
     const clock = new ManualClock(START);
     const defaults = defaultTokenPolicy<{ client: TestClient; user: TestUser }>(
       {
-        accessTokenLifetime: 60,
-        refreshTokenLifetime: 120,
+        accessTokenLifetimeSeconds: 60,
+        refreshTokenLifetimeSeconds: 120,
         clock,
       },
     );
@@ -78,8 +78,8 @@ describe("defaultTokenPolicy", () => {
       thrown(
         () =>
           defaultTokenPolicy({
-            refreshTokenLifetime: 1209600,
-            refreshTokenMaxLifetime: 86400,
+            refreshTokenLifetimeSeconds: 1209600,
+            refreshTokenMaxLifetimeSeconds: 86400,
           }),
         TypeError,
         "refreshTokenLifetime must not exceed refreshTokenMaxLifetime",
@@ -88,7 +88,7 @@ describe("defaultTokenPolicy", () => {
 
     it("rejects the default sliding lifetime against a shorter cap", () => {
       thrown(
-        () => defaultTokenPolicy({ refreshTokenMaxLifetime: 86400 }),
+        () => defaultTokenPolicy({ refreshTokenMaxLifetimeSeconds: 86400 }),
         TypeError,
       );
     });
@@ -98,8 +98,8 @@ describe("defaultTokenPolicy", () => {
         client: TestClient;
         user: TestUser;
       }>({
-        refreshTokenLifetime: 86400,
-        refreshTokenMaxLifetime: 86400,
+        refreshTokenLifetimeSeconds: 86400,
+        refreshTokenMaxLifetimeSeconds: 86400,
       });
       const familyCreatedAt = new Date(START);
       expect(
@@ -120,8 +120,8 @@ describe("defaultTokenPolicy", () => {
         client: TestClient;
         user: TestUser;
       }>({
-        refreshTokenLifetime: 86400,
-        refreshTokenMaxLifetime: 2592000,
+        refreshTokenLifetimeSeconds: 86400,
+        refreshTokenMaxLifetimeSeconds: 2592000,
       });
       const familyCreatedAt = new Date(START);
 
@@ -169,7 +169,7 @@ describe("authorizationCodeServiceDefaults", () => {
       client: TestClient;
       user: TestUser;
     }>({
-      lifetime: 30,
+      lifetimeSeconds: 30,
       clock,
     });
     clock.advance(1000);
@@ -189,4 +189,15 @@ describe("authorizationCodeServiceDefaults", () => {
     ]);
     expect(codes.size).toBe(2);
   });
+});
+
+it("diagnoses old lifetime settings even on a spread", () => {
+  const policy = { clock: new ManualClock(START), refreshTokenLifetime: 4 };
+  expect(() => defaultTokenPolicy(policy)).toThrow(
+    "refreshTokenLifetimeSeconds",
+  );
+  const code = { clock: new ManualClock(START), lifetime: 3 };
+  expect(() => authorizationCodeServiceDefaults(code)).toThrow(
+    "lifetimeSeconds",
+  );
 });

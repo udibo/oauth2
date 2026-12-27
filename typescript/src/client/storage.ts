@@ -22,6 +22,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { Secret } from "../models/secret.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 
@@ -30,7 +31,7 @@ export interface TokenBundle {
   /** The current access token. */
   accessToken: Secret;
   /** When the access token expires (epoch ms). */
-  accessTokenExpiresAt?: number;
+  accessTokenExpiresAtMs?: number;
   /** The scope granted to this token, space-delimited. */
   scope?: string;
   /** `DPoP` when the token is bound to the client's DPoP key, else `Bearer`. */
@@ -80,13 +81,13 @@ export interface AuthRequestRecord {
    * must return `null` as `null`, not as an absent field, and a number as a
    * number: the callback refuses any other value with `login_required`.
    */
-  maxAge?: number | null;
+  maxAgeSeconds?: number | null;
   /**
    * Whether the browser chose this request's `scope` (`HonoBff`'s
-   * `forwardedParams` names `scope`). When it did and {@link maxAge} is set,
+   * `forwardedParams` names `scope`). When it did and {@link maxAgeSeconds} is set,
    * the callback refuses a token response without an ID token, because a
    * scope without `openid` would otherwise skip the `auth_time` check.
-   * Recorded alongside {@link maxAge}; the callback reads any value other than
+   * Recorded alongside {@link maxAgeSeconds}; the callback reads any value other than
    * `false` as `true`.
    */
   scopeForwarded?: boolean;
@@ -101,7 +102,7 @@ export interface AuthRequestRecord {
    */
   replacesSession?: Secret;
   /** When the request was created (epoch ms), used for TTL expiry. */
-  createdAt: number;
+  createdAtMs: number;
 }
 
 /**
@@ -260,7 +261,7 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
    * Stores {@linkcode value} under {@linkcode state}, first pruning records
    * past the TTL, then evicting the oldest-written records beyond
    * `maxEntries`. Pruning walks records oldest-write-first and stops at the
-   * first one inside the TTL, so it assumes each `createdAt` is the time of
+   * first one inside the TTL, so it assumes each `createdAtMs` is the time of
    * its write, as `DirectClient.login` sets it.
    */
   set(state: string, value: AuthRequestRecord): void {
@@ -289,7 +290,7 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
     if (this.#ttlMs === Infinity) return;
     const cutoff = this.#clock.now() - this.#ttlMs;
     for (const [state, record] of this.#records) {
-      if (record.createdAt >= cutoff) return;
+      if (record.createdAtMs >= cutoff) return;
       this.#records.delete(state);
     }
   }
@@ -301,8 +302,10 @@ export class MemoryAuthRequestStorage implements AuthRequestStorage {
  */
 export interface StoredTokenBundle extends Omit<
   TokenBundle,
-  "accessToken" | "idToken"
+  "accessToken" | "idToken" | "accessTokenExpiresAtMs"
 > {
+  /** Unix milliseconds, retained for stored bundles. */
+  accessTokenExpiresAt?: number;
   /** The access token's value. */
   accessToken: string;
   /** The ID token's value. */
@@ -322,8 +325,13 @@ export interface StoredTokenBundle extends Omit<
  * ```
  */
 export function storedTokenBundle(bundle: TokenBundle): StoredTokenBundle {
+  rejectLegacyTime(bundle, "accessTokenExpiresAt", "Ms");
+  const { accessTokenExpiresAtMs, ...rest } = bundle;
   const stored: StoredTokenBundle = {
-    ...bundle,
+    ...rest,
+    ...("accessTokenExpiresAtMs" in bundle
+      ? { accessTokenExpiresAt: accessTokenExpiresAtMs }
+      : {}),
     accessToken: bundle.accessToken.expose(),
     idToken: undefined,
   };
@@ -350,8 +358,12 @@ export function storedTokenBundle(bundle: TokenBundle): StoredTokenBundle {
  * ```
  */
 export function restoreTokenBundle(stored: StoredTokenBundle): TokenBundle {
+  const { accessTokenExpiresAt, ...rest } = stored;
   const bundle: TokenBundle = {
-    ...stored,
+    ...rest,
+    ...("accessTokenExpiresAt" in stored
+      ? { accessTokenExpiresAtMs: accessTokenExpiresAt }
+      : {}),
     accessToken: new Secret(stored.accessToken),
     idToken: undefined,
   };
@@ -366,8 +378,12 @@ export function restoreTokenBundle(stored: StoredTokenBundle): TokenBundle {
  */
 export interface StoredAuthRequestRecord extends Omit<
   AuthRequestRecord,
-  "codeVerifier" | "replacesSession"
+  "codeVerifier" | "replacesSession" | "maxAgeSeconds" | "createdAtMs"
 > {
+  /** Unix milliseconds at the start of the request. */
+  createdAt: number;
+  /** Requested maximum authentication age in seconds. */
+  maxAge?: number | null;
   /** The PKCE code verifier's value. */
   codeVerifier: string;
   /** The replaced session's value. */
@@ -392,8 +408,13 @@ export interface StoredAuthRequestRecord extends Omit<
 export function storedAuthRequestRecord(
   record: AuthRequestRecord,
 ): StoredAuthRequestRecord {
+  rejectLegacyTime(record, "createdAt", "Ms");
+  rejectLegacyTime(record, "maxAge");
+  const { createdAtMs, maxAgeSeconds, ...rest } = record;
   const stored: StoredAuthRequestRecord = {
-    ...record,
+    ...rest,
+    createdAt: createdAtMs,
+    ...("maxAgeSeconds" in record ? { maxAge: maxAgeSeconds } : {}),
     codeVerifier: record.codeVerifier.expose(),
     replacesSession: undefined,
   };
@@ -426,8 +447,11 @@ export function storedAuthRequestRecord(
 export function restoreAuthRequestRecord(
   stored: StoredAuthRequestRecord,
 ): AuthRequestRecord {
+  const { createdAt, maxAge, ...rest } = stored;
   const record: AuthRequestRecord = {
-    ...stored,
+    ...rest,
+    createdAtMs: createdAt,
+    ...("maxAge" in stored ? { maxAgeSeconds: maxAge } : {}),
     codeVerifier: new Secret(stored.codeVerifier),
     replacesSession: undefined,
   };

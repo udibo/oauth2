@@ -77,7 +77,7 @@ export type IdentityEvent =
       userId: string;
       identifier: string;
       failures: number;
-      lockedUntil?: number;
+      lockedUntilMs?: number;
       enforced: boolean;
     }
   | { type: "account_unlock.requested"; userId: string; email: string }

@@ -1,4 +1,5 @@
 /** BFF session and protocol logic shared by HTTP adapters. @module */
+import { rejectLegacyTime } from "../../../utils/_time-options.ts";
 import type { BffContext, BffHandler, Cookies } from "./http.ts";
 import { sameSecret, Secret } from "../../../models/secret.ts";
 import { type Clock, systemClock } from "../../../utils/clock.ts";
@@ -664,7 +665,7 @@ export interface BffOptions<C> {
    * Both rules follow the sign-in, not the instance that finishes it.
    * `/auth/login` records the `max_age` it sent, and whether it forwarded
    * `scope`, on the pending authorization request
-   * ({@link AuthRequestRecord.maxAge}). `/auth/callback` checks against that
+   * ({@link AuthRequestRecord.maxAgeSeconds}). `/auth/callback` checks against that
    * record, so a login-only instance that pins `max_age` for a step-up route
    * is enforced by a callback another instance serves. An instance that pins
    * `max_age` does not check a sign-in that carried none. A record without
@@ -1040,7 +1041,7 @@ function recordingAuthenticationControls(
   storage: AuthRequestStorage,
   controls: Pick<
     AuthRequestRecord,
-    "maxAge" | "scopeForwarded" | "replacesSession"
+    "maxAgeSeconds" | "scopeForwarded" | "replacesSession"
   >,
 ): AuthRequestStorage {
   withTake(storage);
@@ -1054,10 +1055,10 @@ function recordingAuthenticationControls(
 }
 
 function recordedAuthenticationControls(recorded: {
-  maxAge?: unknown;
+  maxAgeSeconds?: unknown;
   scopeForwarded?: unknown;
 }): { maxAge: number | undefined; scopeForwarded: boolean } {
-  const { maxAge } = recorded;
+  const { maxAgeSeconds: maxAge } = recorded;
   const scopeForwarded = recorded.scopeForwarded !== false;
   if (maxAge === null) return { maxAge: undefined, scopeForwarded };
   if (
@@ -1591,8 +1592,13 @@ export class BffCore<C extends BffContext> {
   }
 
   #isBeyondSessionMaxAge(data: SessionData): boolean {
+    rejectLegacyTime(data, "createdAt", "Ms");
+    if (!Number.isFinite(data.createdAtMs))
+      throw new TypeError("Expected finite createdAtMs");
+    rejectLegacyTime(data, "updatedAt", "Ms");
+    rejectLegacyTime(data.tokens, "accessTokenExpiresAt", "Ms");
     if (this.#sessionMode !== "own") return false;
-    const { createdAt } = data;
+    const { createdAtMs: createdAt } = data;
     if (!Number.isFinite(createdAt) || createdAt <= 0) return false;
     return this.#clock.now() - createdAt > this.#sessionMaxAgeMs;
   }
@@ -1804,7 +1810,7 @@ export class BffCore<C extends BffContext> {
           authRequestStorage: recordingAuthenticationControls(
             this.#authRequestStorage(c),
             {
-              maxAge: this.#extraAuthorizeParams.maxAge ?? null,
+              maxAgeSeconds: this.#extraAuthorizeParams.maxAge ?? null,
               scopeForwarded: this.#extraAuthorizeParams.scopeForwarded,
               ...(await this.#sessionToReplace(c)),
             },
@@ -1897,7 +1903,7 @@ export class BffCore<C extends BffContext> {
         let iss: string | undefined;
         const idToken = (raw as { id_token?: string }).id_token;
         const { maxAge, scopeForwarded } =
-          exchanged.maxAge === undefined
+          exchanged.maxAgeSeconds === undefined
             ? this.#extraAuthorizeParams
             : recordedAuthenticationControls(exchanged);
         if (maxAge !== undefined && (idToken || scopeForwarded)) {
@@ -1943,8 +1949,8 @@ export class BffCore<C extends BffContext> {
           sid,
           sub,
           iss,
-          createdAt: now,
-          updatedAt: now,
+          createdAtMs: now,
+          updatedAtMs: now,
         };
         const inbound = this.#cookies.readCookie(c, this.#cookieName);
         const existing = this.#sessionMode === "shared" ? inbound : undefined;
@@ -2114,7 +2120,8 @@ export class BffCore<C extends BffContext> {
       if (!data) {
         return c.json({ isAuthenticated: false, user: null });
       }
-      return c.json(this.#signedInState(data));
+      const { sessionExpiresInSeconds, ...rest } = this.#signedInState(data);
+      return c.json({ ...rest, sessionExpiresIn: sessionExpiresInSeconds });
     };
   }
 
@@ -2127,7 +2134,7 @@ export class BffCore<C extends BffContext> {
       return {
         isAuthenticated: false,
         user: null,
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       };
     }
@@ -2135,11 +2142,11 @@ export class BffCore<C extends BffContext> {
   }
 
   #signedInState(data: SessionData): SessionState {
-    const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAt);
+    const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAtMs);
     return {
       isAuthenticated: true,
       user: data.user ?? null,
-      sessionExpiresIn:
+      sessionExpiresInSeconds:
         expiresAt !== undefined
           ? Math.max(0, Math.round((expiresAt - this.#clock.now()) / 1000))
           : null,
@@ -2274,7 +2281,7 @@ export class BffCore<C extends BffContext> {
     if (!data) return { status: "anonymous" };
 
     const skew = (this.#options.refreshSkewSeconds ?? 30) * 1000;
-    const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAt);
+    const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAtMs);
     const needsRefresh =
       expiresAt !== undefined ? expiresAt - skew < this.#clock.now() : false;
     if (!needsRefresh || !data.refreshToken) {
@@ -2494,8 +2501,8 @@ export class BffCore<C extends BffContext> {
         sid: data.sid,
         sub: data.sub ?? stringClaim(held?.sub),
         iss: data.iss ?? stringClaim(held?.iss),
-        createdAt: data.createdAt,
-        updatedAt: this.#clock.now(),
+        createdAtMs: data.createdAtMs,
+        updatedAtMs: this.#clock.now(),
       };
       const newCookieValue = lease
         ? await lease.update(refreshed)

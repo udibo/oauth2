@@ -102,7 +102,7 @@ export interface LogoutRedirect {
 export const SIGNED_OUT: Readonly<SessionState> = Object.freeze({
   isAuthenticated: false,
   user: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 });
 
@@ -117,7 +117,7 @@ export interface SessionState {
    * A UI can use it to schedule {@link OAuth2Client.renewSession} before
    * expiry.
    */
-  sessionExpiresIn: number | null;
+  sessionExpiresInSeconds: number | null;
   /**
    * A URL that ends the session, or `null` when the client has no such URL to
    * offer (a direct client revokes locally instead — see
@@ -184,7 +184,7 @@ export interface OAuth2Client {
   /**
    * Brings the session up to date — renewing credentials where this client
    * owns them — and returns the resulting {@link SessionState}. Call it
-   * shortly before {@link SessionState.sessionExpiresIn} elapses.
+   * shortly before {@link SessionState.sessionExpiresInSeconds} elapses.
    *
    * **Never rejects**, on the same terms as {@link getSession}. Because this
    * runs on a background timer, a transport failure emits no `error` event

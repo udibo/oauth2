@@ -166,9 +166,6 @@ importers:
 
   .:
     dependencies:
-      '@simplewebauthn/server':
-        specifier: ^14.0.3
-        version: 14.0.3
       '@udibo/http-error':
         specifier: ^0.13.0
         version: 0.13.0
@@ -218,6 +215,9 @@ importers:
       '@simplewebauthn/browser':
         specifier: ^14.0.0
         version: 14.0.0
+      '@simplewebauthn/server':
+        specifier: ^14.0.3
+        version: 14.0.3
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2

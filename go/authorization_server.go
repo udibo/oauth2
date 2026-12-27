@@ -40,6 +40,7 @@ type GrantRequest struct {
 	// validated token parameters. Direct grant callers may omit Request.
 	Request        *http.Request
 	parsedScope    *Scope
+	supported      Scope
 	prepareIDToken func(*Token) error
 	Form           url.Values
 	Confirmation   *Confirmation
@@ -575,6 +576,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		} else if client.Registration.RequireDPoP {
 			return nil, oauthFailure("invalid_dpop_proof")
 		}
+		req.supported = s.scopes
 		var preparedID, preparedSubject string
 		issueID := typ == AuthorizationCodeGrantType || typ == DeviceCodeGrantType || typ == RefreshTokenGrantType || typ == PasswordGrantType || s.options.ExtraGrantResponses[typ].IssueIDToken
 		if issueID && s.options.SigningKeys != nil {
@@ -697,6 +699,11 @@ func (s *AuthorizationServer) tokenStatus(ctx context.Context, client *Authentic
 			return map[string]any{"active": false}, nil
 		}
 		expiry = tok.Refresh.ExpiresAt
+		if tok.Refresh.Scope.Present() {
+			view := *tok
+			view.Scope = tok.Refresh.Scope
+			tok = &view
+		}
 	}
 	if StoredExpired(services.Clock(), expiry, 0) {
 		return map[string]any{"active": false}, nil
