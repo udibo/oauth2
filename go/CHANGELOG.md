@@ -1,5 +1,21 @@
 # Changelog
 
+## [v0.27.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.27.0) (2026-12-27)
+
+### Breaking changes
+
+- classify only direct store errors as exchange refusals (#1833) (a1c85a52)
+- distinguish identity defaults and isolate BFF test helpers (#1847) (434b8f81)
+- preserve the refresh grant across narrower access requests (#1850) (a097ff01)
+- require a device grant lifetime (#1839) (26d73d97)
+- require expiry by default for signed token exchange subjects (#1855) (38088f37)
+- use time.Time for browser records and retain stored milliseconds (#1861) (7f1edede)
+- wrap held session identifiers (#1866) (8db51e19)
+
+### Features
+
+- bind delegated token exchange to one resource origin (#1840) (875a5af8)
+
 ## [v0.26.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.26.0) (2026-12-26)
 
 ### Features
