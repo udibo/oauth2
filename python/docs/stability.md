@@ -6,7 +6,7 @@ check when you do.
 
 ## Upgrade an existing application
 
-For 0.7.0 through 0.10.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+For upgrades from 0.7.0, start with the [shared version ranges and preparation steps](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 
 1. Convert [durations](../upgrades/durations.md) to `timedelta`.
 2. Wrap [held values](../upgrades/held-values.md) in client and session models.

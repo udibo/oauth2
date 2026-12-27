@@ -7,7 +7,7 @@ before upgrading. Pending entries are outside the verified Ruby surface.
 
 ## Upgrade an existing application
 
-For 0.5.0 through 0.9.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+For upgrades from 0.5.0, start with the [shared version ranges and preparation steps](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 
 1. Rename [duration keywords](../upgrades/seconds.md) and check [listeners and fixtures](../upgrades/listeners.md).
 2. Review the [pending sign-in limit](../upgrades/pending-requests.md).

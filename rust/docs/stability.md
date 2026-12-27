@@ -6,7 +6,7 @@ check when you do.
 
 ## Upgrade an existing application
 
-For 0.10.0 through 0.12.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+For upgrades from 0.10.0, start with the [shared version ranges and preparation steps](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 
 1. Replace [BFF option literals and patterns](../upgrades/bff-options.md).
 2. Wrap [session identifiers and TOTP bytes](../upgrades/held-secrets.md).

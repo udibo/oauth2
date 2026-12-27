@@ -4,9 +4,9 @@ How the Go module is versioned, which Go versions it supports, and what counts a
 
 ## Upgrade an existing application
 
-For 0.23.0 through 0.28.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+For upgrades from 0.23.0, start with the [shared version ranges and preparation steps](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 
-1. Run the [identity rewrite](../upgrades/identity-names.md) against the old module. Use [named code fields](guides/host-an-authorization-server.md#migrating-positional-code-literals).
+1. Run the [identity rewrite](../upgrades/identity-names.md) against the old module. Name the fields in `PasswordParams` literals. Use [named code fields](guides/host-an-authorization-server.md#migrating-positional-code-literals).
 2. Set the [device lifetime](../upgrades/device-lifetime.md) and check [store refusals](../upgrades/store-refusals.md).
 3. Convert [browser timestamps](../upgrades/browser-times.md), wrap [held values](../upgrades/held-values.md) and persist [refresh scope](../upgrades/refresh-scope.md).
 

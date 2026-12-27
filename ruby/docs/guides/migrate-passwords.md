@@ -64,10 +64,11 @@ establish compliance.
 
 Install the optional argon2 gem for its binding to the reference implementation. Convert the raw Secret digest to lowercase hex for interchange and back to bytes on read.
 
-Deploy the mixed reader with default options everywhere first. Keep it
-available for rollback. Then select `MixedPasswordHasher.new(write_argon2id: true)`
+The examples below assume 600,000 iterations. For a different budget,
+set the `iterations` keyword on every mixed reader, including the rollback build.
+Deploy these readers everywhere with PBKDF2 writes first. Then select `MixedPasswordHasher.new(write_argon2id: true)`
 to write Argon2id and upgrade verified PBKDF2 credentials at sign-in.
-Returning to the mixed reader's default stops new Argon2id writes and
+Switching the writer back to PBKDF2 stops new Argon2id writes and
 preserves existing rows. Use `migrate_from_argon2id: true`
 only for a deliberate return to PBKDF2. Dormant accounts need both readers.
 

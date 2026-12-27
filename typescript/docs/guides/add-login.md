@@ -280,6 +280,8 @@ budget because the service also uses that operation for missing accounts.
 Limit concurrent sign-ins before lookup and measure the full schedule under
 load. Allow extra time for foreign verifiers when choosing a refusal floor.
 
+These examples assume 600,000 iterations. For a different budget, pass
+`iterations` in every call to `mixed`, including in the rollback build.
 First pass `PasswordIdentityService.mixed()` to every server. This keeps
 PBKDF2 writes and reads both formats. Once every server and the rollback
 release can read both, pass `PasswordIdentityService.mixed({ write: "argon2id" })`.

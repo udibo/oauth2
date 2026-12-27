@@ -17,7 +17,15 @@ updating the dependency.
 | `CredentialHasher` | `PasswordHasher` |
 | `PasswordHasher` | `PBKDF2PasswordHasher` |
 
-Review embedded fields, build tags and generated code. Update the module.
+Review embedded fields, build tags and generated code. Before updating the
+module, replace positional `identity.PasswordParams` literals by hand.
+Version 0.29.0 adds a third field, `Settings`. Change
+`identity.PasswordParams{algorithm, iterations}` to
+`identity.PasswordParams{Algorithm: algorithm, Iterations: iterations}`.
+The named fields compile on both versions. When copying a stored record
+on 0.29.0, preserve `Settings` too.
+
+Update the module.
 For tests, import `github.com/udibo/oauth2/go/bff/bfftest`. Change
 `bff.TestSessions` and `bff.AuthenticatedSessionOptions` to
 `bfftest.TestSessions` and `bfftest.AuthenticatedSessionOptions` by hand.

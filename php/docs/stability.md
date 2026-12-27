@@ -8,7 +8,7 @@ version control.
 
 ## Upgrade an existing application
 
-For 0.3.0 through 0.8.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+For upgrades from 0.3.0, start with the [shared version ranges and preparation steps](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
 
 1. Remove the internal [client cache argument](../upgrades/client-cache.md).
 2. Check [wrapped profile identifiers](../upgrades/held-secrets.md).
