@@ -1,5 +1,12 @@
 # Changes
 
+## [0.7.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.7.0) (2026-12-27)
+
+### Breaking changes
+
+- require expiry by default for signed token exchange subjects (#1855) (38088f37)
+- wrap the session identifier in cached profiles (#1858) (7e2a4e00)
+
 ## [0.6.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.6.0) (2026-12-27)
 
 ### Breaking changes
