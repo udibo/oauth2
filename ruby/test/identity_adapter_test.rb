@@ -29,8 +29,6 @@ class IdentityAdapterTest < Minitest::Test
     work = []
     trace = TracePoint.new(:call) do |call|
       case call.method_id
-      when :derive
-        work << [:pb, call.binding.local_variable_get(:iterations)] if call.self.is_a?(Id::PasswordHasher)
       when :hash_argon2id
         work << [:argon, 2**call.binding.local_variable_get(:m_cost)]
       when :argon2_verify
@@ -39,6 +37,13 @@ class IdentityAdapterTest < Minitest::Test
     end
     [true, false].each do |writer|
       mixed = Id::MixedPasswordHasher.new(write_argon2id: writer, iterations: 2)
+      # TracePoint may report multiple :call events for a single keyword
+      # invocation. Record the actual provider call on this reader instead.
+      pb = mixed.instance_variable_get(:@pb)
+      pb.define_singleton_method(:derive) do |secret, salt:, iterations: @iterations|
+        work << [:pb, iterations]
+        super(secret, salt: salt, iterations: iterations)
+      end
       login = Id::Service.new(users: @users, passwords: mixed, failed_sign_in_floor_ms: 0)
       [nil, nil, old, argon, missing, weak, over].each_with_index do |row, index|
         @users.set_credential(user.id, row)
