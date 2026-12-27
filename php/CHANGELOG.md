@@ -21,6 +21,10 @@
 
 ## [0.4.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.0) (2026-12-26)
 
+Discord sign-in failed from October 14, 2026, when [Discord began sending the callback issuer](https://docs.discord.com/developers/change-log).
+Version 0.4.0 fixes sign-in by checking `iss=https://discord.com` and using S256 PKCE.
+Restart any sign-in begun before upgrading.
+
 ### Features
 
 - add application-driven SQL cleanup in PHP and Go (#1769) (33c6e83a)

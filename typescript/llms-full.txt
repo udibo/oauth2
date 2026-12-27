@@ -11007,18 +11007,15 @@ provider speaks, not by how popular it is:
 | ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
 | `googleProvider`    | OIDC, fixed issuer                               | client id + secret                                                             |
 | `githubProvider`    | plain OAuth2 (no `id_token`)                     | client id + secret                                                             |
-| `discordProvider`   | OAuth2 preset (see issuer warning below)          | client id + secret                                                             |
+| `discordProvider`   | OAuth2 preset with S256 PKCE                      | client id + secret                                                             |
 | `appleProvider`     | OIDC-shaped, but a signed-JWT client secret      | Services ID, Team ID, Key ID, `.p8` private key ([below](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/social-sign-in.md#sign-in-with-apple)) |
 | `microsoftProvider` | OIDC, with one issuer per directory              | client id + secret, and who may sign in ([below](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/social-sign-in.md#sign-in-with-microsoft))     |
 | `oidcProvider`      | any issuer with a discovery document             | issuer URL, client id, optional secret                                         |
 | `oauth2Provider`    | any plain-OAuth2 provider, no discovery, no OIDC | both endpoints, a userinfo endpoint, and a `mapProfile`                        |
 
-`googleProvider`, `githubProvider`, `microsoftProvider` and `oidcProvider` bind
-each code to its sign-in attempt with an S256 PKCE challenge. The Discord and
-Apple presets send none. `appleProvider` binds each attempt with the OpenID
-Connect `nonce` instead. `discordProvider` has only the `state` check, which
-stops a forged callback but not a stolen Discord code pasted into an attempt the
-attacker started.
+`googleProvider`, `githubProvider`, `discordProvider`, `microsoftProvider` and
+`oidcProvider` bind each code to its sign-in attempt with S256 PKCE.
+`appleProvider` binds each attempt with the OpenID Connect `nonce` instead.
 
 The Google and GitHub presets need only a client id and secret:
 
@@ -11177,7 +11174,8 @@ code:
   the name is your callback route's job — it is the only code that sees the form
   body. Miss it and it is gone; Apple will not send it again.
 - **Check the profile’s verification flag for private relay too.**
-  The suffix `@privaterelay.appleid.com` alone proves nothing.
+  [Apple relay addresses](https://developer.apple.com/news/?id=1ptvdtcm) can end
+  in `@private.icloud.com` or `@privaterelay.appleid.com`. Neither suffix proves ownership.
   [Register sending domains](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
   and authenticate with SPF or DKIM. Users can turn forwarding off.
   The raw claims, including `is_private_email`, stay on `profile.raw`.
@@ -11233,38 +11231,24 @@ The connector covers Microsoft's global cloud, not its national clouds.
 
 ### Discord, and other plain-OAuth2 providers
 
-**Compatibility warning.** [Discord](https://docs.discord.com/developers/topics/oauth2)
-now [advertises](https://discord.com/.well-known/oauth-authorization-server)
-`iss=https://discord.com` and S256 PKCE. The `discordProvider` preset lacks a
-configured issuer and rejects that callback. Never strip `iss`. Register a
-redirect in the Developer Portal and configure the generic connector to
-require that issuer and use PKCE. Keep codes out of logs and referrers.
+Register the Web redirect in the [Discord Developer Portal](https://discord.com/developers/applications).
+Use `discordProvider` from version 0.133.1 or later. Pass the complete callback
+to the flow, including `iss`. The preset requires [Discord’s exact issuer](https://docs.discord.com/developers/topics/oauth2#issuer-identification)
+`https://discord.com` before it exchanges the code. It binds the code to the
+attempt with S256 PKCE. Keep codes out of logs and referrers.
 
-Request `identify` for the stable ID and `email` for the optional address and
-its `verified` flag from [GET /users/@me](https://docs.discord.com/developers/resources/user).
+The default scopes are `identify` and `email`. The subject is the stable ID
+from [GET /users/@me](https://docs.discord.com/developers/resources/user).
+The address is optional. Only Boolean `verified: true` marks it verified.
 The global display name and username can change.
 
 ```ts
-import { ExternalAuthFlow, oauth2Provider } from "@udibo/oauth2/identity/external";
+import { ExternalAuthFlow, discordProvider } from "@udibo/oauth2/identity/external";
 
 export const discord = new ExternalAuthFlow({
-  provider: oauth2Provider({
-    id: "discord",
-    displayName: "Discord",
-    issuer: "https://discord.com",
-    authorizationResponseIssParameterSupported: true,
-    usesPkce: true,
-    authorizationEndpoint: "https://discord.com/api/oauth2/authorize",
-    tokenEndpoint: "https://discord.com/api/oauth2/token",
-    userInfoEndpoint: "https://discord.com/api/users/@me",
+  provider: discordProvider({
     clientId: process.env.DISCORD_CLIENT_ID!,
     clientSecret: process.env.DISCORD_CLIENT_SECRET!,
-    defaultScopes: ["identify", "email"],
-    mapProfile: ({ profile }) => ({
-      subject: typeof profile.id === "string" ? profile.id : "",
-      email: typeof profile.email === "string" ? profile.email : undefined,
-      emailVerified: profile.verified === true,
-    }),
   }),
 });
 ```
