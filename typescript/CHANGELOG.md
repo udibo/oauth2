@@ -1,3 +1,13 @@
+## [0.136.0](https://github.com/udibo/oauth2/compare/0.135.0...0.136.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854)
+
+### Bug Fixes
+
+* require PKCE or an authenticated OpenID Connect nonce for authorization codes ([#1854](https://github.com/udibo/oauth2/issues/1854)) ([1f968bd](https://github.com/udibo/oauth2/commit/1f968bd944d622688a6bb08efd020d04689ff3e5)), closes [#490](https://github.com/udibo/oauth2/issues/490)
+
 ## [0.135.0](https://github.com/udibo/oauth2/compare/0.134.3...0.135.0) (2026-12-27)
 
 ### ⚠ BREAKING CHANGES
