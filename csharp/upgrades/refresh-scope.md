@@ -1,6 +1,8 @@
 # Preserve the refresh grant across narrower access requests
 
-Persist `RefreshScope` atomically with the access scope when they differ.
+On `RefreshToken<TClient, TUser>`, persist `RefreshScope` atomically with
+`Token.Scope` when they differ. Read the effective grant with
+`row.RefreshScope ?? row.Token.Scope`.
 Treat a missing value on an older record as the access scope. A narrower
 access request now keeps the refresh grant available for the next rotation,
 subject to current policy. Revoke the family and request fresh authorization
