@@ -57,7 +57,7 @@ async fn main()->Result<(),E>{
  let c=DirectClient::new(DirectClientOptions::new("lab",Arc::new(http.clone()))
  .with_client_secret("lab-secret").with_issuer(args[2].clone()).with_allow_insecure_endpoints(true)
  .with_redirect_uri("http://127.0.0.1:9100/cb")
- .with_scope(if n=="kc"{"openid profile email"}else{"openid profile email offline_access"})
+ .with_scope(args[3].clone())
  .with_auth_request_storage(Arc::new(MemoryAuthRequestStorage::new())).with_refresh_token_storage(rt.clone()))?;
  let m=c.discover().await?;
  let kid=login(&c,n).await?;
@@ -69,5 +69,6 @@ async fn main()->Result<(),E>{
  assert_eq!(ask(&format!("api {} {}",n,c.get_access_token().await?.expose_secret())),"ok");
  let end=c.logout(&LogoutOptions::new().with_return_to("http://127.0.0.1:9100/done")).await?;
  assert!(ask(&end.url.unwrap()).ends_with("/done"));eprintln!("logout OK");
+ if args[4]=="switch"{assert!(rt.get().await?.is_none());return Ok(());}
  ask(&format!("rotate {n}"));assert!(kid!=login(&c,n).await?);eprintln!("keys OK");Ok(())
 }

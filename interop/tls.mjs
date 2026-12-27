@@ -1,6 +1,7 @@
 import https from "node:https";
 import fs from "node:fs";
 const urls = {
+  udibo: "9104/introspect",
   kc: "9101/realms/lab/protocol/openid-connect/token/introspect",
   op: "9102/token/introspection",
   hydra: "4445/admin/oauth2/introspect",
