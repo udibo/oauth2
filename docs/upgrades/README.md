@@ -3,7 +3,9 @@
 Use these steps in order for the 0.x versions below. If you start earlier,
 check your language's stability guide and changelog for intervening changes.
 Keep the previous lockfile and a test copy of the data. Run the application
-and its store contracts once before making changes.
+and its store contracts once before making changes. If you store
+passwords, [check saved records](#applications-that-store-passwords)
+before changing readers.
 
 ## 1. Prepare clients and issuers
 
@@ -28,7 +30,7 @@ together, then rebuild callers and custom implementations.
 
 ### TypeScript
 
-0.133.0 → 0.136.0
+0.133.0 → 0.137.1
 
 1. [Numeric units](../../typescript/upgrades/numeric-units.md), [passkey dependency](../../typescript/upgrades/passkey-dependency.md).
 2. [Express types](../../typescript/upgrades/express-types.md), [key refresh](../../typescript/upgrades/reader-refresh.md), [release guide](../../typescript/docs/upgrade-to-1.0.md).
@@ -36,7 +38,7 @@ together, then rebuild callers and custom implementations.
 
 ### Rust
 
-0.10.0 → 0.12.0
+0.10.0 → 0.13.0
 
 1. [BFF options](../../rust/upgrades/bff-options.md).
 2. Update struct patterns and run `cargo test`.
@@ -44,15 +46,15 @@ together, then rebuild callers and custom implementations.
 
 ### Go
 
-0.23.0 → 0.28.0
+0.23.0 → 0.29.0
 
-1. [Identity names and test helpers](../../go/upgrades/identity-names.md), [named code fields](../../go/docs/guides/host-an-authorization-server.md#migrating-positional-code-literals).
+1. [Identity names, parameter fields and test helpers](../../go/upgrades/identity-names.md), [named code fields](../../go/docs/guides/host-an-authorization-server.md#migrating-positional-code-literals).
 2. [Device lifetime](../../go/upgrades/device-lifetime.md), [store errors](../../go/upgrades/store-refusals.md).
 3. [Browser times](../../go/upgrades/browser-times.md), [held values](../../go/upgrades/held-values.md), [refresh scope](../../go/upgrades/refresh-scope.md).
 
 ### Python
 
-0.7.0 → 0.10.0
+0.7.0 → 0.11.1
 
 1. [Durations](../../python/upgrades/durations.md).
 2. Check polling and transport adapters.
@@ -60,7 +62,7 @@ together, then rebuild callers and custom implementations.
 
 ### Java
 
-0.5.0 → 0.10.0
+0.5.0 → 0.11.1
 
 1. [Code record patterns](../../java/CHANGELOG.md#migrating-authorization-code-record-patterns-from-050).
 2. [Device lifetime and subscriptions](../../java/upgrades/device-subscriptions.md).
@@ -68,7 +70,7 @@ together, then rebuild callers and custom implementations.
 
 ### C# and .NET
 
-0.3.0 → 0.6.0
+0.3.0 → 0.7.0
 
 1. Pin matching NuGet versions.
 2. Rebuild every caller of the changed session properties.
@@ -76,7 +78,7 @@ together, then rebuild callers and custom implementations.
 
 ### PHP
 
-0.3.0 → 0.8.0
+0.3.0 → 0.9.0
 
 1. Check long-running workers.
 2. [Client cache](../../php/upgrades/client-cache.md).
@@ -84,7 +86,7 @@ together, then rebuild callers and custom implementations.
 
 ### Ruby
 
-0.5.0 → 0.9.0
+0.5.0 → 0.10.1
 
 1. [Seconds](../../ruby/upgrades/seconds.md).
 2. [Listeners and fixtures](../../ruby/upgrades/listeners.md), [pending requests](../../ruby/upgrades/pending-requests.md).
@@ -92,12 +94,16 @@ together, then rebuild callers and custom implementations.
 
 ### Applications that store passwords
 
-When updating to a build that supports both native password formats,
-check your stored PBKDF2 iteration counts first. The TypeScript, Java,
-Python and Ruby native PBKDF2 readers accept up to 10 million iterations
-or the configured writer count, whichever is higher. Check any outliers before
-switching readers. You can keep your current write format.
+Check the largest PBKDF2 iteration count in your native records. Include
+100,000 for rows without parameters. You can keep the current write format.
 
+- The standalone PBKDF2 reader defaults to a limit of 10,000,000 iterations.
+  Check your language's guide for overrides.
+- A mixed reader uses its configured PBKDF2 count as a **fixed limit**.
+  It defaults to 600,000 and cannot exceed 10,000,000. A higher stored
+  count prevents sign-in. Set the limit high enough for every saved row
+  and keep it through rollback. If a row exceeds the maximum, resolve
+  that account before enabling mixed reads.
 - Preserve absent settings on older PBKDF2 rows. In particular, Python's
   `dataclasses.asdict` can now add `settings: None`. If an old reader
   passes the mapping as keyword arguments, omit that unset key while it
@@ -108,8 +114,12 @@ switching readers. You can keep your current write format.
 - Check the runtime and library requirements before deploying a mixed
   reader, even when you keep the old writer. See
   [TypeScript](../../typescript/docs/guides/add-login.md#password-hashing),
+  [Rust](../../rust/docs/guides/migrate-passwords.md#moving-between-native-password-formats),
+  [Go](../../go/docs/guides/migrate-passwords.md#moving-between-native-password-formats),
+  [Python](../../python/docs/guides/migrate-passwords.md#moving-between-native-password-formats),
   [Java](../../java/docs/guides/migrate-passwords.md#moving-between-native-password-formats),
-  [Python](../../python/docs/guides/migrate-passwords.md#moving-between-native-password-formats)
+  [C#](../../csharp/docs/guides/migrate-passwords.md#moving-between-native-password-formats),
+  [PHP](../../php/docs/guides/migrate-passwords.md#moving-between-native-password-formats)
   and [Ruby](../../ruby/docs/guides/migrate-passwords.md#moving-between-native-password-formats).
 - Test a saved account with each build. Deploy readers for both formats
   everywhere, including the rollback build, before allowing a new format
