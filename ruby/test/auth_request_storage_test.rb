@@ -21,6 +21,21 @@ class AuthRequestStorageTest < Minitest::Test
     cases.each { |id, check| assert_raises(RuntimeError, &check) if id.include?("independent-handles/") }
   end
 
+  def test_default_capacity_keeps_a_thousand_live_requests_then_evicts_the_oldest
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryAuthRequestStorage.new(clock: clock)
+    states = Array.new(1_001) { |i| OAuth::Secret.new("state-#{i}") }
+    record = { created_at: clock.now, code_verifier: OAuth::Secret.new("v" * 43) }
+    states.first(1_000).each { |state| store.set(state, record) }
+
+    assert(states.first(1_000).all? { |state| store.get(state) })
+    store.set(states.last, record)
+
+    assert_nil store.take(states.first)
+    assert(states.drop(1).all? { |state| store.take(state) })
+    assert_nil store.take(states.last)
+  end
+
   def test_expired_input_cannot_displace_a_live_record
     clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
     store = OAuth::MemoryAuthRequestStorage.new(limit: 1, clock: clock)
