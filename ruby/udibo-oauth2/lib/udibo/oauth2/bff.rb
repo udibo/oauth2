@@ -411,7 +411,9 @@ module Udibo
           return Error.upstream(code: "invalid_grant", cause: e)
         end
         user = @resolver ? @resolver.call(claims) : claims
-        session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
+        sid = claims["sid"] && Secret.new(claims["sid"])
+        profile = SessionRecord.snapshot({ user: user, sid: sid })
+        session = Session.new(client, profile[:user], claims["sub"], sid, @clock.now)
         id = replace([old_id, record["replacesSession"]&.expose, recorded&.expose], session)
         opened = recordable(id) if @site == "Strict" && !@cookies && !remaining.empty?
         redirect(@origin + OAuth2.safe_return_to(record["returnTo"], @default, max_length: @max_return_to_length),
@@ -450,7 +452,10 @@ module Udibo
       end
 
       def session_info(session)
-        result = { "isAuthenticated" => !session.nil?, "user" => session&.user }
+        user = session&.user
+        sid = session&.sid
+        user = user.merge("sid" => sid.expose) if sid && user.is_a?(Hash) && user["sid"].equal?(sid)
+        result = { "isAuthenticated" => !session.nil?, "user" => user }
         expires = session&.client&.remaining
         result["sessionExpiresIn"] = [expires, 0].max if expires
         HttpBoundary.json(result)

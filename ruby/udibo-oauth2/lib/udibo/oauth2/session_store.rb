@@ -15,12 +15,15 @@ module Udibo
         tokens = row.fetch(:tokens)
         created = row.fetch(:created_at)
         expiry = row[:expires_at]
+        user = row[:user]
+        sid = row[:sid]
+        user = user.merge("sid" => sid.expose) if sid && user.is_a?(Hash) && user["sid"].equal?(sid)
         data = { "tokens" => { "accessToken" => tokens.fetch("access_token").expose,
                                "tokenType" => tokens.fetch("token_type"), "scope" => tokens["scope"],
                                "accessTokenExpiresAt" => expiry && (expiry.to_r * 1000).floor,
                                "idToken" => tokens["id_token"]&.expose }.compact,
                  "refreshToken" => tokens["refresh_token"]&.expose,
-                 "user" => row[:user], "sid" => row[:sid], "sub" => row[:sub], "iss" => row[:iss],
+                 "user" => user, "sid" => row[:sid]&.expose, "sub" => row[:sub], "iss" => row[:iss],
                  "createdAt" => (created.to_r * 1000).floor,
                  "updatedAt" => (row.fetch(:updated_at, created).to_r * 1000).floor }.compact
         restore(data)
@@ -43,7 +46,8 @@ module Udibo
         tokens["refresh_token"] = credential(data["refreshToken"]) if data.key?("refreshToken")
         snapshot({ tokens: tokens, created_at: time(data["createdAt"]), updated_at: time(data["updatedAt"]),
                    expires_at: values.key?("accessTokenExpiresAt") ? time(values["accessTokenExpiresAt"]) : nil,
-                   user: data["user"], sid: data["sid"], sub: data["sub"], iss: data["iss"] }.compact)
+                   user: data["user"], sid: data["sid"] && credential(data["sid"]),
+                   sub: data["sub"], iss: data["iss"] }.compact)
       rescue ArgumentError
         raise ArgumentError, "invalid session record", cause: nil
       end
@@ -52,7 +56,7 @@ module Udibo
       # @example
       #   Udibo::OAuth2::SessionRecord.matches_logout?({sub: "op-user"}, sub: "op-user")
       def self.matches_logout?(row, sub: nil, sid: nil)
-        return row[:sid] == sid if sid && row[:sid]
+        return row[:sid].matches?(sid) if sid && row[:sid]
 
         !sub.nil? && sub == (row[:sub] || row.dig(:user, "sub"))
       end
@@ -61,7 +65,17 @@ module Udibo
       # @example
       #   Udibo::OAuth2::SessionRecord.snapshot({user: {"roles" => ["editor"]}})
       def self.snapshot(row)
-        row.transform_values { |item| copy(item) }.freeze
+        value = row.transform_values { |item| copy(item) }
+        sid = value[:sid]
+        if sid
+          raise ArgumentError, "expected wrapped session identifier" unless sid.is_a?(Secret) && !sid.expose.empty?
+
+          user = value[:user]
+          if user.is_a?(Hash) && user["sid"].is_a?(String) && sid.matches?(user["sid"])
+            value[:user] = user.merge("sid" => sid).freeze
+          end
+        end
+        value.freeze
       end
 
       def self.copy(value)
@@ -88,7 +102,7 @@ module Udibo
     end
 
     # Process-local BFF sessions. Records contain a :created_at time, a :tokens
-    # hash with wrapped credentials, and optional :user, :sub and :sid fields.
+    # hash with wrapped credentials, optional :user and :sub, and a Secret for :sid when present.
     class MemorySessionStore
       # A short-lived write capability bound to the current refresh block.
       class Lease

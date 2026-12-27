@@ -26,6 +26,25 @@ class SessionStoreTest < Minitest::Test
     assert_nil store.read(updated)
   end
 
+  def test_provider_id_is_wrapped_until_an_explicit_storage_or_response_boundary
+    wire = { "tokens" => { "accessToken" => "example", "tokenType" => "Bearer" },
+             "createdAt" => 0, "updatedAt" => 0, "sub" => "user",
+             "user" => { "sub" => "user", "sid" => "provider-id" }, "sid" => "provider-id" }
+    row = OAuth::SessionRecord.restore(wire)
+
+    assert_instance_of OAuth::Secret, row.fetch(:sid)
+    refute_includes row.inspect, "provider-id"
+    refute_includes JSON.generate(row), "provider-id"
+    assert_equal wire, OAuth::SessionRecord.stored(row)
+    session = Data.define(:user, :sid, :client).new(row[:user], row[:sid], Data.define(:remaining).new(nil))
+    app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+
+    assert_equal wire["user"], JSON.parse(app.send(:session_info, session).body)["user"]
+    assert OAuth::SessionRecord.matches_logout?(row, sid: "provider-id")
+    refute OAuth::SessionRecord.matches_logout?(row, sid: "other", sub: "user")
+    assert_raises(ArgumentError) { OAuth::SessionRecord.snapshot(row.merge(sid: "raw")) }
+  end
+
   def test_session_options
     assert_raises(ArgumentError) { OAuth::MemorySessionStore.new(limit: 0) }
     assert_raises(ArgumentError) do
