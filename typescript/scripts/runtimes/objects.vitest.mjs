@@ -1,9 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { setTimeout as delay } from "node:timers/promises";
-import { DirectClient, Secret } from "@udibo/oauth2/client";
+import {
+  DirectClient,
+  restoreAuthRequestRecord,
+  Secret,
+} from "@udibo/oauth2/client";
 import { Hono } from "hono";
 import { sha256Hash } from "@udibo/oauth2/crypto";
 import { InvalidGrantError } from "@udibo/oauth2/server";
+import { restoreSessionData } from "@udibo/oauth2/hono/bff";
 import { runSessionStoreContractTests } from "@udibo/oauth2/hono/bff/testing";
 import {
   DurableSessions,
@@ -26,13 +31,13 @@ runSessionStoreContractTests({
   makeBoundedStore: make,
 });
 
-function sample(token = "old") {
-  return {
-    tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
-    refreshToken: new Secret(token),
-    createdAt: Date.now(),
+function sample(token = "old", createdAt = Date.now()) {
+  return restoreSessionData({
+    tokens: { accessToken: "access", tokenType: "Bearer" },
+    refreshToken: token,
+    createdAt,
     updatedAt: Date.now(),
-  };
+  });
 }
 const client = new SessionClient({
   issuer: "https://issuer.example",
@@ -41,6 +46,12 @@ const client = new SessionClient({
 });
 const inspect = async (key, test) =>
   (await request(await sha256Hash("session:" + key), {}, test)).json();
+
+it("sets the alarm from session creation even when storage happens later", async () => {
+  const createdAt = Date.now() - 5000;
+  const key = await make(60000).create(sample("old", createdAt));
+  expect(await inspect(key, "alarm")).toBe(createdAt + 60000);
+});
 
 it("uses a digest for the session and lock object name", async () => {
   const getByName = vi.fn(namespace.getByName);
@@ -60,10 +71,13 @@ it("claims one pending state when two callbacks present the same cookie", async 
   const state = crypto.randomUUID();
   const app = new Hono();
   app.get("/start", async (c) => {
-    await factory.forRequest(c).set(state, {
-      createdAt: Date.now(),
-      codeVerifier: new Secret("test-verifier"),
-    });
+    await factory.forRequest(c).set(
+      state,
+      restoreAuthRequestRecord({
+        createdAt: Date.now(),
+        codeVerifier: "test-verifier",
+      }),
+    );
     return c.text("ok");
   });
   app.get("/return", async (c) =>

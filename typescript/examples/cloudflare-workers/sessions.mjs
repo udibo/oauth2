@@ -149,10 +149,11 @@ export class DurableSessions {
 
   async create(data) {
     const key = crypto.randomUUID() + crypto.randomUUID();
+    const stored = storedSessionData(data);
     requireWrite(
       await call(this.namespace, "session:" + key, "create", {
-        data: storedSessionData(data),
-        expires: data.createdAt + this.maxAgeMs,
+        data: stored,
+        expires: stored.createdAt + this.maxAgeMs,
       }),
     );
     return key;
