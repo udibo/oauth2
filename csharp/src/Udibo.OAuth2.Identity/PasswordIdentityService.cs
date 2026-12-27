@@ -67,6 +67,7 @@ public sealed class PasswordIdentityService : IPasswordHasher
     public static IPasswordHasher Mixed(bool writeArgon2id = false, bool migrateFromArgon2id = false, int iterations = DefaultIterations)
     {
         if (writeArgon2id && migrateFromArgon2id) throw new ArgumentException("Conflicting migration directions", nameof(migrateFromArgon2id));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(iterations, 10_000_000);
         return new MixedPasswordHasher(writeArgon2id, migrateFromArgon2id, iterations);
     }
     private const string EqualizationSalt = "00000000000000000000000000000000";
@@ -91,7 +92,7 @@ public sealed class PasswordIdentityService : IPasswordHasher
         return Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(length));
     }
     private static readonly SemaphoreSlim Slots = new(Math.Max(1, Environment.ProcessorCount));
-    private static async Task<Secret> DeriveAsync(Secret password, string salt, int iterations, CancellationToken ct)
+    internal static async Task<Secret> DeriveAsync(Secret password, string salt, int iterations, CancellationToken ct)
     {
         await Slots.WaitAsync(ct).ConfigureAwait(false);
         try

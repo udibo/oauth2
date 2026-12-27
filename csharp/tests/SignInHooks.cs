@@ -68,7 +68,7 @@ public sealed partial class SignInHooks
             Stored = credential;
             return Task.FromResult(new User("abc"));
         }
-        public Task<User?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default) => Task.FromResult<User?>(new User("abc"));
+        public Task<User?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default) => Task.FromResult<User?>(identifier == "absent" ? null : new User("abc"));
         public Task<PasswordCredential?> GetCredentialAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(Stored);
         public Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
         {
@@ -89,6 +89,73 @@ public sealed partial class SignInHooks
             throw new IOException();
         }
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MixedRefusalWork(bool writer)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var calls = new List<string>();
+        Task<Secret> Record(string operation)
+        {
+            calls.Add(operation);
+            return Task.FromResult(new Secret(new string('1', 64)));
+        }
+        var policy = new MixedPasswordHasher(writer, false, 8)
+        {
+            Pbkdf2 = (_, _, cost, _) => Record($"pb:{cost}"),
+            Argon2id = (_, _, memory, _) => Record($"argon:{memory}")
+        };
+        var hooks = new Dependencies();
+        var service = new IdentityService<User>(new() { Users = hooks, Passwords = policy, FailedSignInFloor = TimeSpan.Zero });
+        PasswordCredential Row(string algorithm, string? settings, int cost) => new()
+        {
+            Salt = new string('a', 32),
+            Hash = new Secret(new string('0', 64)),
+            Parameters = new(algorithm, cost) { Settings = settings }
+        };
+        foreach (var (name, row) in new (string, PasswordCredential?)[]
+        {
+            ("absent", null), ("abc", null), ("abc", Row("pbkdf2-sha256", null, 8)),
+            ("abc", Row("argon2id", "v=19,m=32768,p=1", 2)), ("abc", Row("unknown", null, 8)),
+            ("abc", Row("argon2id", null, 2)), ("abc", Row("pbkdf2-sha256", null, 10_000_001))
+        })
+        {
+            hooks.Stored = row;
+            calls.Clear();
+            Assert.Null(await service.SignInAsync(name, new Secret("wrong"), ct));
+            Assert.Equal(["pb:8", "pb:1", "argon:19456", "argon:32768", "argon:65536"], calls);
+        }
+    }
+
+    [Fact]
+    public async Task NativeProfileValidation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var policy = PasswordIdentityService.Mixed(writeArgon2id: true, iterations: 8);
+        var password = new Secret("forest owl");
+        const string salt = "00112233445566778899aabbccddeeff";
+        foreach (var (memory, digest) in new[]
+        {
+            (19456, "794a6a97cb4276bbc583b3350b5e828d58b9422cf60d919f65960c202a162250"),
+            (65536, "2164bd90a0b24e5c4d0aa30035d9e48fb19f49707afd8c6809ac023674b55b0e")
+        })
+        {
+            var row = new PasswordCredential { Salt = salt, Hash = new Secret(digest), Parameters = new("argon2id", 2) { Settings = $"v=19,m={memory},p=1" } };
+            Assert.True(await policy.VerifyAsync(password, row, ct));
+            Assert.Equal(memory == 19456, policy.NeedsRehash(row));
+            var argon = PasswordIdentityService.Argon2id();
+            Assert.False(await argon.VerifyAsync(password, new() { Salt = salt.ToUpperInvariant(), Hash = row.Hash, Parameters = row.Parameters }, ct));
+            Assert.False(await argon.VerifyAsync(password, new() { Salt = salt, Hash = new Secret("bad"), Parameters = row.Parameters }, ct));
+            Assert.False(await argon.VerifyAsync(password, new() { Salt = salt, Hash = row.Hash, Parameters = new("argon2id", 2) }, ct));
+        }
+        var pb = new PasswordIdentityService(8);
+        var original = await pb.HashAsync(password, ct);
+        foreach (var p in new[] { new PasswordHashParams(PasswordIdentityService.Algorithm, 8) { Settings = "extra" }, new PasswordHashParams(PasswordIdentityService.Algorithm, 10_000_001) })
+            Assert.False(await pb.VerifyAsync(password, new() { Salt = p.Settings == null ? salt : original.Salt, Hash = p.Settings == null ? new Secret("88903a0c0fca9750226f54d8a9e1e208f09d50f8616f415ebaa7ca9c670c40fd") : original.Hash, Parameters = p }, ct));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PasswordIdentityService.Mixed(iterations: 10_000_001));
+    }
+
     [Fact]
     public async Task NativePasswordFormatRollback()
     {
