@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.28.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.28.0) (2026-12-27)
+
+### Breaking changes
+
+- require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854) (1f968bd9)
+
 ## [v0.27.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.27.0) (2026-12-27)
 
 ### Breaking changes
