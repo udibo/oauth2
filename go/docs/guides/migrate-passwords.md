@@ -122,6 +122,22 @@ The `password.upgraded` event counts upgrades per format (`IdentityEvent.Verifie
 
 ## Moving between native password formats
 
+**Check stored costs before enabling mixed reads.** The standalone PBKDF2
+reader defaults to a 10,000,000 iteration limit. Higher stored costs fail
+verification at that limit. In Go a custom `MaxIterations` changes this standalone limit.
+The mixed reader has a fixed PBKDF2 budget. Set its iteration count to at
+least the largest native count already stored, including 100,000 for rows
+without parameters. It defaults to 600,000 and cannot exceed 10,000,000.
+Rows above that budget fail closed. Keep the same budget through rollback.
+
+Every mixed native check, including a missing account, spends the configured
+PBKDF2 count plus one padding iteration in two calls and runs Argon2id at
+19, 32 and 64 MiB in sequence, each with two passes and one lane. Only the
+matching profile can authenticate. Creating a credential spends the same
+budget because the service also uses that operation for missing accounts.
+Limit concurrent sign-ins before lookup and measure the full schedule under
+load. Allow extra time for foreign verifiers when choosing a refusal floor.
+
 Prefer Argon2id for new passwords. PBKDF2-SHA-256 at 600,000 iterations
 remains the default. Where FIPS rules apply, use PBKDF2 with a validated
 provider in its approved configuration. Algorithm choice alone does not

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -91,7 +92,8 @@ func (h *Argon2idPasswordHasher) NeedsRehash(c PasswordCredential) bool {
 // to NewMixedPasswordHasher keep PBKDF2 writes and preserve Argon2id records.
 type MixedPasswordHasher struct {
 	pb                  PBKDF2PasswordHasher
-	argon               *Argon2idPasswordHasher
+	pbKey               func(context.Context, string, string, int) ([]byte, error)
+	argonKey            func(context.Context, string, []byte, uint32) ([]byte, error)
 	writeArgon, reverse bool
 }
 
@@ -107,32 +109,92 @@ func NewMixedPasswordHasher(options MixedPasswordOptions) (*MixedPasswordHasher,
 	if options.WriteArgon2id && options.MigrateFromArgon2id {
 		return nil, errors.New("conflicting password migration directions")
 	}
-	if _, _, err := options.PBKDF2.limits(); err != nil {
+	n, _, err := options.PBKDF2.limits()
+	if err != nil {
 		return nil, err
 	}
-	return &MixedPasswordHasher{options.PBKDF2, NewArgon2idPasswordHasher(), options.WriteArgon2id, options.MigrateFromArgon2id}, nil
+	if n > 10_000_000 {
+		return nil, errors.New("mixed PBKDF2 budget exceeds 10,000,000 iterations")
+	}
+	return &MixedPasswordHasher{options.PBKDF2, boundedPasswordHash, NewArgon2idPasswordHasher().derive, options.WriteArgon2id, options.MigrateFromArgon2id}, nil
 }
 
-// Hash uses only the chosen writer.
+// Hash uses the same schedule for account creation and unknown sign-ins.
 func (h *MixedPasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
-	if h.writeArgon {
-		return h.argon.Hash(ctx, password)
-	}
-	return h.pb.Hash(ctx, password)
+	c, _, err := h.work(ctx, password, nil)
+	return c, err
 }
 
-// Verify selects exactly one reader, with no fallback after a mismatch.
+// Verify checks only the digest for the stored profile, after all derivations.
 func (h *MixedPasswordHasher) Verify(ctx context.Context, password string, c PasswordCredential) (bool, error) {
-	if c.Params != nil && c.Params.Algorithm == "argon2id" {
-		return h.argon.Verify(ctx, password, c)
+	_, ok, err := h.work(ctx, password, &c)
+	return ok, err
+}
+
+func (h *MixedPasswordHasher) work(ctx context.Context, password string, row *PasswordCredential) (PasswordCredential, bool, error) {
+	var out PasswordCredential
+	if h == nil || h.pbKey == nil {
+		return out, false, errors.New("use NewMixedPasswordHasher")
 	}
-	return h.pb.Verify(ctx, password, c)
+	budget, _, _ := h.pb.limits()
+	salt, err := NewPasswordSalt(16)
+	if err != nil {
+		return out, false, err
+	}
+	raw, _ := hex.DecodeString(salt)
+	n, pbSalt, expected := budget, salt, passwordEqualizationSalt+passwordEqualizationSalt
+	var argonProfile string
+	var usePB bool
+	if row != nil && len(row.Hash) == 64 && row.Salt != "" {
+		p := row.Params
+		if p == nil || (p.Algorithm == PBKDF2SHA256 && p.Settings == "") {
+			cost := LegacyPasswordIterations
+			if p != nil {
+				cost = p.Iterations
+			}
+			if cost > 0 && cost <= budget {
+				usePB, n, pbSalt, expected = true, cost, row.Salt, strings.ToLower(row.Hash)
+			}
+		} else if p.Algorithm == "argon2id" && p.Iterations == 2 && len(row.Salt) == 32 && row.Salt == strings.ToLower(row.Salt) {
+			if decoded, e := hex.DecodeString(row.Salt); e == nil {
+				raw, argonProfile, expected = decoded, p.Settings, row.Hash
+			}
+		}
+	}
+	key, err := h.pbKey(ctx, password, pbSalt, n)
+	if err != nil {
+		return out, false, err
+	}
+	if _, err = h.pbKey(ctx, password, passwordEqualizationSalt, budget-n+1); err != nil {
+		return out, false, err
+	}
+	digest := hex.EncodeToString(key)
+	match := subtle.ConstantTimeCompare([]byte(expected), []byte(digest)) == 1 && usePB
+	params := PasswordParams{Algorithm: PBKDF2SHA256, Iterations: budget}
+	for _, memory := range []uint32{19456, 32768, 65536} {
+		key, err := h.argonKey(ctx, password, raw, memory)
+		if err != nil {
+			return out, false, err
+		}
+		value := hex.EncodeToString(key)
+		if subtle.ConstantTimeCompare([]byte(expected), []byte(value)) == 1 && argonProfile == "v=19,m="+strconv.Itoa(int(memory))+",p=1" {
+			match = true
+		}
+		if h.writeArgon && memory == 32768 {
+			digest = value
+			params = PasswordParams{Algorithm: "argon2id", Iterations: 2, Settings: argonSettings}
+		}
+	}
+	if row == nil {
+		out = PasswordCredential{Salt: salt, Hash: digest, Params: &params}
+	}
+	return out, match, ctx.Err()
 }
 
 // NeedsRehash is consulted only after successful verification.
 func (h *MixedPasswordHasher) NeedsRehash(c PasswordCredential) bool {
 	if c.Params != nil && c.Params.Algorithm == "argon2id" {
-		return h.reverse || h.writeArgon && h.argon.NeedsRehash(c)
+		return h.reverse || h.writeArgon && c.Params.Settings == "v=19,m=19456,p=1"
 	}
 	return (c.Params == nil || c.Params.Algorithm == PBKDF2SHA256) && (h.writeArgon || h.pb.NeedsRehash(c))
 }

@@ -3,7 +3,10 @@ package identity_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/udibo/oauth2/go/identity"
 )
@@ -68,5 +71,98 @@ func TestNativePasswordAdmission(t *testing.T) {
 	}
 	if _, err := identity.NewMixedPasswordHasher(identity.MixedPasswordOptions{PBKDF2: identity.PBKDF2PasswordHasher{Iterations: 3, MaxIterations: 2}}); err == nil {
 		t.Fatal("accepted writer above reader limit")
+	}
+}
+
+func TestMixedSignInWork(t *testing.T) {
+	ctx := t.Context()
+	users := newMemUsers()
+	pb := identity.PBKDF2PasswordHasher{Iterations: 8}
+	old, err := pb.Hash(ctx, "valid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := users.Create(ctx, memProfile{Login: "owl"}, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	argon, err := identity.NewArgon2idPasswordHasher().Hash(ctx, "valid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := argon
+	bad.Salt = "bad"
+	for _, write := range []bool{false, true} {
+		h, err := identity.NewMixedPasswordHasher(identity.MixedPasswordOptions{WriteArgon2id: write, PBKDF2: pb})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var work []string
+		identity.TraceMixedWork(h, func(alg string, n int) { work = append(work, fmt.Sprintf("%s:%d", alg, n)) })
+		var zero time.Duration
+		svc, err := identity.NewService(identity.ServiceOptions[memProfile, memUser]{Users: users, Passwords: h, Clock: time.Now, FailedSignInFloor: &zero})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, row := range []*identity.PasswordCredential{nil, nil, &old, &argon, &bad} {
+			name := "owl"
+			if i == 0 {
+				name = "absent"
+			}
+			users.byID[user.ID].credential = row
+			work = nil
+			id, err := svc.SignIn(ctx, name, "wrong")
+			if id != "" || err != nil || !slices.Equal(work, []string{"pb:8", "pb:1", "argon:19456", "argon:32768", "argon:65536"}) {
+				t.Fatalf("case %d: %v %v", i, work, err)
+			}
+		}
+	}
+}
+
+func TestNativeProfilesAndLimits(t *testing.T) {
+	ctx := t.Context()
+	pb := identity.PBKDF2PasswordHasher{Iterations: 8}
+	h, err := identity.NewMixedPasswordHasher(identity.MixedPasswordOptions{WriteArgon2id: true, PBKDF2: pb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for m, digest := range map[int]string{19456: "794a6a97cb4276bbc583b3350b5e828d58b9422cf60d919f65960c202a162250", 65536: "2164bd90a0b24e5c4d0aa30035d9e48fb19f49707afd8c6809ac023674b55b0e"} {
+		row := identity.PasswordCredential{Salt: "00112233445566778899aabbccddeeff", Hash: digest, Params: &identity.PasswordParams{Algorithm: "argon2id", Iterations: 2, Settings: fmt.Sprintf("v=19,m=%d,p=1", m)}}
+		if ok, err := h.Verify(ctx, "forest owl", row); !ok || err != nil || h.NeedsRehash(row) != (m == 19456) {
+			t.Fatal(m, err)
+		}
+		bad := row
+		bad.Hash = "bad"
+		upper := row
+		upper.Salt = "00112233445566778899AABBCCDDEEFF"
+		missing := row
+		missing.Params = &identity.PasswordParams{Algorithm: "argon2id", Iterations: 2}
+		for _, c := range []identity.PasswordCredential{bad, upper, missing} {
+			if ok, err := identity.NewArgon2idPasswordHasher().Verify(ctx, "forest owl", c); ok || err != nil {
+				t.Fatal("invalid argon", err)
+			}
+		}
+	}
+	old, err := pb.Hash(ctx, "forest owl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []identity.PasswordParams{{Algorithm: identity.PBKDF2SHA256, Iterations: 8, Settings: "extra"}, {Algorithm: identity.PBKDF2SHA256, Iterations: 10_000_001}} {
+		if p.Iterations == 10_000_001 {
+			old.Salt = "00112233445566778899aabbccddeeff"
+			old.Hash = "88903a0c0fca9750226f54d8a9e1e208f09d50f8616f415ebaa7ca9c670c40fd"
+		}
+		old.Params = &p
+		if ok, err := pb.Verify(ctx, "forest owl", old); ok || err != nil {
+			t.Fatal("invalid pb", err)
+		}
+	}
+	if _, err := identity.NewMixedPasswordHasher(identity.MixedPasswordOptions{PBKDF2: identity.PBKDF2PasswordHasher{Iterations: 10_000_001, MaxIterations: 10_000_001}}); err == nil {
+		t.Fatal("missing cap")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := h.Hash(cancelled, "test"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
