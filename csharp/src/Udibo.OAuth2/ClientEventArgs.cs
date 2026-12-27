@@ -83,6 +83,27 @@ public sealed partial class DirectClient
     /// inside a handler. Synchronous handler exceptions do not affect the operation or subsequent listeners.</summary>
     public event EventHandler<ClientEventArgs>? SessionChanged;
 
+    /// <summary>Observe <see cref="SessionChanged"/> until the returned subscription is disposed.
+    /// Disposal removes only this registration. A notification already in progress may still arrive.</summary>
+    /// <example><code>
+    /// static IDisposable Observe(DirectClient client) =&gt; client.Subscribe((sender, args) =&gt; Console.WriteLine(args.GetType().Name));
+    /// </code></example>
+    public IDisposable Subscribe(EventHandler<ClientEventArgs> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        EventHandler<ClientEventArgs> listener = (sender, args) => handler(sender, args);
+        var subscription = new Subscription(() => SessionChanged -= listener);
+        SessionChanged += listener;
+        return subscription;
+    }
+
+    private sealed class Subscription(Action unsubscribe) : IDisposable
+    {
+        private Action? remove = unsubscribe;
+
+        public void Dispose() => Interlocked.Exchange(ref remove, null)?.Invoke();
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Isolate each observer from the operation and the other observers.")]
     private void Notify(ClientEventArgs args)
     {

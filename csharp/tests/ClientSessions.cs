@@ -19,6 +19,35 @@ public sealed class ClientSessions
     }
 
     [Fact]
+    public async Task DisposalRemovesOnlyItsOwnRegistration()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = new DirectClient(new()
+        {
+            Issuer = new("https://issuer.example"),
+            ClientId = "app",
+            Endpoints = new() { Token = new("https://issuer.example/token") }
+        });
+        var events = new List<string>();
+        EventHandler<ClientEventArgs> listener = (_, _) => events.Add("scoped");
+        Assert.Throws<ArgumentNullException>(() => client.Subscribe(null!));
+        using var first = client.Subscribe(listener);
+        client.SessionChanged += (_, _) => events.Add("event");
+        using var second = client.Subscribe(listener);
+        await client.LogoutAsync(cancellationToken: ct);
+        Assert.Equal(["scoped", "event", "scoped"], events);
+        events.Clear();
+        first.Dispose();
+        first.Dispose();
+        await client.LogoutAsync(cancellationToken: ct);
+        Assert.Equal(["event", "scoped"], events);
+        events.Clear();
+        second.Dispose();
+        await client.LogoutAsync(cancellationToken: ct);
+        Assert.Equal(["event"], events);
+    }
+
+    [Fact]
     public async Task ClientSharesCustomCacheLoadsAndRetainsLastGoodSnapshot()
     {
         var ct = TestContext.Current.CancellationToken;
