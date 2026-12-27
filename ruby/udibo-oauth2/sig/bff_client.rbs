@@ -1,6 +1,7 @@
 module Udibo::OAuth2
   class BffClient
     include _OAuth2Client
+    def with_subscription: [A] (^(DirectClient::event) -> void) { () -> A } -> A
     CONFIG: parameters
     SIGNED_OUT: DirectClient::session_state
     RESERVED: Array[String]

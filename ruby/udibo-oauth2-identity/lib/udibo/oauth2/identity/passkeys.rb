@@ -9,13 +9,15 @@ module Udibo
         include Protection
 
         # Pin origins, supported algorithms and verification policy before accepting responses.
+        # Use a cryptographically secure random source. Deterministic sources are for tests only.
         # @example
         #   Udibo::OAuth2::Identity::PasskeyService.new(rp_id: "example.org", rp_name: "Example",
         #                                               origins: ["https://example.org"])
         def initialize(rp_id:, rp_name:, origins:, top_origins: [], related_origins: [], user_verification: "preferred",
                        max_passkeys_per_user: 25, challenge_ttl_ms: 300_000, algorithms: DEFAULT_PASSKEY_ALGORITHMS,
                        store: MemoryPasskeyStore.new, challenges: MemoryPasskeyChallengeStore.new,
-                       clock: Clock.new, rate_limiter: nil, log_only: false, events: nil)
+                       clock: Clock.new, rate_limiter: nil, log_only: false, events: nil, random: SecureRandom)
+          @random = random
           raise ArgumentError unless [challenge_ttl_ms, max_passkeys_per_user].all? { |n| n.is_a?(Integer) && n.positive? }
           raise ArgumentError unless %w[preferred required].include?(user_verification) && [true, false].include?(log_only)
           raise ArgumentError unless algorithms.is_a?(Array) && !algorithms.empty? && algorithms.uniq == algorithms
@@ -242,8 +244,8 @@ module Udibo
         end
 
         def issue(ceremony, user, options)
-          challenge = SecureRandom.urlsafe_base64(32).freeze
-          handle = Secret.new(SecureRandom.urlsafe_base64(32))
+          challenge = @random.urlsafe_base64(32).freeze
+          handle = Secret.new(@random.urlsafe_base64(32))
           @challenges.put(handle, { challenge: challenge, ceremony: ceremony, user_id: user,
                                     rp_id: @rp, expires_at_ms: now_ms + @ttl })
           { ceremony_id: handle, options: options.merge("challenge" => challenge, "timeout" => @ttl).freeze }.freeze

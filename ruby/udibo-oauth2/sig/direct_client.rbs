@@ -62,6 +62,7 @@ module Udibo::OAuth2
     @listeners: Array[listener]
     @events: Array[event]
     def subscribe: () { (event) -> void } -> ^() -> nil
+    def with_subscription: [A] (^(event) -> void) { () -> A } -> A
     private
     def session_operation: [A] (?quiet: bool) { () -> A } -> A
     def notify_listener: (listener, event) -> void
