@@ -1,0 +1,111 @@
+# Upgrade an existing OAuth2 application
+
+Use these steps in order for the 0.x versions below. If you start earlier,
+check your language's stability guide and changelog for intervening changes.
+Keep the previous lockfile and a test copy of the data. Run the application
+and its store contracts once before making changes.
+
+## 1. Prepare clients and issuers
+
+- [Authorization codes](authorization-code.md). Move clients to S256 first.
+  Keep state, challenge and nonce fields in custom stores. Restart pending
+  Discord sign-ins when moving to the connector that checks the callback
+  issuer and uses PKCE. Let existing authorization codes expire before
+  switching servers.
+- [Signed subjects in token exchange](signed-subjects.md). Have the issuer
+  supply an expiry before updating consumers. Handle refused subject and
+  actor tokens as `invalid_request`. During rollout, older servers can still
+  return `invalid_grant`. Resource and audience failures use `invalid_target`.
+- Check discovery consumers against missing optional arrays. Only
+  `response_types_supported` remains present when empty.
+
+## 2. Migrate the application and stores
+
+Follow the steps for your language. Run rewrites that need old types
+**before** changing dependencies. Use the target version's source tree
+for tools outside the published package. Upgrade the packages you use
+together, then rebuild callers and custom implementations.
+
+### TypeScript
+
+0.133.0 → 0.136.0
+
+1. [Numeric units](../../typescript/upgrades/numeric-units.md), [passkey dependency](../../typescript/upgrades/passkey-dependency.md).
+2. [Express types](../../typescript/upgrades/express-types.md), [key refresh](../../typescript/upgrades/reader-refresh.md), [release guide](../../typescript/docs/upgrade-to-1.0.md).
+3. [Held secrets](../../typescript/upgrades/held-secrets.md), [refresh scope](../../typescript/upgrades/refresh-scope.md).
+
+### Rust
+
+0.10.0 → 0.12.0
+
+1. [BFF options](../../rust/upgrades/bff-options.md).
+2. Update struct patterns and run `cargo test`.
+3. [Held secrets](../../rust/upgrades/held-secrets.md), [refresh scope](../../rust/upgrades/refresh-scope.md).
+
+### Go
+
+0.23.0 → 0.28.0
+
+1. [Identity names and test helpers](../../go/upgrades/identity-names.md), [named code fields](../../go/docs/guides/host-an-authorization-server.md#migrating-positional-code-literals).
+2. [Device lifetime](../../go/upgrades/device-lifetime.md), [store errors](../../go/upgrades/store-refusals.md).
+3. [Browser times](../../go/upgrades/browser-times.md), [held values](../../go/upgrades/held-values.md), [refresh scope](../../go/upgrades/refresh-scope.md).
+
+### Python
+
+0.7.0 → 0.10.0
+
+1. [Durations](../../python/upgrades/durations.md).
+2. Check polling and transport adapters.
+3. [Held values](../../python/upgrades/held-values.md), [refresh scope](../../python/upgrades/refresh-scope.md).
+
+### Java
+
+0.5.0 → 0.10.0
+
+1. [Code record patterns](../../java/CHANGELOG.md#migrating-authorization-code-record-patterns-from-050).
+2. [Device lifetime and subscriptions](../../java/upgrades/device-subscriptions.md).
+3. [Held values](../../java/upgrades/held-values.md), [refresh scope](../../java/upgrades/refresh-scope.md).
+
+### C# and .NET
+
+0.3.0 → 0.6.0
+
+1. Pin matching NuGet versions.
+2. Rebuild every caller of the changed session properties.
+3. [Held secrets](../../csharp/upgrades/held-secrets.md), [refresh scope](../../csharp/upgrades/refresh-scope.md).
+
+### PHP
+
+0.3.0 → 0.8.0
+
+1. Check long-running workers.
+2. [Client cache](../../php/upgrades/client-cache.md).
+3. [Held secrets](../../php/upgrades/held-secrets.md), [refresh scope and PDO deployment](../../php/upgrades/refresh-scope.md).
+
+### Ruby
+
+0.5.0 → 0.9.0
+
+1. [Seconds](../../ruby/upgrades/seconds.md).
+2. [Listeners and fixtures](../../ruby/upgrades/listeners.md), [pending requests](../../ruby/upgrades/pending-requests.md).
+3. [Held secrets](../../ruby/upgrades/held-secrets.md), [refresh scope](../../ruby/upgrades/refresh-scope.md).
+
+## 3. Switch workers and check rollback
+
+1. Deploy readers that understand both record shapes before writing the
+   separate refresh scope. On an old record without it, use the access
+   scope. Persist both scopes in the same rotation. Old readers see only
+   the access scope. An old writer can discard the wider grant. If that happens,
+   request fresh authorization to recover it. Drain workers that cannot
+   preserve both fields. **Drain old PHP PDO workers before the
+   first such write** because they reject the new shape.
+2. Keep the same cookie keys and names. Test an old session and a pending
+   callback with the new version, then test the reverse with a second copy.
+   Check a narrowed access token and introspect both tokens. Refresh again
+   without a scope and verify the original grant subject to current policy.
+   Revoke and reauthorize for a permanent reduction.
+3. Test sign-in, refresh and logout through the application. Verify the
+   protected route refuses the signed-out session. If you roll back, stop
+   new writers first. Keep compatible readers or require fresh sign-in for
+   affected records. Never restore spent codes or revoked tokens from a
+   snapshot.

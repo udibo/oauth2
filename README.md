@@ -19,6 +19,8 @@ If you need an issuer,
 - **Run your own login.** Add passwords, MFA, passkeys, passwordless sign-in and
   Google, Apple, Microsoft, GitHub or any OpenID provider.
 
+Upgrading an existing application? Follow the [upgrade steps for your language](docs/upgrades/README.md) before changing versions.
+
 ## Install
 
 | Language | Command or coordinate |
