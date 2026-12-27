@@ -264,6 +264,22 @@ factor consistent with your security and latency requirements.
 Use PBKDF2-SHA-256 with an appropriately validated provider where FIPS rules
 apply. Algorithm choice alone does not establish compliance.
 
+**Check stored costs before enabling mixed reads.** The standalone PBKDF2
+reader defaults to a 10,000,000 iteration limit. Higher stored costs fail
+verification at that limit. An explicitly higher standalone writer cost raises its read limit too.
+The mixed reader has a fixed PBKDF2 budget. Set its iteration count to at
+least the largest native count already stored, including 100,000 for rows
+without parameters. It defaults to 600,000 and cannot exceed 10,000,000.
+Rows above that budget fail closed. Keep the same budget through rollback.
+
+Every mixed native check, including a missing account, spends the configured
+PBKDF2 count plus one padding iteration in two calls and runs Argon2id at
+19, 32 and 64 MiB in sequence, each with two passes and one lane. Only the
+matching profile can authenticate. Creating a credential spends the same
+budget because the service also uses that operation for missing accounts.
+Limit concurrent sign-ins before lookup and measure the full schedule under
+load. Allow extra time for foreign verifiers when choosing a refusal floor.
+
 First pass `PasswordIdentityService.mixed()` to every server. This keeps
 PBKDF2 writes and reads both formats. Once every server and the rollback
 release can read both, pass `PasswordIdentityService.mixed({ write: "argon2id" })`.
@@ -276,9 +292,7 @@ Preserve `params.settings` exactly. Native Argon2id stores
 `v=19,m=32768,p=1` there and records the pass count in `iterations`.
 The reader also accepts 19456 and 65536 KiB at the same version, pass count
 and parallelism. The salt represents 16 raw bytes in hex. PBKDF2 uses the
-salt text as written. The PBKDF2 reader accepts up to 10 million iterations
-or the configured writer cost if higher. Reuse the hasher to limit active work to two calls per
-algorithm. Rate limit requests before lookup and set the failed-sign-in floor
+salt text as written. Reuse the mixed hasher to limit active work to two sign-ins. Rate limit requests before lookup and set the failed-sign-in floor
 above your slowest refusal including queue time.
 
 Construct it explicitly only when something else needs the same hasher — for

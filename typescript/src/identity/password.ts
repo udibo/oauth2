@@ -215,17 +215,12 @@ export class PasswordIdentityService implements PasswordHasher {
    * New hashes use version 19, 32 MiB, two passes and one lane.
    */
   static argon2id(): PasswordHasher {
-    const derive =
-      globalThis.process?.getBuiltinModule?.("node:crypto")?.argon2;
-    if (typeof derive !== "function")
-      throw new Error("Argon2id requires Node 24.7 or later");
-    return new Argon2idPasswordHasher(derive);
+    return createArgon2idHasher();
   }
 
   /**
    * Read both native formats and write one. Deploy the default reader before
-   * choosing Argon2id. Returning to PBKDF2 writes leaves Argon2id rows alone
-   * unless explicitly asked to convert them on successful sign-in.
+   * choosing Argon2id. The PBKDF2 iterations must cover all existing records.
    */
   static mixed(
     options: {
@@ -243,18 +238,43 @@ export class PasswordIdentityService implements PasswordHasher {
       throw new TypeError("Invalid password migration direction");
     }
     const pbkdf2 = new PasswordIdentityService(options);
-    const argon = PasswordIdentityService.argon2id();
+    if (pbkdf2.iterations > 10_000_000)
+      throw new RangeError("Mixed PBKDF2 budget exceeds 10,000,000 iterations");
+    const argon = createArgon2idHasher();
     const writer = write === "argon2id" ? argon : pbkdf2;
+    const slots = new PasswordSlots();
+    // IdentityService uses hash for unknown accounts. Both operations run
+    // the same complete schedule, even if the stored record is unusable.
+    function work(password: string, row?: PasswordCredential) {
+      return slots.run(async () => {
+        const p = row?.params;
+        const cost = p ? p.iterations : LEGACY_PBKDF2_ITERATIONS;
+        const usePB =
+          row &&
+          (!p ||
+            (p.algorithm === PBKDF2_SHA256 &&
+              (p.settings === null || p.settings === undefined))) &&
+          Number.isSafeInteger(cost) &&
+          cost >= 1 &&
+          cost <= pbkdf2.iterations &&
+          typeof row.salt === "string" &&
+          typeof row.hash === "string";
+        const [pb, a] = await Promise.all([
+          usePB ? pbkdf2.verify(password, row) : pbkdf2.hash(password),
+          argon.mixedWork(password, row),
+        ]);
+        return { pb, a };
+      });
+    }
     return {
-      hash: (password) => writer.hash(password),
+      async hash(password) {
+        const { pb, a } = await work(password);
+        if (typeof pb === "boolean") throw new Error("Missing password hash");
+        return write === "argon2id" ? a.credential : pb;
+      },
       async verify(password, credential) {
-        const algorithm = credential.params?.algorithm;
-        if (algorithm === "argon2id")
-          return await argon.verify(password, credential);
-        if (!credential.params || algorithm === PBKDF2_SHA256)
-          return await pbkdf2.verify(password, credential);
-        await writer.hash(password);
-        return false;
+        const { pb, a } = await work(password, credential);
+        return pb === true || a.verified;
       },
       needsRehash(credential) {
         const algorithm = credential.params?.algorithm ?? PBKDF2_SHA256;
@@ -385,6 +405,13 @@ class PasswordSlots {
 
 const ARGON_SETTINGS = "v=19,m=32768,p=1";
 
+function createArgon2idHasher(): Argon2idPasswordHasher {
+  const derive = globalThis.process?.getBuiltinModule?.("node:crypto")?.argon2;
+  if (typeof derive !== "function")
+    throw new Error("Argon2id requires Node 24.7 or later");
+  return new Argon2idPasswordHasher(derive);
+}
+
 class Argon2idPasswordHasher implements PasswordHasher {
   readonly #slots = new PasswordSlots();
 
@@ -418,6 +445,42 @@ class Argon2idPasswordHasher implements PasswordHasher {
         );
       });
     });
+  }
+
+  async mixedWork(password: string, row?: PasswordCredential) {
+    const valid =
+      row?.params?.algorithm === "argon2id" &&
+      row.params.iterations === 2 &&
+      typeof row.salt === "string" &&
+      /^[a-f0-9]{32}$/.test(row.salt) &&
+      typeof row.hash === "string" &&
+      /^[a-f0-9]{64}$/.test(row.hash);
+    const salt = valid ? row.salt : generateSalt();
+    const expected = encoder.encode(valid ? row.hash : "0".repeat(64));
+    let verified = false;
+    let hash = "";
+    for (const memory of [19456, 32768, 65536]) {
+      const digest = await this.#derive(password, salt, memory);
+      const matches = await passwordDigestsEqual(
+        encoder.encode(digest),
+        expected,
+      );
+      if (valid && row.params?.settings === `v=19,m=${memory},p=1`)
+        verified = matches;
+      if (memory === 32768) hash = digest;
+    }
+    return {
+      verified,
+      credential: {
+        hash,
+        salt,
+        params: {
+          algorithm: "argon2id",
+          iterations: 2,
+          settings: ARGON_SETTINGS,
+        },
+      },
+    };
   }
 
   async hash(password: string): Promise<PasswordCredential> {
