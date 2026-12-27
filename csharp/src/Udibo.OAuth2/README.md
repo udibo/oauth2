@@ -6,6 +6,8 @@ Targets .NET 10. Use matching Udibo.OAuth2 package versions.
 
 [Protect an API](https://www.udibo.com/docs/oauth2/csharp/guides/protect-an-api) | [Examples](https://github.com/udibo/oauth2/tree/main/csharp/examples)
 
+Before updating, follow the [0.x upgrade steps for C#](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Check an OpenID Connect issuer in C#
 
 Use `Udibo.OAuth2.Testing` to try discovery without a listener or an
