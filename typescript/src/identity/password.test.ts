@@ -156,3 +156,67 @@ describe("PasswordIdentityService", () => {
     ).toStrictEqual(false);
   });
 });
+
+describe("mixed native credentials", () => {
+  it("bounds stored cost before deriving and refuses conflicting policies", async () => {
+    expect(() =>
+      PasswordIdentityService.mixed({
+        write: "argon2id",
+        migrateFromArgon2id: true,
+      }),
+    ).toThrow(TypeError);
+    if (typeof (await import("node:crypto")).argon2 !== "function") {
+      expect(() => PasswordIdentityService.argon2id()).toThrow("Node 24.7");
+      return;
+    }
+    const reader = PasswordIdentityService.mixed({ iterations: 1 });
+    const password = "forest owl";
+    const c = await reader.hash(password);
+    expect(
+      await reader.verify(password, {
+        ...c,
+        params: { algorithm: PBKDF2_SHA256, iterations: 1, settings: null },
+      }),
+    ).toBe(true);
+    for (const params of [
+      { algorithm: "pbkdf2-sha256", iterations: 10000001 },
+      { algorithm: "pbkdf2-sha256", iterations: 1, settings: "other" },
+      { algorithm: "unknown", iterations: 1 },
+    ]) {
+      expect(await reader.verify(password, { ...c, params })).toBe(false);
+    }
+    const argon = PasswordIdentityService.argon2id();
+    const row = await argon.hash(password);
+    for (const settings of [
+      "v=19,m=99999999,p=1",
+      "v=16,m=32768,p=1",
+      "v=19,m=32768,p=9",
+    ]) {
+      expect(
+        await reader.verify(password, {
+          ...row,
+          params: { algorithm: "argon2id", iterations: 2, settings },
+        }),
+      ).toBe(false);
+    }
+    expect(
+      await reader.verify(password, { ...row, salt: row.salt + "00" }),
+    ).toBe(false);
+  });
+});
+
+it("keeps both derivations in one slot and releases it on failure", async () => {
+  const hasher = new PasswordIdentityService({ iterations: 2 });
+  using derive = vi.spyOn(crypto.subtle, "deriveBits");
+  derive.mockRejectedValueOnce(new Error("test provider offline"));
+  await expect(hasher.hash("test")).rejects.toThrow("test provider offline");
+  derive.mockClear();
+  await Promise.all(
+    ["one", "two", "three"].map((password) => hasher.hash(password)),
+  );
+  expect(
+    derive.mock.calls
+      .map(([algorithm]) => (algorithm as Pbkdf2Params).iterations)
+      .slice(0, 3),
+  ).toStrictEqual([2, 2, 1]);
+});
