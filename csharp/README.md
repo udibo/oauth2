@@ -13,6 +13,8 @@ and an anonymous request. Expect `200 401`. To see a challenge, a refusal
 for insufficient scope and a successful request using a signed token,
 [run the repository example](docs/quickstart.md#run-the-repository-example).
 
+Before updating, follow the [0.x upgrade steps for C#](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Check an OpenID Connect issuer in C#
 
 Use `Udibo.OAuth2.Testing` to try discovery without a listener or an
