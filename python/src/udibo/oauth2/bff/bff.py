@@ -2135,8 +2135,10 @@ class Bff:
                 subject = await answer if inspect.isawaitable(answer) else answer
         except Exception:  # noqa: BLE001 - any failure refuses the token
             subject = None
-        if not isinstance(subject, BackchannelLogoutSubject) or (
-            subject.sub is None and subject.sid is None
+        if (
+            not isinstance(subject, BackchannelLogoutSubject)
+            or (subject.sub is None and subject.sid is None)
+            or (subject.sid is not None and subject.sid.is_empty)
         ):
             response = _refused("invalid_request", "invalid logout_token")
             return replace(response, headers=response.headers + no_store)

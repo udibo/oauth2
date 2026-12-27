@@ -602,6 +602,15 @@ class TestMemorySessionStore:
         assert await store.destroy_by_logout(sub="op-4") == 1
         assert await store.read(legacy) is None
 
+    @pytest.mark.parametrize("sid", ["", "[REDACTED]"])
+    async def test_invalid_logout_sid_never_falls_back_to_the_subject(self, sid: str) -> None:
+        store = MemorySessionStore()
+        missing = await store.create(make_session_data(sub="op-1"))
+        empty = await store.create(make_session_data(sub="op-1", sid=Secret("")))
+        assert await store.destroy_by_logout(sub="op-1", sid=sid) == 0
+        assert await store.read(missing) is not None
+        assert await store.read(empty) is not None
+
     def test_matches_logout_ignores_a_non_string_user_sub(self) -> None:
         assert not matches_logout(make_session_data(user={"sub": 7}), sub="7")
         assert not matches_logout(make_session_data(user=None), sub="u1")

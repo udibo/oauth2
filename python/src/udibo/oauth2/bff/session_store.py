@@ -54,7 +54,7 @@ from udibo.oauth2.client.storage import (
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.crypto import seal_json, unseal_json
 from udibo.oauth2.errors import InvalidGrantError
-from udibo.oauth2.secret import Secret, same_secret
+from udibo.oauth2.secret import Secret, is_secret_placeholder, same_secret
 
 __all__ = [
     "DEFAULT_SESSION_MAX_AGE",
@@ -200,9 +200,12 @@ def matches_logout(data: SessionData, /, *, sub: str | None = None, sid: str | N
     stored before that field existed. A :class:`BackchannelLogoutStore` that
     filters in its own query applies the same rule.
     """
-    if sid is not None and data.sid is not None and data.sid.equals(sid):
-        return True
-    if sub is None or (sid is not None and data.sid is not None):
+    if sid is not None:
+        if not sid or is_secret_placeholder(sid):
+            return False
+        if data.sid is not None:
+            return data.sid.equals(sid)
+    if sub is None:
         return False
     subject = data.sub
     if subject is None and data.user is not None:
