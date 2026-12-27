@@ -2150,7 +2150,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
                 "expires_in": math.floor(
                     (authorization.expires_at - self._clock.now()).total_seconds()
                 ),
-                "interval": authorization.interval,
+                "interval": int(authorization.interval.total_seconds()),
             }
             return json_response(response, headers=NO_STORE)
         except Exception as error:  # noqa: BLE001 - every failure is answered

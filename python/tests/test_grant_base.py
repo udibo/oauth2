@@ -66,7 +66,7 @@ class DecidingPolicy(DelegatingPolicy):
     ) -> None:
         self._decision = decision or AcceptScope()
         self._default = default_token_policy(
-            refresh_token_lifetime=86400, clock=clock or ManualClock()
+            refresh_token_lifetime=timedelta(seconds=86400), clock=clock or ManualClock()
         )
 
     async def accepted_scope(

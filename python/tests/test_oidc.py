@@ -951,7 +951,9 @@ class TestJwtAccessTokenExpiry:
     async def create(**policy: int) -> tuple[TestServices, SigningKey]:
         services = create_test_services()
         signing_key = generate_signing_key()
-        services.token_policy = default_token_policy(clock=services.clock, **policy)
+        services.token_policy = default_token_policy(
+            clock=services.clock, **{k: timedelta(seconds=v) for k, v in policy.items()}
+        )
         services.token_generator = jwt_token_generator(
             signing_keys=StaticSigningKeyProvider([signing_key]),
             issuer=ISSUER,

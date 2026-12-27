@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from types import TracebackType
 from typing import Final, Self
 
@@ -22,7 +23,9 @@ __all__ = [
     "BffProxy",
 ]
 
-DEFAULT_PROXY_LIMITS: Final = HttpLimits(timeout=30.0, max_response_bytes=10 * 1024 * 1024)
+DEFAULT_PROXY_LIMITS: Final = HttpLimits(
+    timeout=timedelta(seconds=30.0), max_response_bytes=10 * 1024 * 1024
+)
 """The upstream deadline (30 seconds) and largest upstream body (10 MiB) a proxy reads.
 
 The proxy buffers bodies in both directions, so both are bounded.

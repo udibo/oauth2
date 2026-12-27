@@ -6,7 +6,7 @@ pyright and mypy check this file in CI; the tests also run it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from udibo.oauth2 import AuthorizationCode, Client, DeviceAuthorization, Secret, Token, User
 from udibo.oauth2.server import (
@@ -55,7 +55,11 @@ def test_models_of_app_types_are_models_of_the_bases() -> None:
         code=Secret("c"), expires_at=LATER, client=CLIENT, user=USER
     )
     device: DeviceAuthorization = DeviceAuthorization(
-        device_code=Secret("d"), user_code=Secret("u"), expires_at=LATER, client=CLIENT, interval=5
+        device_code=Secret("d"),
+        user_code=Secret("u"),
+        expires_at=LATER,
+        client=CLIENT,
+        interval=timedelta(seconds=5),
     )
     exchange: CodeExchange[Token] = CodeExchanged(token)
     assert code.user.id == "u1"

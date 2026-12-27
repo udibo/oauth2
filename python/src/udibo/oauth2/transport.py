@@ -26,6 +26,7 @@ import asyncio
 import ipaddress
 import socket
 from dataclasses import dataclass
+from datetime import timedelta
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Final, Protocol, Self
 
@@ -51,7 +52,7 @@ __all__ = [
     "is_public_address",
 ]
 
-DEFAULT_HTTP_TIMEOUT: Final = 10.0
+DEFAULT_HTTP_TIMEOUT: Final = timedelta(seconds=10)
 """Seconds an outbound request may take, connect and whole body included."""
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -61,7 +62,7 @@ IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 class HttpLimits:
     """The deadline and response size one request is sent with."""
 
-    timeout: float = DEFAULT_HTTP_TIMEOUT
+    timeout: timedelta = DEFAULT_HTTP_TIMEOUT
     """Seconds for the connect, the response headers and the whole body."""
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
     """The largest response body to read."""
@@ -73,7 +74,9 @@ class HttpLimits:
             ValueError: When either limit is not positive.
 
         """
-        if not self.timeout > 0:
+        if not isinstance(self.timeout, timedelta):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError("timeout must be a timedelta, e.g. timedelta(seconds=10)")
+        if self.timeout <= timedelta(0):
             raise ValueError("timeout must be positive")
         if isinstance(self.max_response_bytes, bool) or self.max_response_bytes < 1:
             raise ValueError("max_response_bytes must be at least 1")
@@ -319,7 +322,7 @@ class AiohttpTransport:
                 " a pooled connection"
             )
         try:
-            async with asyncio.timeout(limits.timeout):
+            async with asyncio.timeout(limits.timeout.total_seconds()):
                 return await self._exchange(target, request, limits.max_response_bytes)
         except TimeoutError as error:
             raise TransportTimeoutError("request timed out") from error

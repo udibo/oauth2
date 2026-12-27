@@ -71,7 +71,9 @@ class LocalAuthServerTransport:
 
         """
         try:
-            response = await asyncio.wait_for(self._dispatch(request), limits.timeout)
+            response = await asyncio.wait_for(
+                self._dispatch(request), limits.timeout.total_seconds()
+            )
         except TimeoutError as error:
             raise TransportTimeoutError(f"{request.method} {request.url} timed out") from error
         if len(response.body) > limits.max_response_bytes:

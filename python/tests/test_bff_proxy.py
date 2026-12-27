@@ -745,7 +745,7 @@ class TestResponseHeaderHygiene:
     async def test_sends_with_the_limits_given(self) -> None:
         bff = make_bff(Idp())
         upstream = Upstream(answer())
-        limits = HttpLimits(timeout=2.0, max_response_bytes=100)
+        limits = HttpLimits(timeout=timedelta(seconds=2.0), max_response_bytes=100)
 
         default = mount(bff, upstream)
         tight = mount(bff, upstream, limits=limits)
