@@ -7,6 +7,12 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.10.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.10.0) (2026-12-27)
+
+### Breaking changes
+
+- require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854) (1f968bd9)
+
 ## [0.9.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.9.0) (2026-12-27)
 
 ### Breaking changes
