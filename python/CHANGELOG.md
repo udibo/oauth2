@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.11.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.11.1) (2026-12-27)
+
+### Bug fixes
+
+- use a fixed mixed password budget in Python (#1902) (63c23a49)
+
 ## [0.11.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.11.0) (2026-12-27)
 
 ### Features
