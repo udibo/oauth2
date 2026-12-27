@@ -177,7 +177,8 @@ public sealed class ClientCredentialsGrant
             actual.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() == expected.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() &&
             (!access || expected.AccessToken.Matches(actual.AccessToken));
         bool SamePair(RefreshToken<TClient, TUser>? actual) => refresh == null ? actual == null :
-            actual != null && refresh.Credential.Matches(actual.Credential) && refresh.FamilyId == actual.FamilyId &&
+            actual != null && (actual.RefreshScope == null || (refresh.RefreshScope ?? expected.Scope)?.Contains(actual.RefreshScope) == true) &&
+            refresh.Credential.Matches(actual.Credential) && refresh.FamilyId == actual.FamilyId &&
             refresh.FamilyCreatedAt?.ToUnixTimeMilliseconds() == actual.FamilyCreatedAt?.ToUnixTimeMilliseconds() &&
             refresh.RefreshTokenExpiresAt?.ToUnixTimeMilliseconds() == actual.RefreshTokenExpiresAt?.ToUnixTimeMilliseconds() && Preserved(actual.Token, false);
         var value = expected.AccessToken.Expose();

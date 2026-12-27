@@ -475,6 +475,8 @@ Udibo.OAuth2.RefreshToken<TClient, TUser>.FamilyCreatedAt.get -> System.DateTime
 Udibo.OAuth2.RefreshToken<TClient, TUser>.FamilyCreatedAt.init -> void
 Udibo.OAuth2.RefreshToken<TClient, TUser>.FamilyId.get -> string?
 Udibo.OAuth2.RefreshToken<TClient, TUser>.FamilyId.init -> void
+Udibo.OAuth2.RefreshToken<TClient, TUser>.RefreshScope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.RefreshToken<TClient, TUser>.RefreshScope.init -> void
 Udibo.OAuth2.RefreshToken<TClient, TUser>.RefreshToken(Udibo.OAuth2.Token<TClient!, TUser!>! token, Udibo.OAuth2.Secret! credential) -> void
 Udibo.OAuth2.RefreshToken<TClient, TUser>.RefreshTokenExpiresAt.get -> System.DateTimeOffset?
 Udibo.OAuth2.RefreshToken<TClient, TUser>.RefreshTokenExpiresAt.init -> void
