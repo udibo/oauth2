@@ -48,6 +48,7 @@ final readonly class Argon2idPasswordHasher implements PasswordHasherInterface
             default => 0,
         };
         if ($password->expose() === '') {
+            $this->hash(new Secret('timing padding'));
             return false;
         }
         if ($memory === 0 || $params->algorithm !== 'argon2id' || $params->iterations !== 2

@@ -48,6 +48,7 @@ final class IdentityRuntimeTest extends TestCase
         self::assertTrue($argon->verify($password, $stored));
         self::assertTrue($argon->needsRehash($stored));
         self::assertFalse($argon->verify(new Secret(''), $stored));
+        self::assertFalse((new MixedPasswordHasher())->verify(new Secret(''), $stored));
         self::assertFalse($argon->verify($password, new PasswordCredential($digest, bin2hex($salt), new PasswordHashParams('argon2id', 2, 'v=19,m=99999999,p=1'))));
     }
 

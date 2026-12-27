@@ -38,6 +38,10 @@ final readonly class MixedPasswordHasher implements PasswordHasherInterface
     /** Dispatch once on the stored algorithm. */
     public function verify(#[\SensitiveParameter] Secret $password, #[\SensitiveParameter] PasswordCredential $credential): bool
     {
+        if ($password->expose() === '') {
+            $this->hash(new Secret('timing padding'));
+            return false;
+        }
         return ($credential->params?->algorithm === 'argon2id' ? $this->argon : $this->pbkdf2)->verify($password, $credential);
     }
 
