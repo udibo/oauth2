@@ -418,7 +418,7 @@ def authorization_params(
     if request.nonce:
         params.append(("nonce", request.nonce))
     if request.code_verifier:
-        params.append(("code_challenge", s256_challenge(request.code_verifier)))
+        params.append(("code_challenge", s256_challenge(request.code_verifier.expose())))
         params.append(("code_challenge_method", "S256"))
     if request.prompt:
         params.append(("prompt", request.prompt))

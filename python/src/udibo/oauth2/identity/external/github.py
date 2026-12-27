@@ -147,7 +147,7 @@ class _GithubProvider(ClosingConnector):
             ("state", request.state),
         ]
         if request.code_verifier:
-            params.append(("code_challenge", s256_challenge(request.code_verifier)))
+            params.append(("code_challenge", s256_challenge(request.code_verifier.expose())))
             params.append(("code_challenge_method", "S256"))
         if request.prompt:
             params.append(("prompt", request.prompt))
@@ -157,10 +157,10 @@ class _GithubProvider(ClosingConnector):
         body = URLSearchParams("")
         body.set("client_id", self._client_id)
         body.set("client_secret", self._client_secret.expose())
-        body.set("code", callback.code)
+        body.set("code", callback.code.expose())
         body.set("redirect_uri", callback.redirect_uri)
         if callback.code_verifier:
-            body.set("code_verifier", callback.code_verifier)
+            body.set("code_verifier", callback.code_verifier.expose())
         result = await run_token_exchange(
             transport=self._transport.get(),
             provider=self.id,
@@ -173,7 +173,7 @@ class _GithubProvider(ClosingConnector):
             ),
             token_error_hint=_token_error_hint,
         )
-        return Secret(result.value)
+        return result.value
 
     async def _get(self, url: str, access_token: Secret) -> object | None:
         response = await send_to_provider(

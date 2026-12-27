@@ -102,7 +102,7 @@ from udibo.oauth2.errors import InvalidGrantError, OAuth2Error, ServerError
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.pkce import generate_code_verifier, generate_state, s256_challenge
 from udibo.oauth2.presence import ABSENT, RecordedMaxAge
-from udibo.oauth2.secret import Secret
+from udibo.oauth2.secret import Secret, is_secret_placeholder
 from udibo.oauth2.transport import DEFAULT_HTTP_TIMEOUT, AiohttpTransport, HttpLimits, HttpTransport
 from udibo.oauth2.url import safe_return_to
 
@@ -1512,7 +1512,10 @@ class DirectClient:
             raise _token_refused(
                 _LOGOUT_TOKEN_REFUSED, "the logout_token names neither sub nor sid"
             )
-        return LogoutTokenSubject(sub=named.get("sub"), sid=named.get("sid"))
+        sid = named.get("sid")
+        if is_secret_placeholder(sid):
+            raise _token_refused(_LOGOUT_TOKEN_REFUSED, "invalid session id")
+        return LogoutTokenSubject(sub=named.get("sub"), sid=None if sid is None else Secret(sid))
 
     def decode_id_token(self, id_token: str, /) -> UserInfoClaims:
         """Return an ``id_token``'s claims without verifying anything.
@@ -2067,7 +2070,18 @@ class LogoutTokenSubject:
     """
 
     sub: str | None = None
-    sid: str | None = None
+    sid: Secret | None = None
+
+    def __post_init__(self) -> None:
+        """Require a wrapped session id.
+
+        Raises:
+            TypeError: When ``sid`` is set without a ``Secret``.
+
+        """
+        sid = cast("object", self.sid)
+        if sid is not None and not isinstance(sid, Secret):
+            raise TypeError("LogoutTokenSubject.sid must be a Secret")
 
 
 def _token_refused(message: str, detail: str) -> OAuth2Error:

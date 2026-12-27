@@ -213,7 +213,7 @@ class ExternalAuthorizationUrlInput:
     redirect_uri: str
     state: str = field(repr=False)
     scopes: tuple[str, ...]
-    code_verifier: str | None = field(default=None, repr=False)
+    code_verifier: Secret | None = field(default=None, repr=False)
     nonce: str | None = field(default=None, repr=False)
     prompt: str | None = None
 
@@ -235,9 +235,9 @@ class ExternalProfileInput:
 
     """
 
-    code: str = field(repr=False)
+    code: Secret = field(repr=False)
     redirect_uri: str
-    code_verifier: str | None = field(default=None, repr=False)
+    code_verifier: Secret | None = field(default=None, repr=False)
     nonce: str | None = field(default=None, repr=False)
     iss: str | None = None
 

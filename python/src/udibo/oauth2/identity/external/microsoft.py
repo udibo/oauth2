@@ -198,12 +198,12 @@ class _MicrosoftProvider(ClosingConnector):
         )
         body = URLSearchParams("")
         body.set("grant_type", "authorization_code")
-        body.set("code", callback.code)
+        body.set("code", callback.code.expose())
         body.set("redirect_uri", callback.redirect_uri)
         body.set("client_id", self._client_id)
         body.set("client_secret", self._secret.expose())
         if callback.code_verifier is not None:
-            body.set("code_verifier", callback.code_verifier)
+            body.set("code_verifier", callback.code_verifier.expose())
         result = await run_token_exchange(
             transport=self._transport.get(),
             provider=self.id,
@@ -218,7 +218,7 @@ class _MicrosoftProvider(ClosingConnector):
                 else "Check client credentials and the openid scope."
             ),
         )
-        verified = await self._keys.verify(result.value)
+        verified = await self._keys.verify(result.value.expose())
         claims = verified.claims
         tid = _guid(claims, "tid")
         issuer = _issuer(tid)

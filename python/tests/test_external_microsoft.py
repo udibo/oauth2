@@ -14,6 +14,7 @@ from udibo.oauth2.identity.external import (
     oidc_provider,
 )
 from udibo.oauth2.models import AuthorizationServerMetadata
+from udibo.oauth2.secret import Secret
 
 from ._external import (
     RouteTransport,
@@ -127,7 +128,11 @@ async def test_cached_key_keeps_its_own_directory_across_callbacks() -> None:
                 json_response({"id_token": token, "access_token": "access", "token_type": "Bearer"})
             )
             attempt = ExternalProfileInput(
-                code="code", redirect_uri=_CALLBACK, nonce=tid, iss=issuer, code_verifier="verifier"
+                code=Secret("code"),
+                redirect_uri=_CALLBACK,
+                nonce=tid,
+                iss=issuer,
+                code_verifier=Secret("verifier"),
             )
             if tid == work:
                 profile = await connector.fetch_profile(attempt)
@@ -207,7 +212,7 @@ async def test_directory_policy_on_shared_discovery_entries(authority: str) -> N
             with pytest.raises(ExternalAuthError) as caught:
                 await connector.fetch_profile(
                     ExternalProfileInput(
-                        code="code", redirect_uri=_CALLBACK, nonce="test", iss=callback
+                        code=Secret("code"), redirect_uri=_CALLBACK, nonce="test", iss=callback
                     )
                 )
             assert caught.value.code == (

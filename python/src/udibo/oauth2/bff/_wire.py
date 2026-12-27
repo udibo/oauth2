@@ -136,7 +136,7 @@ def session_to_json(data: SessionData) -> dict[str, object]:
     if data.user is not None:
         session["user"] = data.user
     if data.sid is not None:
-        session["sid"] = data.sid
+        session["sid"] = data.sid.expose()
     if data.sub is not None:
         session["sub"] = data.sub
     if data.iss is not None:
@@ -165,11 +165,12 @@ def session_from_json(value: object) -> SessionData | None:
         )
         user = _user(session.get("user"))
         refresh_token = _optional_text(session, "refreshToken")
+        sid = _optional_text(session, "sid")
         return SessionData(
             tokens=bundle,
             refresh_token=None if refresh_token is None else _secret(refresh_token),
             user=user,
-            sid=_optional_text(session, "sid"),
+            sid=None if sid is None else _secret(sid),
             sub=_optional_text(session, "sub"),
             iss=_optional_text(session, "iss"),
             created_at=from_epoch_ms(session.get("createdAt")),

@@ -24,6 +24,7 @@ from udibo.oauth2.identity.external import (
     oauth2_provider,
 )
 from udibo.oauth2.pkce import s256_challenge
+from udibo.oauth2.secret import Secret
 
 from ._external import RouteTransport, form_of, json_response
 
@@ -76,7 +77,7 @@ async def test_keeps_the_protocol_params_over_same_named_authorization_params() 
                 redirect_uri=REDIRECT_URI,
                 scopes=("profile",),
                 state="flow-state",
-                code_verifier=verifier,
+                code_verifier=Secret(verifier),
             )
         )
     )
@@ -171,7 +172,7 @@ async def test_raw_is_empty_without_a_user_info_endpoint() -> None:
     )
     provider = acme_provider(map_profile=by_user_id, transport=transport)
     profile = await provider.fetch_profile(
-        ExternalProfileInput(code="c", redirect_uri=REDIRECT_URI)
+        ExternalProfileInput(code=Secret("c"), redirect_uri=REDIRECT_URI)
     )
     assert profile.subject == "acme-1"
     assert profile.raw == {}
@@ -209,7 +210,7 @@ async def test_maps_the_user_info_response_and_posts_the_client_secret() -> None
         user_info_endpoint=USERINFO_URL, map_profile=mapper, transport=transport
     )
     profile = await provider.fetch_profile(
-        ExternalProfileInput(code="acme-code", redirect_uri=REDIRECT_URI)
+        ExternalProfileInput(code=Secret("acme-code"), redirect_uri=REDIRECT_URI)
     )
     assert profile.subject == "42"
     assert profile.email_verified is True
@@ -231,7 +232,9 @@ async def test_refuses_a_user_info_body_that_is_not_an_object(body: object) -> N
     )
     provider = acme_provider(user_info_endpoint=USERINFO_URL, transport=transport)
     with pytest.raises(ExternalAuthError) as caught:
-        await provider.fetch_profile(ExternalProfileInput(code="c", redirect_uri=REDIRECT_URI))
+        await provider.fetch_profile(
+            ExternalProfileInput(code=Secret("c"), redirect_uri=REDIRECT_URI)
+        )
     assert caught.value.code is ExternalAuthErrorCode.PROVIDER_ERROR
 
 
@@ -241,7 +244,9 @@ async def test_refuses_a_mapping_without_a_subject() -> None:
     )
     provider = acme_provider(map_profile=by_user_id, transport=transport)
     with pytest.raises(ExternalAuthError) as caught:
-        await provider.fetch_profile(ExternalProfileInput(code="c", redirect_uri=REDIRECT_URI))
+        await provider.fetch_profile(
+            ExternalProfileInput(code=Secret("c"), redirect_uri=REDIRECT_URI)
+        )
     assert "subject" in str(caught.value)
 
 

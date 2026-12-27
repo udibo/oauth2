@@ -73,6 +73,19 @@ def same(a: SessionData | None, b: SessionData | None) -> bool:
     return session_to_json(a) == session_to_json(b)
 
 
+def test_held_sid_is_redacted_even_when_also_in_user_claims() -> None:
+    sid = Secret("private-session-id")
+    data = make_session_data(sid=sid, user={"sid": sid.expose()})
+    assert sid.expose() not in repr(data)
+    saved = session_to_json(data)
+    assert saved["sid"] == sid.expose()
+    assert same(data, session_from_json(saved))
+    saved["sid"] = "[REDACTED]"
+    assert session_from_json(saved) is None
+    with pytest.raises(TypeError, match=r"SessionData\.sid"):
+        make_session_data(sid=sid.expose())
+
+
 def random_secret() -> bytes:
     return os.urandom(32)
 
@@ -421,7 +434,7 @@ def _vector_session(stored: dict[str, Any]) -> SessionData:
         ),
         refresh_token=Secret(stored["refreshToken"]) if "refreshToken" in stored else None,
         user=stored.get("user"),
-        sid=stored.get("sid"),
+        sid=None if stored.get("sid") is None else Secret(stored["sid"]),
         created_at=EPOCH + timedelta(milliseconds=stored["createdAt"]),
         updated_at=EPOCH + timedelta(milliseconds=stored["updatedAt"]),
     )
@@ -475,7 +488,7 @@ class TestSessionCookieVector:
 class TestStoredSessionData:
     def test_round_trips_with_secrets_exposed(self) -> None:
         data = make_session_data(
-            sid="op-1",
+            sid=Secret("op-1"),
             tokens=TokenBundle(
                 access_token=Secret("a"),
                 token_type="DPoP",
@@ -560,9 +573,9 @@ class TestMemorySessionStore:
 
     async def test_destroys_sessions_by_sid_or_else_by_subject(self) -> None:
         store = MemorySessionStore()
-        one = await store.create(make_session_data(sid="s1", user={"sub": "u1"}))
-        two = await store.create(make_session_data(sid="s2", user={"sub": "u1"}))
-        other = await store.create(make_session_data(sid="s3", user={"sub": "u2"}))
+        one = await store.create(make_session_data(sid=Secret("s1"), user={"sub": "u1"}))
+        two = await store.create(make_session_data(sid=Secret("s2"), user={"sub": "u1"}))
+        other = await store.create(make_session_data(sid=Secret("s3"), user={"sub": "u2"}))
         anonymous = await store.create(make_session_data(user=None))
         assert await store.destroy_by_logout(sid="s1", sub="u2") == 1
         assert await store.read(one) is None
@@ -577,7 +590,7 @@ class TestMemorySessionStore:
         resolved = await store.create(make_session_data(sub="op-1", user={"sub": "app-7"}))
         other = await store.create(make_session_data(sub="op-2", user={"sub": "op-1"}))
         no_sid = await store.create(make_session_data(sub="op-3", user={"sub": "app-8"}))
-        other_sid = await store.create(make_session_data(sub="op-3", sid="S2", user=None))
+        other_sid = await store.create(make_session_data(sub="op-3", sid=Secret("S2"), user=None))
         legacy = await store.create(make_session_data(user={"sub": "op-4"}))
         assert await store.destroy_by_logout(sub="op-1") == 1
         assert await store.read(resolved) is None
@@ -589,13 +602,22 @@ class TestMemorySessionStore:
         assert await store.destroy_by_logout(sub="op-4") == 1
         assert await store.read(legacy) is None
 
+    @pytest.mark.parametrize("sid", ["", "[REDACTED]"])
+    async def test_invalid_logout_sid_never_falls_back_to_the_subject(self, sid: str) -> None:
+        store = MemorySessionStore()
+        missing = await store.create(make_session_data(sub="op-1"))
+        empty = await store.create(make_session_data(sub="op-1", sid=Secret("")))
+        assert await store.destroy_by_logout(sub="op-1", sid=sid) == 0
+        assert await store.read(missing) is not None
+        assert await store.read(empty) is not None
+
     def test_matches_logout_ignores_a_non_string_user_sub(self) -> None:
         assert not matches_logout(make_session_data(user={"sub": 7}), sub="7")
         assert not matches_logout(make_session_data(user=None), sub="u1")
-        assert matches_logout(make_session_data(sub="op-1", sid="S1"), sid="S1")
+        assert matches_logout(make_session_data(sub="op-1", sid=Secret("S1")), sid="S1")
 
     def test_carries_the_op_subject_through_json_and_storage(self) -> None:
-        data = make_session_data(sub="op-1", sid="S1", user={"sub": "app-7"})
+        data = make_session_data(sub="op-1", sid=Secret("S1"), user={"sub": "app-7"})
         wired = session_to_json(data)
         assert wired["sub"] == "op-1"
         restored = session_from_json(wired)

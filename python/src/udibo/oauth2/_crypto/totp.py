@@ -64,20 +64,22 @@ def decode_totp_secret(base32: str) -> bytes:
 
 @dataclass(frozen=True, slots=True)
 class GeneratedTotpSecret:
-    """A new TOTP secret: the key bytes and their unpadded base32 for the authenticator."""
+    """A new TOTP secret held as unpadded base32 for the authenticator."""
 
-    secret: bytes
-    """The raw 20-byte (160-bit) secret key."""
     base32: Secret
     """The secret encoded as unpadded RFC 4648 base32 — the form authenticator apps accept for
     manual entry and the ``otpauth://`` URI carries. Call ``base32.expose()`` for its text.
     """
 
+    def expose_bytes(self) -> bytes:
+        """Decode the wrapped base32 secret when raw key bytes are required."""
+        return decode_totp_secret(self.base32.expose())
+
 
 def generate_totp_secret() -> GeneratedTotpSecret:
     """Generate a 20-byte TOTP secret."""
     secret = secrets.token_bytes(20)
-    return GeneratedTotpSecret(secret, Secret(encode_base32(secret).replace("=", "")))
+    return GeneratedTotpSecret(Secret(encode_base32(secret).replace("=", "")))
 
 
 def _hotp(key: bytes, counter: int, digits: int, algorithm: TotpAlgorithm) -> str:

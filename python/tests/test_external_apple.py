@@ -21,6 +21,7 @@ from udibo.oauth2.identity.external import (
     ExternalProfileInput,
     apple_provider,
 )
+from udibo.oauth2.secret import Secret
 
 from ._external import (
     RouteTransport,
@@ -328,7 +329,9 @@ async def test_reports_bad_key_material_when_the_code_is_redeemed() -> None:
         client_id=CLIENT_ID, team_id=" ", key_id="KEY", private_key="", transport=transport
     )
     with pytest.raises(ExternalAuthError) as caught:
-        await provider.fetch_profile(ExternalProfileInput(code="c", redirect_uri=REDIRECT_URI))
+        await provider.fetch_profile(
+            ExternalProfileInput(code=Secret("c"), redirect_uri=REDIRECT_URI)
+        )
     assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
     assert "team id" in str(caught.value)
     assert transport.requests == []

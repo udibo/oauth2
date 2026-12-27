@@ -335,15 +335,25 @@ class TestBackChannelLogout:
         assert await store.read(b) is None
         assert await store.read(other) is not None
 
+    async def test_refuses_an_empty_sid_before_subject_fallback(self, fixture: Fixture) -> None:
+        def verify(_token: str) -> BackchannelLogoutSubject:
+            return BackchannelLogoutSubject(sub="user-1", sid=Secret(""))
+
+        bff, store = self.make_bc_bff(fixture, verify)
+        target = await store_session(store, fixture.clock, user={"sub": "user-1"})
+        response = await self.post(bff, {"logout_token": "tok"})
+        assert response.status == 400
+        assert await store.read(target) is not None
+
     async def test_destroys_only_the_matching_session_for_a_sid_token(
         self, fixture: Fixture
     ) -> None:
         async def verify(_token: str) -> BackchannelLogoutSubject:
-            return BackchannelLogoutSubject(sub="user-1", sid="S1")
+            return BackchannelLogoutSubject(sub="user-1", sid=Secret("S1"))
 
         bff, store = self.make_bc_bff(fixture, verify)
-        target = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid="S1")
-        kept = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid="S2")
+        target = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid=Secret("S1"))
+        kept = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid=Secret("S2"))
         response = await self.post(bff, {"logout_token": "tok"})
         assert response.status == 200
         assert await store.read(target) is None
