@@ -462,6 +462,37 @@ final class ServerAdapterTest extends TestCase
         }
     }
 
+    public function testCustomAuthorizationPageConfirmsRegistrationForNonceException(): void
+    {
+        $grant = new AuthorizationCodeGrant($this->tokens->authorizationCodes(), fn() => $this->user, static fn() => true, false);
+        $keys = new SigningKeys([self::key()]);
+        $server = $this->services(authorizationCode: $grant, keys: $keys);
+        $public = new ClientRegistration('spa', [GrantType::AuthorizationCode]);
+        $this->clients->add($public);
+        $scope = new Scope('openid');
+        foreach ([$public, new ClientRegistration('unknown', [GrantType::AuthorizationCode])] as $client) {
+            try {
+                $server->generateAuthorizationCode($client, $this->user, $scope, nonce: 'nonce-1');
+                self::fail();
+            } catch (OAuth2Error $error) {
+                self::assertSame(ErrorCode::InvalidRequest, $error->error);
+            }
+        }
+        $record = $server->generateAuthorizationCode($this->client, $this->user, $scope, nonce: 'nonce-1');
+        self::assertSame('nonce-1', $record->nonce);
+
+        $clients = $this->createMock(Udibo\OAuth2\Store\ClientServiceInterface::class);
+        $clients->method('get')->willThrowException(new RuntimeException());
+        $clients->expects(self::never())->method('getAuthenticated');
+        $server = new ServerServices(self::ISSUER, $clients, $this->tokens, $this->clock, authorizationCode: $grant, keys: $keys);
+        try {
+            $server->generateAuthorizationCode($this->client, $this->user, $scope, nonce: 'nonce-1');
+            self::fail();
+        } catch (OAuth2Error $error) {
+            self::assertSame(ErrorCode::ServerError, $error->error);
+        }
+    }
+
     public function testResourcePolicyAdapter(): void
     {
         $target = 'https://api.test';

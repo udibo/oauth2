@@ -22,7 +22,6 @@ use crate::authorization::{
 };
 use crate::error::{ErrorCode, OAuth2Error, error_response};
 use crate::models::{AuthorizeParameters, Client as _, GrantType};
-use crate::pkce::validate_code_challenge;
 use crate::scope::Scope;
 use crate::services::{AuthorizationCodeTokenStore, Resolver, ResourcePolicyContext};
 use crate::{OAuth2Types, Request, Response};
@@ -484,14 +483,7 @@ fn validate_challenge<T: OAuth2Types, C>(
         return Err(invalid_request("code_challenge cannot be empty"));
     }
     if let Some(challenge) = challenge {
-        if grant.challenge_methods().get(method).is_none() {
-            return Err(invalid_request("unsupported code_challenge_method"));
-        }
-        if !validate_code_challenge(challenge, method) {
-            return Err(invalid_request(
-                "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~",
-            ));
-        }
+        grant.validate_challenge(challenge, method)?;
     }
     Ok(())
 }

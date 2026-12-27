@@ -22,7 +22,7 @@ use crate::crypto::{constant_time_eq, sha256_hash};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
 use crate::models::{ActorClaim, AuthenticationContext, AuthorizationCode, Client};
-use crate::pkce::{ChallengeMethods, validate_code_verifier};
+use crate::pkce::{ChallengeMethods, validate_code_challenge, validate_code_verifier};
 use crate::scope::Scope;
 use crate::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, CodeExchange, ResourcePolicy,
@@ -194,6 +194,27 @@ impl<T: OAuth2Types, C> AuthorizationCodeGrant<T, C> {
         self
     }
 
+    // Keep the endpoint and custom authorization pages on the same method registry.
+    pub(crate) fn validate_challenge(
+        &self,
+        challenge: &str,
+        method: Option<&str>,
+    ) -> Result<(), OAuth2Error> {
+        if self.challenge_methods.get(method).is_none() {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidRequest,
+                "unsupported code_challenge_method",
+            ));
+        }
+        if !validate_code_challenge(challenge, method) {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidRequest,
+                "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~",
+            ));
+        }
+        Ok(())
+    }
+
     /// Whether every code needs a PKCE challenge. Defaults to `true`; turn it
     /// off only for confidential OpenID clients that verify their nonce.
     #[must_use]
@@ -318,6 +339,10 @@ where
             || !scope.is_some_and(|scope| scope.contains("openid"))
             || context.issuer().is_none_or(str::is_empty)
             || !matches!(
+                fixed_answer(context.client_service().get(client.id()).await)?,
+                Some(Some(registered)) if registered.id() == client.id()
+            )
+            || !matches!(
                 fixed_answer(
                     context
                         .client_service()
@@ -343,8 +368,9 @@ where
     ///
     /// # Errors
     ///
-    /// `invalid_request` for a missing challenge without a confidential OpenID
-    /// client and nonce, or when PKCE is required.
+    /// `invalid_request` for a malformed challenge, an unsupported method or
+    /// a missing challenge unless PKCE is optional and a registered
+    /// confidential OpenID client supplies a nonce.
     /// `server_error` when a resource is given to a grant without resource
     /// indicators, the actor is malformed (a level with an empty `sub` or
     /// `client_id`, or deeper than 8 levels), or the store does not keep
@@ -385,7 +411,18 @@ where
             }
             scope => scope,
         };
-        if challenge.is_none() {
+        if let Some(challenge) = challenge {
+            if challenge.is_empty() {
+                return Err(OAuth2Error::new(
+                    ErrorCode::InvalidRequest,
+                    "code_challenge cannot be empty",
+                ));
+            }
+            self.validate_challenge(
+                challenge,
+                challenge_method.filter(|method| !method.is_empty()),
+            )?;
+        } else {
             if challenge_method.is_some() {
                 return Err(OAuth2Error::new(
                     ErrorCode::InvalidRequest,
@@ -394,11 +431,6 @@ where
             }
             self.validate_nonce_grant(client, scope.as_ref(), nonce, context)
                 .await?;
-        } else if challenge == Some("") {
-            return Err(OAuth2Error::new(
-                ErrorCode::InvalidRequest,
-                "code_challenge cannot be empty",
-            ));
         }
         let codes = context.authorization_code_service();
         let mut code = AuthorizationCode::new(
