@@ -442,7 +442,8 @@ impl DirectClientOptions {
         self
     }
 
-    /// The issuer an ID token's `iss` must equal, for a client built with
+    /// The issuer an ID token's `iss`, and an `iss` on the authorization
+    /// response (RFC 9207), must equal, for a client built with
     /// [`with_endpoints`](Self::with_endpoints). A client with an
     /// [`issuer`](Self::with_issuer) takes it from the discovery document
     /// instead, and [`DirectClient::new`] refuses both. An empty issuer is
@@ -1665,8 +1666,8 @@ impl DirectClient {
     /// With an issuer, it refuses an `iss` that is not exactly the
     /// discovered issuer, more than one `iss`, and a missing `iss` when the
     /// metadata advertises `authorization_response_iss_parameter_supported`.
-    /// A client with explicit endpoints has no issuer and accepts every
-    /// response.
+    /// A client with explicit endpoints compares a given `iss` with its
+    /// expected issuer, and accepts every response when it has none.
     ///
     /// # Errors
     ///
@@ -1704,21 +1705,25 @@ impl DirectClient {
         params: &CallbackParams,
         origin: Option<&str>,
     ) -> Result<Option<OAuth2Error>, OAuth2Error> {
-        if self.issuer.is_none() {
+        let (issuer, required) = if self.issuer.is_some() {
+            let metadata = self.discover().await?;
+            (
+                metadata.issuer.clone(),
+                metadata.authorization_response_iss_parameter_supported == Some(true),
+            )
+        } else if let Some(expected) = &self.expected_issuer {
+            (expected.clone(), false)
+        } else {
             return Ok(None);
-        }
-        let metadata = self.discover().await?;
-        let mut accepted = vec![metadata.issuer.clone()];
+        };
+        let mut accepted = vec![issuer.clone()];
         if let Some(origin) = origin.filter(|value| !value.is_empty())
-            && let Some(moved) = issuer_at_origin(&metadata.issuer, origin)
+            && let Some(moved) = issuer_at_origin(&issuer, origin)
         {
             accepted.push(moved);
         }
-        let problem = authorization_response_issuer_problem(
-            &params.get_all("iss"),
-            &accepted,
-            metadata.authorization_response_iss_parameter_supported == Some(true),
-        );
+        let problem =
+            authorization_response_issuer_problem(&params.get_all("iss"), &accepted, required);
         Ok(problem.map(|problem| client_error(ErrorCode::InvalidRequest, problem)))
     }
 
