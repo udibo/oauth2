@@ -44,6 +44,39 @@ describe("migrate-to-1.0", () => {
     );
   });
 
+  it("ignores an old interface name in a comment on the second run", () => {
+    const source =
+      'import type { RateLimiterLike } from "@udibo/oauth2/identity";\n' +
+      "// The application provides its own RateLimiterLike.\n" +
+      "let limiter: RateLimiterLike;\n";
+    expect(run(source)).toBe(
+      'import type { RateLimiter } from "@udibo/oauth2/identity";\n' +
+        "// The application provides its own RateLimiterLike.\n" +
+        "let limiter: RateLimiter;\n",
+    );
+  });
+
+  it("only treats imported names and real class uses as evidence", () => {
+    const source =
+      'import { AccountLockout } from "@udibo/oauth2/identity";\n' +
+      'import type { AccountLockoutLike } from "./local";\n' +
+      'const example = "new AccountLockout()";\n' +
+      "type Options = AccountLockout | AccountLockoutLike;\n";
+    expect(run(source)).toBe(source);
+  });
+
+  it("recognizes an aliased constructor across comments", () => {
+    expect(
+      run(
+        'import { RateLimiter as Limit } from "@udibo/oauth2/identity";\n' +
+          "const limiter = new /* default */ Limit({ store });\n",
+      ),
+    ).toBe(
+      'import { DefaultRateLimiter as Limit } from "@udibo/oauth2/identity";\n' +
+        "const limiter = new /* default */ Limit({ store });\n",
+    );
+  });
+
   it("leaves a type-only RateLimiter alone, since it reads the same on 1.0", () => {
     const src =
       'import type { RateLimiter } from "@udibo/oauth2/identity";\n' +

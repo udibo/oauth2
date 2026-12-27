@@ -255,7 +255,6 @@ function splitTop(tokens, open, close) {
  * false renames only names the file imports from the package.
  */
 export function migrate(src, options = {}) {
-  const renames = options.renames ?? RENAMES;
   const removed = options.removed ?? REMOVED;
   const renameUnimported = options.renameUnimported ?? true;
   const tokens = tokenize(src);
@@ -266,6 +265,11 @@ export function migrate(src, options = {}) {
     notes.push("namespace import of @udibo/oauth2: rename its members by hand");
   }
   const named = imports.filter((i) => !i.namespace);
+  // The 1.0 migration resolves names that changed meaning from actual imports.
+  const renames =
+    typeof options.renames === "function"
+      ? options.renames(named, tokens, notes)
+      : (options.renames ?? RENAMES);
 
   const exportOf = new Map();
   for (const declaration of named) {
