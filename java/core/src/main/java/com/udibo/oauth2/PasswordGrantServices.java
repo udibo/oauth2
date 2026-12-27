@@ -4,17 +4,17 @@ package com.udibo.oauth2;
  * The services the {@link PasswordGrant} reads: the core grant services plus the user service that
  * checks the resource owner's credentials.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface PasswordGrantServices<C extends Client, U extends User>
-    extends GrantServices<C, U> {
+public interface PasswordGrantServices<TClient extends Client, TUser extends User>
+    extends GrantServices<TClient, TUser> {
   /**
    * Looks up and authenticates users.
    *
    * @return the user service
    */
-  UserService<U> userService();
+  UserService<TUser> userService();
 
   /**
    * Services from five parts.
@@ -24,16 +24,16 @@ public interface PasswordGrantServices<C extends Client, U extends User>
    * @param tokenPolicy the token policy
    * @param tokenGenerator the token generator
    * @param userService the user service
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the services
    */
-  static <C extends Client, U extends User> PasswordGrantServices<C, U> of(
-      ClientService<C, U> clientService,
-      TokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator,
-      UserService<U> userService) {
+  static <TClient extends Client, TUser extends User> PasswordGrantServices<TClient, TUser> of(
+      ClientService<TClient, TUser> clientService,
+      TokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator,
+      UserService<TUser> userService) {
     return new Simple<>(clientService, tokenService, tokenPolicy, tokenGenerator, userService);
   }
 
@@ -45,14 +45,14 @@ public interface PasswordGrantServices<C extends Client, U extends User>
    * @param tokenPolicy the token policy
    * @param tokenGenerator the token generator
    * @param userService the user service
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Simple<C extends Client, U extends User>(
-      ClientService<C, U> clientService,
-      TokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator,
-      UserService<U> userService)
-      implements PasswordGrantServices<C, U> {}
+  record Simple<TClient extends Client, TUser extends User>(
+      ClientService<TClient, TUser> clientService,
+      TokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator,
+      UserService<TUser> userService)
+      implements PasswordGrantServices<TClient, TUser> {}
 }

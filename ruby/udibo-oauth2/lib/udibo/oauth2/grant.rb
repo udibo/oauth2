@@ -57,17 +57,22 @@ module Udibo
       #   Udibo::OAuth2::Grant.new.generate_token(client: client, scope: Udibo::OAuth2::Scope.parse("read"))
       def generate_token(client:, user: nil, scope: nil, authentication_context: nil, resource: nil, actor: nil,
                          jkt: nil, family_expires_at: nil, family_created_at: nil, family_id: nil,
-                         exchanged_from: nil, code_verifier_hash: nil)
+                         exchanged_from: nil, code_verifier_hash: nil, refresh_scope: scope)
+        if refresh_scope != scope && (!(family_created_at || family_id) ||
+                                      (scope && !Scope.satisfied?(granted: refresh_scope, required: scope)))
+          raise Error.new(code: "invalid_scope")
+        end
+
         context = user && authentication_context
         extensions = Grant.binding_extensions(jkt: jkt, actor: actor)
         ceiling = family_expires_at
         refresh = @refresh && user && !actor && !exchanged_from
         if refresh && user
           created = family_created_at || @clock.now
-          maximum = @policy.refresh_token_family_expires_at(client: client, user: user, scope: scope,
+          maximum = @policy.refresh_token_family_expires_at(client: client, user: user, scope: refresh_scope,
                                                             family_created_at: created)
           ceiling = Grant.cap_at_family_expiry(maximum, ceiling)
-          deadline = @policy.refresh_token_expires_at(client: client, user: user, scope: scope)
+          deadline = @policy.refresh_token_expires_at(client: client, user: user, scope: refresh_scope)
           expires = Grant.cap_at_family_expiry(deadline, ceiling)
           raise Error.new(code: "invalid_grant") if Expiry.stored?(now: @clock.now, expires_at: expires)
         end
@@ -86,11 +91,11 @@ module Udibo
                    confirmation: extensions["confirmation"], code_verifier_hash: code_verifier_hash }
         return Token.new(access_token: access, client: client, **fields) unless refresh && user
 
-        credential = @generator.generate_refresh_token(client: client, user: user, scope: scope)
+        credential = @generator.generate_refresh_token(client: client, user: user, scope: refresh_scope)
         raise Error.new(code: "server_error") if credential.expose.empty?
 
         RefreshToken.new(access_token: access, client: client, **fields, refresh_token: credential,
-                         refresh_token_expires_at: expires,
+                         refresh_token_expires_at: expires, refresh_scope: refresh_scope == scope ? nil : refresh_scope,
                          family_created_at: created, family_id: family_id || SecureRandom.uuid)
       end
 

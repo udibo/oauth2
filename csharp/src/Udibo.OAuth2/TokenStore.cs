@@ -74,6 +74,8 @@ public sealed class RefreshToken<TClient, TUser> where TClient : class, IClient 
     public string? FamilyId { get; init; }
     /// <summary>Original issuance instant used to cap the family lifetime.</summary>
     public DateTimeOffset? FamilyCreatedAt { get; init; }
+    /// <summary>Original refresh permissions. When absent, use the accompanying access scope.</summary>
+    public Scope? RefreshScope { get; init; }
     /// <summary>Instant this credential rotated out. Absent on live tokens and explicit revocations.</summary>
     public DateTimeOffset? RotatedAt { get; init; }
 }

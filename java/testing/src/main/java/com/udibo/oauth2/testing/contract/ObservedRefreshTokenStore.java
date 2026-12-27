@@ -10,31 +10,33 @@ import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 
 /** Forwards every call to a store, so a case can override one method to observe it. */
-class ObservedRefreshTokenStore<C extends Client, U extends User>
-    implements RefreshTokenStore<C, U> {
-  private final RefreshTokenStore<C, U> store;
+class ObservedRefreshTokenStore<TClient extends Client, TUser extends User>
+    implements RefreshTokenStore<TClient, TUser> {
+  private final RefreshTokenStore<TClient, TUser> store;
 
-  ObservedRefreshTokenStore(RefreshTokenStore<C, U> store) {
+  ObservedRefreshTokenStore(RefreshTokenStore<TClient, TUser> store) {
     this.store = store;
   }
 
   @Override
-  public @Nullable Token<C, U> getToken(String accessToken) throws Exception {
+  public @Nullable Token<TClient, TUser> getToken(String accessToken) throws Exception {
     return store.getToken(accessToken);
   }
 
   @Override
-  public @Nullable RefreshToken<C, U> getRefreshToken(String refreshToken) throws Exception {
+  public @Nullable RefreshToken<TClient, TUser> getRefreshToken(String refreshToken)
+      throws Exception {
     return store.getRefreshToken(refreshToken);
   }
 
   @Override
-  public Token<C, U> save(Token<C, U> token) throws Exception {
+  public Token<TClient, TUser> save(Token<TClient, TUser> token) throws Exception {
     return store.save(token);
   }
 
   @Override
-  public RefreshToken<C, U> saveRefreshToken(RefreshToken<C, U> token) throws Exception {
+  public RefreshToken<TClient, TUser> saveRefreshToken(RefreshToken<TClient, TUser> token)
+      throws Exception {
     return store.saveRefreshToken(token);
   }
 
@@ -44,7 +46,8 @@ class ObservedRefreshTokenStore<C extends Client, U extends User>
   }
 
   @Override
-  public @Nullable RefreshToken<C, U> getRevokedRefreshToken(String refreshToken) throws Exception {
+  public @Nullable RefreshToken<TClient, TUser> getRevokedRefreshToken(String refreshToken)
+      throws Exception {
     return store.getRevokedRefreshToken(refreshToken);
   }
 
@@ -59,8 +62,8 @@ class ObservedRefreshTokenStore<C extends Client, U extends User>
   }
 
   @Override
-  public @Nullable RefreshToken<C, U> rotate(RefreshToken<C, U> current, RefreshToken<C, U> next)
-      throws Exception {
+  public @Nullable RefreshToken<TClient, TUser> rotate(
+      RefreshToken<TClient, TUser> current, RefreshToken<TClient, TUser> next) throws Exception {
     return store.rotate(current, next);
   }
 
@@ -70,7 +73,7 @@ class ObservedRefreshTokenStore<C extends Client, U extends User>
   }
 
   @Override
-  public boolean isWithinReplayGrace(RefreshToken<C, U> tombstone, Duration grace)
+  public boolean isWithinReplayGrace(RefreshToken<TClient, TUser> tombstone, Duration grace)
       throws Exception {
     return store.isWithinReplayGrace(tombstone, grace);
   }

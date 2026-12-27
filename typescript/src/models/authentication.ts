@@ -39,7 +39,7 @@ export interface AuthenticationContext {
  * ```ts
  * const authentication: AuthenticationRequest = {
  *   prompt: ["login"],
- *   maxAge: 300,
+ *   maxAgeSeconds: 300,
  *   acrValues: ["urn:example:mfa"],
  * };
  * ```
@@ -48,7 +48,7 @@ export interface AuthenticationRequest {
   /** Requested `prompt` values, each one the server supports; empty when absent. */
   readonly prompt: readonly string[];
   /** Requested `max_age` in seconds, when present. */
-  readonly maxAge?: number;
+  readonly maxAgeSeconds?: number;
   /** Requested `acr_values` in preference order; empty when absent. */
   readonly acrValues: readonly string[];
   /**

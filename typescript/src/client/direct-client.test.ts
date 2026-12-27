@@ -933,7 +933,7 @@ describe("DirectClient", () => {
         fetch: spyFetch,
       });
 
-      await client.pollDeviceToken("device-code", { interval: 1 });
+      await client.pollDeviceToken("device-code", { intervalSeconds: 1 });
 
       expect(capturedAuth ?? "").toContain("Basic ");
       expect(capturedBody?.has("client_id")).toBe(false);
@@ -1037,7 +1037,9 @@ describe("DirectClient", () => {
         },
       });
 
-      const promise = client.pollDeviceToken("device-code", { interval: 2 });
+      const promise = client.pollDeviceToken("device-code", {
+        intervalSeconds: 2,
+      });
       await time.tickAsync(2000);
       await time.tickAsync(7000);
       const tokens = await promise;
@@ -1063,7 +1065,7 @@ describe("DirectClient", () => {
       });
 
       const settled = client
-        .pollDeviceToken("device-code", { interval: 600 })
+        .pollDeviceToken("device-code", { intervalSeconds: 600 })
         .then(
           () => null,
           (error: unknown) => error,
@@ -1096,7 +1098,7 @@ describe("DirectClient", () => {
       });
 
       const promise = client.pollDeviceToken("device-code", {
-        interval: 5,
+        intervalSeconds: 5,
         signal: controller.signal,
       });
       await time.tickAsync(0);
@@ -1106,12 +1108,31 @@ describe("DirectClient", () => {
   });
 
   describe("exchangeAuthorizationCode (auth-request TTL)", () => {
+    it("refuses a nonfinite pending request timestamp", async () => {
+      const storage = new MemoryAuthRequestStorage();
+      await storage.set("state-1", {
+        codeVerifier: new Secret("v".repeat(43)),
+        createdAtMs: NaN,
+      });
+      const client = new DirectClient({
+        clientId: testPublicClient.id,
+        redirectUri: REDIRECT_URI,
+        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
+        authRequestStorage: storage,
+      });
+      await expect(
+        client.exchangeAuthorizationCode("code-1", "state-1"),
+      ).rejects.toThrow("createdAtMs");
+    });
+
     it("rejects and clears a stale pending auth-request", async () => {
       const storage = new MemoryAuthRequestStorage();
       await storage.set("state-1", {
         codeVerifier: new Secret("v".repeat(43)),
         // 11 minutes old — past the 10-minute default TTL.
-        createdAt: Date.now() - 11 * 60 * 1000,
+        createdAtMs: Date.now() - 11 * 60 * 1000,
       });
       const client = new DirectClient({
         clientId: testPublicClient.id,
@@ -1205,7 +1226,7 @@ describe("DirectClient", () => {
       const storage = new MemoryAuthRequestStorage();
       await storage.set("state-1", {
         codeVerifier: new Secret("v".repeat(43)),
-        createdAt: Date.now(),
+        createdAtMs: Date.now(),
       });
       const sink = respondingWith(() =>
         jsonResponse({ access_token: "at-1", token_type: "Bearer" }),
@@ -1243,7 +1264,7 @@ describe("DirectClient", () => {
       const storage = new MemoryAuthRequestStorage();
       await storage.set("state-1", {
         codeVerifier: new Secret("v".repeat(43)),
-        createdAt: Date.now(),
+        createdAtMs: Date.now(),
       });
       const client = new DirectClient({
         clientId: testPublicClient.id,
@@ -1482,7 +1503,7 @@ describe("DirectClient", () => {
       expect(await client.getSession()).toStrictEqual({
         isAuthenticated: false,
         user: null,
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       });
     });
@@ -1500,7 +1521,7 @@ describe("DirectClient", () => {
       expect(session.isAuthenticated).toBe(true);
       expect(session.user).toBe(null);
       expect(session.logoutUrl).toBe(null);
-      expect(typeof session.sessionExpiresIn).toBe("number");
+      expect(typeof session.sessionExpiresInSeconds).toBe("number");
     });
 
     it("renewSession rotates the token and reports the fresh session", async () => {
@@ -1529,7 +1550,7 @@ describe("DirectClient", () => {
       await store.set({
         accessToken: new Secret("at-stale"),
         tokenType: "Bearer",
-        accessTokenExpiresAt: Date.now() - 1_000,
+        accessTokenExpiresAtMs: Date.now() - 1_000,
       });
       const client = new DirectClient({
         clientId: testPublicClient.id,
@@ -1545,7 +1566,7 @@ describe("DirectClient", () => {
       await tokens.set({
         accessToken: new Secret("at-stale"),
         tokenType: "Bearer",
-        accessTokenExpiresAt: Date.now() - 1_000,
+        accessTokenExpiresAtMs: Date.now() - 1_000,
       });
       const refresh = new MemoryRefreshTokenStorage();
       await refresh.set(new Secret("rt-live"));
@@ -1558,7 +1579,7 @@ describe("DirectClient", () => {
       });
       const session = await client.getSession();
       expect(session.isAuthenticated).toBe(true);
-      expect(session.sessionExpiresIn).toBe(0);
+      expect(session.sessionExpiresInSeconds).toBe(0);
     });
 
     it("reports signed in after a reload when only the refresh token survived, and renews from it", async () => {
@@ -1583,13 +1604,13 @@ describe("DirectClient", () => {
       expect(await afterReload.getSession()).toStrictEqual({
         isAuthenticated: true,
         user: null,
-        sessionExpiresIn: 0,
+        sessionExpiresInSeconds: 0,
         logoutUrl: null,
       });
 
       const renewed = await afterReload.renewSession();
       expect(renewed.isAuthenticated).toBe(true);
-      expect(renewed.sessionExpiresIn).toBeGreaterThan(0);
+      expect(renewed.sessionExpiresInSeconds).toBeGreaterThan(0);
       const accessToken = await afterReload.getAccessToken();
       expect(accessToken).not.toBe("");
       expect(accessToken).not.toBe(tokens.accessToken);
@@ -1623,7 +1644,7 @@ describe("DirectClient", () => {
       await store.set({
         accessToken: new Secret("at-ok"),
         tokenType: "Bearer",
-        accessTokenExpiresAt: Date.now() + 3600_000,
+        accessTokenExpiresAtMs: Date.now() + 3600_000,
         idToken: new Secret("not-a-jwt"),
       });
       const client = new DirectClient({
@@ -1670,7 +1691,7 @@ describe("DirectClient", () => {
       await tokens.set({
         accessToken: new Secret("at-ok"),
         tokenType: "Bearer",
-        accessTokenExpiresAt: Date.now() + 3600_000,
+        accessTokenExpiresAtMs: Date.now() + 3600_000,
         idToken: new Secret("not-a-jwt"),
       });
       const refresh = new MemoryRefreshTokenStorage();
@@ -2351,7 +2372,7 @@ describe("DirectClient response hardening", () => {
           }),
         ).fetch,
       });
-      return (await client.getClientCredentialsToken()).accessTokenExpiresAt;
+      return (await client.getClientCredentialsToken()).accessTokenExpiresAtMs;
     };
     const before = Date.now();
     const expired = await issued(0);
@@ -2695,7 +2716,7 @@ describe("DirectClient response hardening", () => {
       tokenStorage.set({
         accessToken: new Secret("at-seed"),
         tokenType: "Bearer",
-        accessTokenExpiresAt: Date.now() + 3600_000,
+        accessTokenExpiresAtMs: Date.now() + 3600_000,
         idToken: new Secret(idToken),
       });
       return new DirectClient({
@@ -2722,7 +2743,7 @@ function seededTokenStore(): MemoryTokenStorage {
   store.set({
     accessToken: new Secret("at-seed"),
     tokenType: "Bearer",
-    accessTokenExpiresAt: Date.now() + 3600_000,
+    accessTokenExpiresAtMs: Date.now() + 3600_000,
   });
   return store;
 }
@@ -2757,7 +2778,7 @@ describe("DirectClient unavailable endpoints", () => {
       getClientCredentialsToken: () => confidential.getClientCredentialsToken(),
       startDeviceAuthorization: () => confidential.startDeviceAuthorization(),
       pollDeviceToken: () =>
-        confidential.pollDeviceToken("device-code", { interval: 1 }),
+        confidential.pollDeviceToken("device-code", { intervalSeconds: 1 }),
       introspect: () => confidential.introspect("at-probe"),
       revoke: () => confidential.revoke("rt-seed"),
       getUserInfo: () => confidential.getUserInfo(),
@@ -3206,7 +3227,7 @@ describe("DirectClient endpoint URL schemes", () => {
               authorization_endpoint: "javascript:alert(1)",
               token_endpoint: TOKEN_URL,
             },
-            expiresAt: Date.now() + 60_000,
+            expiresAtMs: Date.now() + 60_000,
           }),
       },
     });

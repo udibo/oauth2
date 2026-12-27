@@ -35,9 +35,10 @@ from udibo.oauth2.server.grants.grant import (
     GrantServiceRequirements,
     TokenRequest,
     TokenRequestBinding,
+    accept_scope,
     binding_extensions,
     cap_at_family_expiry,
-    generate_token,
+    generate_for_grant,
     grant_service_requirements,
     parse_scope,
 )
@@ -195,7 +196,7 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
         ):
             raise InvalidGrantError("invalid refresh_token")
         user = current.user
-        scope = current.scope
+        scope = current.refresh_scope if current.refresh_scope is not None else current.scope
         if client.client.id != current.client.id:
             raise InvalidGrantError("refresh_token was issued to another client")
         if (
@@ -215,22 +216,25 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
                 raise InvalidTargetError("invalid resource")
         elif current.resource is not None:
             raise InvalidTargetError("resource-bound refresh is not supported")
-        next_scope = scope
-        requested_scope = parse_scope(body.get("scope"))
-        if requested_scope is not None:
-            if scope is None or not scope.issuperset(requested_scope):
-                raise InvalidScopeError("requested scope exceeds the scope of the original grant")
-            next_scope = requested_scope
+        next_scope = parse_scope(body.get("scope"))
+        if next_scope is None:
+            next_scope = scope
+        elif scope is None or not scope.issuperset(next_scope):
+            raise InvalidScopeError("requested scope exceeds the scope of the original grant")
+        accepted = await accept_scope(client.client, user, next_scope, token_policy)
+        if accepted is not None and (next_scope is None or not next_scope.issuperset(accepted)):
+            raise InvalidScopeError("policy exceeds the requested refresh scope")
         family_expires_at = (
             await token_policy.refresh_token_family_expires_at(
-                client.client, user, current.family_created_at, next_scope
+                client.client, user, current.family_created_at, scope
             )
             if current.family_created_at is not None
             else None
         )
         if family_expires_at is not None and is_past(family_expires_at, self.clock.now()):
             raise InvalidGrantError("refresh_token family expired")
-        generated = await generate_token(
+        generated = await generate_for_grant(
+            refresh_scope=scope,
             allow_refresh_token=True,
             clock=self.clock,
             token_policy=token_policy,
@@ -238,7 +242,7 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
             request=GenerateTokenRequest(
                 client=client.client,
                 user=user,
-                scope=next_scope,
+                scope=accepted,
                 authentication_context=current.authentication_context,
                 family_expires_at=family_expires_at,
                 resource=resource,
@@ -251,6 +255,7 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
         rotated = await token_service.rotate(current, successor)
         if rotated is None:
             raise InvalidGrantError("refresh_token was already consumed")
+        await _verify_rotation(token_service, successor, rotated)
         if self.resource_indicators:
             await assert_stored_resource(token_service, rotated, resource)
         return rotated
@@ -330,11 +335,28 @@ def _successor(
             refresh_token=current.refresh_token,
             refresh_token_expires_at=current.refresh_token_expires_at,
         )
+    scope = current.refresh_scope if current.refresh_scope is not None else current.scope
     successor = replace(
         successor,
+        refresh_scope=scope if scope != generated.scope else None,
         family_id=current.family_id or successor.family_id,
         family_created_at=current.family_created_at or successor.family_created_at,
     )
     if family_expires_at is not None:
         successor = cap_at_family_expiry(successor, family_expires_at)
     return successor
+
+
+async def _verify_rotation(
+    store: RefreshTokenStore[ClientT, UserT],
+    expected: RefreshToken[ClientT, UserT],
+    saved: RefreshToken[ClientT, UserT],
+) -> None:
+    scope = expected.refresh_scope if expected.refresh_scope is not None else expected.scope
+    if saved.scope != expected.scope or (
+        saved.refresh_scope is not None
+        and (scope is None or not scope.issuperset(saved.refresh_scope))
+    ):
+        if expected.family_id:
+            await store.revoke_family(expected.family_id)
+        raise ServerError("stored token changed the approved scope")

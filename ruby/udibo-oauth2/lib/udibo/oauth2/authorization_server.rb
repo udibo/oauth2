@@ -165,6 +165,13 @@ module Udibo
         if device_code
           raise ArgumentError, "missing device services" unless devices && verification_uri
 
+          # Check adapters compiled against the previous service protocol.
+          # @type var candidate: untyped
+          candidate = devices
+          unless candidate.respond_to?(:interval_seconds) && candidate.respond_to?(:lifetime_seconds)
+            raise ArgumentError, "device service must provide interval_seconds and lifetime_seconds"
+          end
+
           @tokens.public_method(:exchange_device_code)
           @devices = devices
           @verification_uri = verification_uri.dup.freeze
@@ -428,14 +435,16 @@ module Udibo
         when "refresh_token"
           current = lookup_refresh(client, params)
           user = current.user
-          scope = requested_scope || current.scope
-          reject!("invalid_scope") if scope && !Scope.satisfied?(granted: current.scope, required: scope)
+          grant_scope = current.refresh_scope || current.scope
+          scope = requested_scope || grant_scope
+          reject!("invalid_scope") if scope && !Scope.satisfied?(granted: grant_scope, required: scope)
         else
           user = @extra.fetch(grant).call(client, method, params.except("client_secret").freeze)
           reject!("invalid_grant") unless user
           scope = requested_scope
         end
         scope = accept_scope(client: client, user: user, scope: scope)
+        reject!("invalid_scope") if current && scope && @scopes && !Scope.satisfied?(granted: @scopes, required: scope)
         data = { client: client, user: user, scope: scope }
         source = code || current
         reject!("invalid_grant") if current&.confirmation && current.confirmation&.fetch("jkt") != jkt
@@ -575,7 +584,9 @@ module Udibo
         verifier = source.challenge if source.is_a?(AuthorizationCode)
         Grant.new(clock: @clock, policy: @policy, generator: generator, allow_refresh_token: refresh).generate_token(
           client: client, user: user, scope: scope, resource: resource, jkt: jkt, actor: actor, exchanged_from: parent,
-          authentication_context: context, family_expires_at: ceiling, family_created_at: current&.family_created_at,
+          authentication_context: context, family_expires_at: ceiling,
+          family_created_at: current ? current.family_created_at || @clock.now : nil,
+          refresh_scope: current ? current.refresh_scope || current.scope : scope,
           family_id: current&.family_id, code_verifier_hash: verifier
         )
       end
@@ -648,6 +659,18 @@ module Udibo
           end
           expires = refresh ? token.refresh_token_expires_at : token.access_token_expires_at
           return inactive if Expiry.stored?(now: @clock.now, expires_at: expires)
+
+          if refresh && token.refresh_scope
+            token = RefreshToken.new(
+              access_token: token.access_token, client: token.client, user: token.user, claims: token.claims,
+              access_token_expires_at: token.access_token_expires_at, scope: token.refresh_scope, resource: token.resource,
+              actor: token.actor, confirmation: token.confirmation, authentication_context: token.authentication_context,
+              exchanged_from: token.exchanged_from, code: token.code, code_verifier_hash: token.code_verifier_hash,
+              refresh_token: token.refresh_token, refresh_token_expires_at: token.refresh_token_expires_at,
+              family_created_at: token.family_created_at, family_id: token.family_id, rotated_at: token.rotated_at,
+              refresh_scope: token.refresh_scope
+            )
+          end
           return inactive if @can_introspect && !@can_introspect.call(client, token)
 
           # @type var fields: parameters

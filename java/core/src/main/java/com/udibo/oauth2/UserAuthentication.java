@@ -8,9 +8,9 @@ import org.jspecify.annotations.Nullable;
  * What a {@link UserAuthenticator} answers: the user signed in, the user refused, or a response to
  * send instead, such as a redirect to a sign-in page.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public sealed interface UserAuthentication<U extends User> {
+public sealed interface UserAuthentication<TUser extends User> {
   /**
    * The user is signed in, and the authorization continues.
    *
@@ -24,15 +24,15 @@ public sealed interface UserAuthentication<U extends User> {
    *     which {@code prompt=login} and {@code max_age=0} need
    * @param actor the RFC 8693 actor when someone else acts as the user; the code records it and no
    *     refresh token is issued
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
-  record SignedIn<U extends User>(
-      U user,
+  record SignedIn<TUser extends User>(
+      TUser user,
       @Nullable Scope authorizedScope,
       @Nullable AuthenticationContext authenticationContext,
       boolean reauthenticated,
       @Nullable ActorClaim actor)
-      implements UserAuthentication<U> {
+      implements UserAuthentication<TUser> {
     /** Checks the user. */
     public SignedIn {
       Objects.requireNonNull(user, "user");
@@ -42,10 +42,10 @@ public sealed interface UserAuthentication<U extends User> {
      * A signed-in user with nothing authorized, no recorded event, and no actor.
      *
      * @param user the user
-     * @param <U> the application's user type
+     * @param <TUser> the application's user type
      * @return the outcome
      */
-    public static <U extends User> SignedIn<U> of(U user) {
+    public static <TUser extends User> SignedIn<TUser> of(TUser user) {
       return new SignedIn<>(user, null, null, false, null);
     }
 
@@ -55,7 +55,7 @@ public sealed interface UserAuthentication<U extends User> {
      * @param value the scope, or {@code null}
      * @return the copy
      */
-    public SignedIn<U> withAuthorizedScope(@Nullable Scope value) {
+    public SignedIn<TUser> withAuthorizedScope(@Nullable Scope value) {
       return new SignedIn<>(user, value, authenticationContext, reauthenticated, actor);
     }
 
@@ -66,7 +66,8 @@ public sealed interface UserAuthentication<U extends User> {
      * @param fresh whether the user authenticated in response to this request
      * @return the copy
      */
-    public SignedIn<U> withAuthentication(@Nullable AuthenticationContext value, boolean fresh) {
+    public SignedIn<TUser> withAuthentication(
+        @Nullable AuthenticationContext value, boolean fresh) {
       return new SignedIn<>(user, authorizedScope, value, fresh, actor);
     }
 
@@ -76,7 +77,7 @@ public sealed interface UserAuthentication<U extends User> {
      * @param value the actor, or {@code null}
      * @return the copy
      */
-    public SignedIn<U> withActor(@Nullable ActorClaim value) {
+    public SignedIn<TUser> withActor(@Nullable ActorClaim value) {
       return new SignedIn<>(user, authorizedScope, authenticationContext, reauthenticated, value);
     }
   }
@@ -85,18 +86,18 @@ public sealed interface UserAuthentication<U extends User> {
    * The user refused: the server redirects with {@code access_denied}. Use it for "the user said
    * no", not for "the user is not signed in yet".
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
-  record Denied<U extends User>() implements UserAuthentication<U> {}
+  record Denied<TUser extends User>() implements UserAuthentication<TUser> {}
 
   /**
    * A response sent to the browser as it is, ending the authorization for now. Under {@code
    * prompt=none} the server answers {@code login_required} instead.
    *
    * @param response the response
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
-  record Reply<U extends User>(HttpResponse response) implements UserAuthentication<U> {
+  record Reply<TUser extends User>(HttpResponse response) implements UserAuthentication<TUser> {
     /** Checks the response. */
     public Reply {
       Objects.requireNonNull(response, "response");

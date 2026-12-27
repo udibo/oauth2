@@ -348,11 +348,11 @@ func TestMemoryAuthRequestStorageRefusesUnusableSetups(t *testing.T) {
 		t.Error("empty key stored")
 	}
 	for _, age := range []uint64{5, 9} {
-		if err := s.Set(t.Context(), "a", oauth2.AuthRequestRecord{MaxAge: oauth2.MaxAgeSeconds(age), CreatedAt: clock().UnixMilli()}); err != nil {
+		if err := s.Set(t.Context(), "a", oauth2.AuthRequestRecord{MaxAge: oauth2.MaxAgeSeconds(age), CreatedAt: clock()}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Set(t.Context(), "b", oauth2.AuthRequestRecord{CreatedAt: clock().UnixMilli()}); err != nil {
+	if err := s.Set(t.Context(), "b", oauth2.AuthRequestRecord{CreatedAt: clock()}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Get(t.Context(), "a")

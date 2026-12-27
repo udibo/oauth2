@@ -92,7 +92,7 @@ type Options struct {
 	// The ceremony origin must still match Origins. Empty permits only same-origin use.
 	TopOrigins []string
 	// Limiter applies to bound users and to caller-selected anonymous buckets.
-	Limiter identity.AttemptLimiter
+	Limiter identity.RateLimiter
 	LogOnly bool
 	OnEvent func(context.Context, Event)
 	// Algorithms selects the allowed registration keys, in preference order.

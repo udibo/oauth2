@@ -1,4 +1,5 @@
-package bff
+// Package bfftest seeds and inspects sessions in browser integration tests.
+package bfftest
 
 import (
 	"context"
@@ -8,38 +9,42 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/bff"
+	"github.com/udibo/oauth2/go/bff/internal/sessiontest"
 )
 
+var access = sessiontest.Bridge.(sessiontest.Access[*bff.Handler, bff.SessionStore])
+
 // TestSessions seeds and inspects browser sessions in integration tests. Use the
-// same Handler that serves the application under test.
-type TestSessions struct{ Handler *Handler }
+// same bff.Handler that serves the application under test.
+type TestSessions struct{ Handler *bff.Handler }
 
 // Create returns a cookie ready for http.Request.AddCookie. Zero session fields
 // default to the handler clock, a new bearer token, and a one-hour token lifetime.
-func (f TestSessions) Create(ctx context.Context, s Session) (*http.Cookie, error) {
+func (f TestSessions) Create(ctx context.Context, s bff.Session) (*http.Cookie, error) {
 	h := f.Handler
-	now := h.opts.Clock()
-	if s.CreatedAt == 0 {
-		s.CreatedAt = now.UnixMilli()
+	now := access.Clock(h)
+	if s.CreatedAt.IsZero() {
+		s.CreatedAt = now
 	}
-	if s.UpdatedAt == 0 {
-		s.UpdatedAt = now.UnixMilli()
+	if s.UpdatedAt.IsZero() {
+		s.UpdatedAt = now
 	}
 	if s.Tokens.AccessToken.IsEmpty() {
-		s.Tokens.AccessToken = oauth2.MustSecret(cookieID())
+		s.Tokens.AccessToken = oauth2.MustSecret(access.NewID())
 	}
 	if s.Tokens.TokenType == "" {
 		s.Tokens.TokenType = "Bearer"
 	}
 	if s.Tokens.AccessTokenExpiresAt == nil {
-		end := now.Add(time.Hour).UnixMilli()
+		end := now.Add(time.Hour)
 		s.Tokens.AccessTokenExpiresAt = &end
 	}
-	value, err := h.sessionStore(nil).Create(ctx, s)
+	value, err := access.Store(h, nil).Create(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	return &http.Cookie{Name: h.cookieName(sessionCookie), Value: value}, nil
+	return &http.Cookie{Name: access.CookieName(h), Value: value}, nil
 }
 
 // AuthenticatedSessionOptions binds the browser session to an access token in
@@ -63,15 +68,14 @@ func (f TestSessions) CreateAuthenticated(ctx context.Context, o AuthenticatedSe
 	if o.Lifetime == 0 {
 		o.Lifetime = time.Hour
 	}
-	end := f.Handler.opts.Clock().Add(o.Lifetime)
-	ms := end.UnixMilli()
-	token := oauth2.Token{AccessToken: oauth2.MustSecret(cookieID()), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: o.Subject, ExpiresAt: &end}}
-	cookie, err := f.Create(ctx, Session{User: o.Claims, Tokens: TokenBundle{AccessToken: token.AccessToken, AccessTokenExpiresAt: &ms, Scope: o.Subject.Scope}})
+	end := access.Clock(f.Handler).Add(o.Lifetime)
+	token := oauth2.Token{AccessToken: oauth2.MustSecret(access.NewID()), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: o.Subject, ExpiresAt: &end}}
+	cookie, err := f.Create(ctx, bff.Session{User: o.Claims, Tokens: bff.TokenBundle{AccessToken: token.AccessToken, AccessTokenExpiresAt: new(end), Scope: o.Subject.Scope}})
 	if err != nil {
 		return nil, err
 	}
 	if err := o.Tokens.Save(ctx, token); err != nil {
-		cleanup := f.Handler.sessionStore(nil).Destroy(context.WithoutCancel(ctx), cookie.Value)
+		cleanup := access.Store(f.Handler, nil).Destroy(context.WithoutCancel(ctx), cookie.Value)
 		return nil, errors.Join(err, cleanup)
 	}
 	return cookie, nil
@@ -79,35 +83,34 @@ func (f TestSessions) CreateAuthenticated(ctx context.Context, o AuthenticatedSe
 
 // Read returns the session behind a cookie returned by Create or
 // CreateAuthenticated.
-func (f TestSessions) Read(ctx context.Context, cookie *http.Cookie) (*Session, error) {
-	if cookie == nil || cookie.Name != f.Handler.cookieName(sessionCookie) {
-		return nil, ErrSession
+func (f TestSessions) Read(ctx context.Context, cookie *http.Cookie) (*bff.Session, error) {
+	if cookie == nil || cookie.Name != access.CookieName(f.Handler) {
+		return nil, bff.ErrSession
 	}
-	return f.Handler.sessionStore(nil).Read(ctx, cookie.Value)
+	return access.Store(f.Handler, nil).Read(ctx, cookie.Value)
 }
 
 // ForceTokenExpiry updates under the session's refresh lock. A zero time ages
 // the token by one second. Use the returned cookie for subsequent requests.
 func (f TestSessions) ForceTokenExpiry(ctx context.Context, cookie *http.Cookie, expires time.Time) (*http.Cookie, error) {
-	if cookie == nil || cookie.Name != f.Handler.cookieName(sessionCookie) {
-		return nil, ErrSession
+	if cookie == nil || cookie.Name != access.CookieName(f.Handler) {
+		return nil, bff.ErrSession
 	}
 	next := *cookie
-	store := f.Handler.sessionStore(func(value string) { next.Value = value })
-	err := store.WithRefreshLock(ctx, cookie.Value, func(lease SessionLease) error {
+	store := access.Store(f.Handler, func(value string) { next.Value = value })
+	err := store.WithRefreshLock(ctx, cookie.Value, func(lease bff.SessionLease) error {
 		s, err := lease.Read(ctx)
 		if err != nil {
 			return err
 		}
 		if s == nil {
-			return ErrSession
+			return bff.ErrSession
 		}
-		now := f.Handler.opts.Clock()
+		now := access.Clock(f.Handler)
 		if expires.IsZero() {
 			expires = now.Add(-time.Second)
 		}
-		ms := expires.UnixMilli()
-		s.Tokens.AccessTokenExpiresAt, s.UpdatedAt = &ms, now.UnixMilli()
+		s.Tokens.AccessTokenExpiresAt, s.UpdatedAt = new(expires), now
 		return lease.Update(ctx, *s)
 	})
 	if err != nil {

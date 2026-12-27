@@ -9,10 +9,10 @@ import org.jspecify.annotations.Nullable;
  * request that never reaches it is a self-contradictory one, a {@code client_id} that is not an
  * audience of the {@code id_token_hint} it came with.
  *
- * @param <C> the application's client type
+ * @param <TClient> the application's client type
  */
 @FunctionalInterface
-public interface EndSessionHandler<C extends Client> {
+public interface EndSessionHandler<TClient extends Client> {
   /**
    * Ends the session the request carries.
    *
@@ -20,5 +20,5 @@ public interface EndSessionHandler<C extends Client> {
    * @return what to do afterwards, or {@code null} for {@link EndSessionResult#NONE}
    * @throws Exception any failure, answered as {@code server_error}
    */
-  @Nullable EndSessionResult endSession(EndSessionContext<C> context) throws Exception;
+  @Nullable EndSessionResult endSession(EndSessionContext<TClient> context) throws Exception;
 }

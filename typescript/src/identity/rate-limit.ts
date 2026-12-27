@@ -21,8 +21,8 @@ export interface RateLimitStore {
   /**
    * Increment `key`'s counter within its current window, returning the new
    * count and when the window resets. Implementations start a fresh window
-   * (count 1, `resetAt = now + windowMs`) when none is active, and report the
-   * same `resetAt` for every hit inside one window — a window that slides
+   * (count 1, `resetAtMs = now + windowMs`) when none is active, and report the
+   * same `resetAtMs` for every hit inside one window — a window that slides
    * forward on each hit never resets under sustained traffic. Must be atomic
    * (a single statement / compare-and-set in shared stores) — a
    * read-modify-write here lets concurrent attempts lose counts and slip past
@@ -30,13 +30,13 @@ export interface RateLimitStore {
    *
    * Key cardinality is caller-controlled and often derived from
    * unauthenticated request input, so bound what you keep: a TTL per key on
-   * Redis, a scheduled delete past `resetAt` on SQL.
+   * Redis, a scheduled delete past `resetAtMs` on SQL.
    */
   increment(
     key: string,
     windowMs: number,
     now: number,
-  ): Promise<{ count: number; resetAt: number }>;
+  ): Promise<{ count: number; resetAtMs: number }>;
   /** Clear `key`'s counter (e.g. on a successful sign-in). */
   reset(key: string): Promise<void>;
 }
@@ -48,7 +48,7 @@ export interface RateLimitResult {
   /** Hits remaining in the current window (0 when blocked). */
   remaining: number;
   /** When the window resets, epoch ms. */
-  resetAt: number;
+  resetAtMs: number;
   /** ms until the caller may retry (0 when allowed). */
   retryAfterMs: number;
 }
@@ -79,7 +79,7 @@ export interface RateLimitResult {
  *     return {
  *       allowed: ok,
  *       remaining: 0,
- *       resetAt: Date.now() + msBeforeNext,
+ *       resetAtMs: Date.now() + msBeforeNext,
  *       retryAfterMs: ok ? 0 : msBeforeNext,
  *     };
  *   },
@@ -167,16 +167,15 @@ export class DefaultRateLimiter implements RateLimiter {
   /** Record a hit for `key` and report whether it is within the limit. */
   async check(key: string): Promise<RateLimitResult> {
     const now = this.#clock.now();
-    const { count, resetAt } = await this.#store.increment(
-      key,
-      this.#windowMs,
-      now,
-    );
+    const result = await this.#store.increment(key, this.#windowMs, now);
+    const { count, resetAtMs: resetAt } = result;
+    if (resetAt !== Infinity && !Number.isFinite(resetAt))
+      throw new TypeError("Expected resetAtMs from the rate-limit store");
     const allowed = count <= this.#limit;
     return {
       allowed,
       remaining: Math.max(0, this.#limit - count),
-      resetAt,
+      resetAtMs: resetAt,
       retryAfterMs: allowed ? 0 : Math.max(0, resetAt - now),
     };
   }
@@ -278,7 +277,7 @@ const EVICTION_TARGET = 9_000;
  * keys above a live counter's hit count can still displace it.
  */
 export class MemoryRateLimitStore implements RateLimitStore {
-  #buckets = new Map<string, { count: number; resetAt: number }>();
+  #buckets = new Map<string, { count: number; resetAtMs: number }>();
   #writesSinceSweep = 0;
 
   /**
@@ -299,15 +298,18 @@ export class MemoryRateLimitStore implements RateLimitStore {
     key: string,
     windowMs: number,
     now: number,
-  ): Promise<{ count: number; resetAt: number }> {
+  ): Promise<{ count: number; resetAtMs: number }> {
     let bucket = this.#buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = { count: 0, resetAt: now + windowMs };
+    if (!bucket || bucket.resetAtMs <= now) {
+      bucket = { count: 0, resetAtMs: now + windowMs };
       this.#buckets.set(key, bucket);
     }
     bucket.count++;
     this.#collect(now);
-    return Promise.resolve({ count: bucket.count, resetAt: bucket.resetAt });
+    return Promise.resolve({
+      count: bucket.count,
+      resetAtMs: bucket.resetAtMs,
+    });
   }
 
   /** Forget `key`'s bucket so its next hit starts a new window. */
@@ -327,13 +329,13 @@ export class MemoryRateLimitStore implements RateLimitStore {
   #dropLapsed(now: number): void {
     this.#writesSinceSweep = 0;
     for (const [key, bucket] of this.#buckets) {
-      if (bucket.resetAt <= now) this.#buckets.delete(key);
+      if (bucket.resetAtMs <= now) this.#buckets.delete(key);
     }
   }
 
   #dropColdest(count: number): void {
     const ordered = [...this.#buckets].sort(
-      (a, b) => a[1].count - b[1].count || a[1].resetAt - b[1].resetAt,
+      (a, b) => a[1].count - b[1].count || a[1].resetAtMs - b[1].resetAtMs,
     );
     for (const [key] of ordered.slice(0, count)) this.#buckets.delete(key);
   }

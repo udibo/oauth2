@@ -12,7 +12,7 @@ import (
 )
 
 func memorySession(sub string, created time.Time) bff.Session {
-	return bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("access"), TokenType: "Bearer"}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"` + sub + `"`)}, CreatedAt: created.UnixMilli()}
+	return bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("access"), TokenType: "Bearer"}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"` + sub + `"`)}, CreatedAt: created}
 }
 
 func TestNewMemorySessionStoreRequiresAClockAndLifetime(t *testing.T) {
@@ -28,7 +28,7 @@ func TestMemorySessionStoreRefusesSessionsItCannotKeep(t *testing.T) {
 	now := time.Unix(1000, 0)
 	s, _ := bff.NewMemorySessionStore(func() time.Time { return now }, time.Hour)
 	for name, v := range map[string]bff.Session{
-		"no access token": {User: map[string]json.RawMessage{"sub": json.RawMessage(`"a"`)}, CreatedAt: now.UnixMilli()},
+		"no access token": {User: map[string]json.RawMessage{"sub": json.RawMessage(`"a"`)}, CreatedAt: now},
 		"created later":   memorySession("a", now.Add(time.Second)),
 		"already expired": memorySession("a", now.Add(-time.Hour)),
 	} {

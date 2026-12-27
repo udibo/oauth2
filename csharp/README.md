@@ -8,9 +8,10 @@ policies, see [host an authorization server](docs/guides/host-an-authorization-s
 
 Install with `dotnet add package Udibo.OAuth2` from
 [NuGet](https://www.nuget.org/packages/Udibo.OAuth2). The
-[quickstart](docs/quickstart.md) runs the sample API locally. It
-demonstrates a challenge, a refusal for insufficient scope and a successful
-request using a signed token.
+[NuGet quickstart](docs/quickstart.md#start-with-nuget) checks discovery
+and an anonymous request. Expect `200 401`. To see a challenge, a refusal
+for insufficient scope and a successful request using a signed token,
+[run the repository example](docs/quickstart.md#run-the-repository-example).
 
 ## Check an OpenID Connect issuer in C#
 

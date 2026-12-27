@@ -14,22 +14,22 @@ import java.util.Optional;
  * {@snippet
  *  class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="identifier-resolver"}
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public final class IdentifierResolver<U> {
-  private final Map<IdentifierKind, UserLookup<U>> lookups;
+public final class IdentifierResolver<TUser> {
+  private final Map<IdentifierKind, UserLookup<TUser>> lookups;
 
-  private IdentifierResolver(Map<IdentifierKind, UserLookup<U>> lookups) {
+  private IdentifierResolver(Map<IdentifierKind, UserLookup<TUser>> lookups) {
     this.lookups = lookups;
   }
 
   /**
    * Starts a resolver with no lookups; each kind left out is refused.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    * @return a builder
    */
-  public static <U> Builder<U> builder() {
+  public static <TUser> Builder<TUser> builder() {
     return new Builder<>();
   }
 
@@ -40,19 +40,20 @@ public final class IdentifierResolver<U> {
    * @return the user, or empty when the kind is not allowed or no user matched
    * @throws Exception when the lookup fails
    */
-  public Optional<U> resolve(String identifier) throws Exception {
+  public Optional<TUser> resolve(String identifier) throws Exception {
     String value = Identifiers.trim(identifier);
-    UserLookup<U> lookup = lookups.get(Identifiers.classify(value));
+    UserLookup<TUser> lookup = lookups.get(Identifiers.classify(value));
     return lookup == null ? Optional.empty() : Optional.ofNullable(lookup.find(value));
   }
 
   /**
    * Configures an {@link IdentifierResolver}.
    *
-   * @param <U> the application's user type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<U> {
-    private final Map<IdentifierKind, UserLookup<U>> lookups = new EnumMap<>(IdentifierKind.class);
+  public static final class Builder<TUser> {
+    private final Map<IdentifierKind, UserLookup<TUser>> lookups =
+        new EnumMap<>(IdentifierKind.class);
 
     private Builder() {}
 
@@ -62,7 +63,7 @@ public final class IdentifierResolver<U> {
      * @param lookup finds a user by email
      * @return this builder
      */
-    public Builder<U> email(UserLookup<U> lookup) {
+    public Builder<TUser> email(UserLookup<TUser> lookup) {
       lookups.put(IdentifierKind.EMAIL, Objects.requireNonNull(lookup, "lookup"));
       return this;
     }
@@ -73,7 +74,7 @@ public final class IdentifierResolver<U> {
      * @param lookup finds a user by username
      * @return this builder
      */
-    public Builder<U> username(UserLookup<U> lookup) {
+    public Builder<TUser> username(UserLookup<TUser> lookup) {
       lookups.put(IdentifierKind.USERNAME, Objects.requireNonNull(lookup, "lookup"));
       return this;
     }
@@ -84,7 +85,7 @@ public final class IdentifierResolver<U> {
      * @param lookup finds a user by phone number
      * @return this builder
      */
-    public Builder<U> phone(UserLookup<U> lookup) {
+    public Builder<TUser> phone(UserLookup<TUser> lookup) {
       lookups.put(IdentifierKind.PHONE, Objects.requireNonNull(lookup, "lookup"));
       return this;
     }
@@ -94,7 +95,7 @@ public final class IdentifierResolver<U> {
      *
      * @return the resolver
      */
-    public IdentifierResolver<U> build() {
+    public IdentifierResolver<TUser> build() {
       return new IdentifierResolver<>(new EnumMap<>(lookups));
     }
   }

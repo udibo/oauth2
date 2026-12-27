@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5.0
+
+- feat: scope C# session subscriptions with IDisposable (#1830)
+
 ## 0.4.3
 
 - fix: retain permission check refusal metadata across seven clients (#1767)

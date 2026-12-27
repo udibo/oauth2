@@ -96,7 +96,7 @@ func TestCookieRequestsEvictTheOldestByCreationTime(t *testing.T) {
 		key string
 		at  int64
 	}{{"b", 20}, {"a", 10}, {"c", 30}, {"d", 40}} {
-		if err := s.Set(ctx, row.key, oauth2.AuthRequestRecord{CreatedAt: row.at}); err != nil {
+		if err := s.Set(ctx, row.key, oauth2.AuthRequestRecord{CreatedAt: time.UnixMilli(row.at)}); err != nil {
 			t.Fatal(err)
 		}
 	}

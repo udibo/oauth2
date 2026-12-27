@@ -28,6 +28,7 @@ await project(async (cwd, start) => {
   );
   const peers =
     tool === "wrangler" ? ["hono"] : ["hono", "react", "react-dom", "vitest"];
+  peers.push("@simplewebauthn/server");
   const pins = await Promise.all(
     peers.map(async (name) => {
       const pkg = JSON.parse(

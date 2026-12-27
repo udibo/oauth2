@@ -63,11 +63,11 @@ describe("DefaultAccountLockout", () => {
     expect(third.locked).toStrictEqual(true);
     expect(third.justLocked).toStrictEqual(true);
     expect(third.failures).toStrictEqual(3);
-    expect(third.lockedUntil).toStrictEqual(now + 60_000);
+    expect(third.lockedUntilMs).toStrictEqual(now + 60_000);
 
     const status = await at(now + 1, () => lockout.status("u1"));
     expect(status.locked).toStrictEqual(true);
-    expect(status.lockedUntil).toStrictEqual(now + 60_000);
+    expect(status.lockedUntilMs).toStrictEqual(now + 60_000);
   });
 
   it("keeps the lock end the lockout event reported when a later over-budget attempt locks too", async () => {
@@ -88,19 +88,19 @@ describe("DefaultAccountLockout", () => {
       failures: 3,
       locked: true,
       justLocked: true,
-      lockedUntil: 61_000,
+      lockedUntilMs: 61_000,
     });
     expect(results[3]).toStrictEqual({
       failures: 4,
       locked: true,
       justLocked: false,
-      lockedUntil: 61_000,
+      lockedUntilMs: 61_000,
     });
     expect(results.filter((r) => r.justLocked).length).toStrictEqual(1);
     expect(await at(1001, () => lockout.status("u1"))).toStrictEqual({
       locked: true,
       failures: 4,
-      lockedUntil: 61_000,
+      lockedUntilMs: 61_000,
     });
   });
 
@@ -154,7 +154,7 @@ describe("DefaultAccountLockout", () => {
     expect(await at(now + 1, () => second.status("u1"))).toStrictEqual({
       locked: true,
       failures: 3,
-      lockedUntil: now + 60_000,
+      lockedUntilMs: now + 60_000,
     });
 
     await second.reset("u1");
@@ -215,7 +215,7 @@ describe("DefaultAccountLockout.releaseAttempt", () => {
     expect(await at(now, () => lockout.status("u1"))).toStrictEqual({
       locked: false,
       failures: 1,
-      lockedUntil: undefined,
+      lockedUntilMs: undefined,
     });
   });
 });

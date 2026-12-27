@@ -216,7 +216,7 @@ describe("every client operation marks the errors it builds", () => {
       },
       startDeviceAuthorization: (client) => client.startDeviceAuthorization(),
       pollDeviceToken: (client) =>
-        client.pollDeviceToken("device-code", { interval: 1 }),
+        client.pollDeviceToken("device-code", { intervalSeconds: 1 }),
       introspect: (client) => client.introspect("token"),
       revoke: (client) => client.revoke("token"),
     };
@@ -363,7 +363,7 @@ describe("device polling stops before asking the upstream", () => {
 
   it("marks the expiry error it raises as upstream", async () => {
     const error = await deviceClient()
-      .pollDeviceToken("device-code", { expiresAt: 0 })
+      .pollDeviceToken("device-code", { expiresAtMs: 0 })
       .catch((error: unknown) => error);
     expect(error).toBeInstanceOf(InvalidGrantError);
     expect(isUpstreamOAuth2Error(error)).toBe(true);

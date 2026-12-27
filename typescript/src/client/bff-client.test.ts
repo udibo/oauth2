@@ -82,7 +82,7 @@ describe("BffClient", () => {
       expect(await client.getSession()).toStrictEqual({
         isAuthenticated: true,
         user: { sub: "u1" },
-        sessionExpiresIn: 300,
+        sessionExpiresInSeconds: 300,
         logoutUrl: "/auth/logout",
       });
     });
@@ -160,7 +160,7 @@ describe("BffClient", () => {
       expect(await client.getSession()).toStrictEqual({
         isAuthenticated: false,
         user: null,
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       });
     });
@@ -283,7 +283,7 @@ describe("BffClient", () => {
         ),
       });
       const session = await client.renewSession();
-      expect(session.sessionExpiresIn).toBe(60);
+      expect(session.sessionExpiresInSeconds).toBe(60);
       expect(captures.length).toBe(1);
     });
   });

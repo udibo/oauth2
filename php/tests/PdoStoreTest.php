@@ -330,6 +330,35 @@ final class PdoStoreTest extends TestCase
         self::fail('Expected transaction guard');
     }
 
+    public function testRefreshScopeSurvivesRotationAndReopen(): void
+    {
+        $client = $this->tokenClient();
+        $grant = new Udibo\OAuth2\Scope('read write');
+        $parent = new Udibo\OAuth2\RefreshToken(
+            new Udibo\OAuth2\Token(new Secret('initial'), $client, scope: $grant),
+            new Secret('original'),
+            familyId: 'family',
+            familyCreatedAt: $this->clock->now(),
+        );
+        $this->tokens()->saveRefreshToken($parent);
+        $prior = $this->tokens()->getRefreshToken('original');
+        self::assertNotNull($prior);
+        self::assertNull($prior->refreshScope);
+        $next = new Udibo\OAuth2\RefreshToken(
+            new Udibo\OAuth2\Token(new Secret('access'), $client, scope: new Udibo\OAuth2\Scope('read')),
+            new Secret('renew'),
+            familyId: $prior->familyId,
+            familyCreatedAt: $prior->familyCreatedAt,
+            refreshScope: $grant,
+        );
+        self::assertNotNull($this->tokens()->rotate($prior, $next));
+        $reopened = $this->tokens()->getRefreshToken('renew');
+        self::assertSame('read write', (string) $reopened?->refreshScope);
+        self::assertSame('read', (string) $this->tokens()->getToken('access')?->scope);
+        self::assertSame('family', $reopened?->familyId);
+        self::assertNull($this->tokens()->getRefreshToken('original'));
+    }
+
     public function testInconsistentTokenRows(): void
     {
         $db = $this->connection();

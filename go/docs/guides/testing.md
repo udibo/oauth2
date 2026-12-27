@@ -15,7 +15,7 @@ func ExampleNewServer_signIn() {
 	clock := oauthtest.NewManualClock(time.Unix(1800000000, 0))
 	const callback = "https://app.example/auth/callback"
 	issuer, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{
-		Clock: clock.Now, Hasher: identity.PasswordHasher{Iterations: 1000},
+		Clock: clock.Now, Hasher: identity.PBKDF2PasswordHasher{Iterations: 1000},
 		Scopes: []string{"reports.read"},
 		Users:  []oauthtest.UserFixture{{User: person("alex")}},
 		Clients: []oauthtest.ClientFixture{{Secret: "app-secret", Registration: oauth2.RegisteredClient{

@@ -22,8 +22,8 @@ type EnrollmentStore interface {
 	DisableMFA(context.Context, string) error
 }
 
-// AttemptLimiter counts attempts per key. RateLimiter satisfies it.
-type AttemptLimiter interface {
+// RateLimiter counts attempts per key. DefaultRateLimiter satisfies it.
+type RateLimiter interface {
 	Check(context.Context, string) (RateLimitResult, error)
 	Reset(context.Context, string) error
 }
@@ -50,7 +50,7 @@ type MFAOptions struct {
 	// Limiter counts verify attempts per user. When nil, a process-local
 	// limiter allows ten per fifteen minutes; pass one over a shared store
 	// behind a load balancer.
-	Limiter AttemptLimiter
+	Limiter RateLimiter
 	// LogOnly emits rate-limit events and admits the attempt, also when the
 	// limiter's store fails.
 	LogOnly bool
@@ -74,7 +74,7 @@ func NewMFAService(o MFAOptions) (*MFAService, error) {
 		return nil, err
 	}
 	if o.Limiter == nil {
-		o.Limiter = RateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock}
+		o.Limiter = DefaultRateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock}
 	}
 	w := 1
 	if o.Window != nil {

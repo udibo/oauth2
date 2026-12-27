@@ -14,17 +14,17 @@ import org.jspecify.annotations.Nullable;
  * without is public; secrets are compared in constant time. The user a client acts for is looked up
  * in the given {@link UserService}. For tests and examples only.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class MemoryClientService<C extends Client, U extends User>
-    implements ClientService<C, U> {
-  private record Entry<C>(C client, @Nullable Secret secret, @Nullable String userId) {}
+public final class MemoryClientService<TClient extends Client, TUser extends User>
+    implements ClientService<TClient, TUser> {
+  private record Entry<TClient>(TClient client, @Nullable Secret secret, @Nullable String userId) {}
 
-  private final Map<String, Entry<C>> clients = new ConcurrentHashMap<>();
-  private final UserService<U> users;
+  private final Map<String, Entry<TClient>> clients = new ConcurrentHashMap<>();
+  private final UserService<TUser> users;
 
-  private MemoryClientService(UserService<U> users) {
+  private MemoryClientService(UserService<TUser> users) {
     this.users = users;
   }
 
@@ -32,12 +32,12 @@ public final class MemoryClientService<C extends Client, U extends User>
    * Creates an empty service.
    *
    * @param users where {@link #getUser} looks up a client's user
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the service
    */
-  public static <C extends Client, U extends User> MemoryClientService<C, U> create(
-      UserService<U> users) {
+  public static <TClient extends Client, TUser extends User>
+      MemoryClientService<TClient, TUser> create(UserService<TUser> users) {
     return new MemoryClientService<>(users);
   }
 
@@ -47,7 +47,7 @@ public final class MemoryClientService<C extends Client, U extends User>
    * @param client the client
    * @return this service
    */
-  public MemoryClientService<C, U> register(C client) {
+  public MemoryClientService<TClient, TUser> register(TClient client) {
     return register(client, null, null);
   }
 
@@ -59,21 +59,21 @@ public final class MemoryClientService<C extends Client, U extends User>
    * @param userId the user its client-credentials tokens act for, or {@code null} for none
    * @return this service
    */
-  public MemoryClientService<C, U> register(
-      C client, @Nullable Secret secret, @Nullable String userId) {
+  public MemoryClientService<TClient, TUser> register(
+      TClient client, @Nullable Secret secret, @Nullable String userId) {
     clients.put(client.id(), new Entry<>(client, secret, userId));
     return this;
   }
 
   @Override
-  public @Nullable C get(String id) {
-    Entry<C> entry = clients.get(id);
+  public @Nullable TClient get(String id) {
+    Entry<TClient> entry = clients.get(id);
     return entry == null ? null : entry.client();
   }
 
   @Override
-  public @Nullable C getAuthenticated(String id, @Nullable String secret) {
-    Entry<C> entry = clients.get(id);
+  public @Nullable TClient getAuthenticated(String id, @Nullable String secret) {
+    Entry<TClient> entry = clients.get(id);
     if (entry == null) {
       return null;
     }
@@ -85,8 +85,8 @@ public final class MemoryClientService<C extends Client, U extends User>
   }
 
   @Override
-  public @Nullable U getUser(C client) throws Exception {
-    Entry<C> entry = clients.get(client.id());
+  public @Nullable TUser getUser(TClient client) throws Exception {
+    Entry<TClient> entry = clients.get(client.id());
     String userId = entry == null ? null : entry.userId();
     return userId == null ? null : users.get(userId);
   }

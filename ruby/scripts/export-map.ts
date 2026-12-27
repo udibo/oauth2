@@ -476,7 +476,7 @@ function platformOnly(names: string, reason: string) {
 platformOnly("IndexedDBRefreshTokenStorage IndexedDBRefreshTokenStorageOptions SessionStorageAuthRequestStorage SessionStorageAuthRequestStorageOptions", "Browser JavaScript");
 platformOnly("toArrayBuffer", "Ruby uses binary strings");
 platformOnly("OAuth2Types UncheckedServices ServedBy", "TypeScript generics");
-platformOnly("ExpressMiddleware ExpressNextFunction ExpressRequestLike ExpressResponseLike HonoResourceServerVariables OAUTH2_CONTEXT_KEY", "Framework-specific JS request plumbing");
+platformOnly("ExpressMiddleware ExpressNextFunction ExpressRequest ExpressResponse HonoResourceServerVariables OAUTH2_CONTEXT_KEY", "Framework-specific JS request plumbing");
 const symbols = publicSymbols(fileURLToPath(new URL("../../typescript/", import.meta.url)));
 const lines = [
   "# TypeScript to Ruby exports", "",

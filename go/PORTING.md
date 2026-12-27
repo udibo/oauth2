@@ -650,12 +650,12 @@ check those formats and upgrade matching credentials on sign-in.
 
 ### Account protection
 
-`identity.RateLimiter` uses fixed windows on an injected clock. The default
+`identity.DefaultRateLimiter` uses fixed windows on an injected clock. The default
 allows ten hits in fifteen minutes. The password handler's optional `RateLimit`
 hook runs before the request body is read. A host can supply a trusted key to
 `Require` and the handler returns HTTP 429 with the retry time.
 
-`identity.AccountLockout.CheckPassword` reserves an attempt against the
+`identity.DefaultAccountLockout.CheckPassword` reserves an attempt against the
 server-resolved account before checking its password. The threshold attempt
 can still succeed. An unchecked attempt against an active lock is released,
 a verified login clears the count, and an ambiguous verifier error leaves
@@ -824,7 +824,7 @@ to the configured origin. Login and logout return navigation URLs. Keep a
 separate client and jar for each user. Both the handler and client accept
 `bff.Paths` and `bff.CSRFOptions` for matching endpoints and header policy.
 
-Use `bff.TestSessions{Handler: h}` to seed browser tests with the same
+Import `github.com/udibo/oauth2/go/bff/bfftest`. Use `bfftest.TestSessions{Handler: h}` to seed browser tests with the same
 session store and clock as the live handler. Its methods take and return
 `*http.Cookie` for use with `Request.AddCookie`. After forcing expiry,
 use the returned cookie because a sealed session rotates on update.

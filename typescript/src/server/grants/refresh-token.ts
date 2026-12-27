@@ -28,7 +28,8 @@ import {
 import {
   bindingExtensions,
   capAtFamilyExpiry,
-  generateToken,
+  acceptScope,
+  generateForGrant,
   type GrantServiceRequirements,
   grantServiceRequirements,
   type Grant,
@@ -289,7 +290,7 @@ class RefreshTokenGrantClass<
     }
 
     const { client: tokenClient, user } = currentToken;
-    const scope = currentToken.scope ?? undefined;
+    const scope = currentToken.refreshScope ?? currentToken.scope ?? undefined;
     if (client.id !== tokenClient.id) {
       throw new InvalidGrantError("refresh_token was issued to another client");
     }
@@ -329,27 +330,41 @@ class RefreshTokenGrantClass<
       }
     }
 
+    const accepted = await acceptScope(
+      client,
+      user,
+      nextScope,
+      services.tokenPolicy,
+    );
+    if (accepted && (!nextScope || !nextScope.isSupersetOf(accepted))) {
+      throw new InvalidScopeError("policy exceeds the requested refresh scope");
+    }
     const familyExpiresAt = currentToken.familyCreatedAt
       ? await services.tokenPolicy.refreshTokenFamilyExpiresAt(
           client,
           user,
           currentToken.familyCreatedAt,
-          nextScope,
+          scope,
         )
       : undefined;
     if (familyExpiresAt && isPast(familyExpiresAt, this.clock.now())) {
       throw new InvalidGrantError("refresh_token family expired");
     }
 
-    const nextToken = await generateToken(this, services, {
-      client,
-      user,
-      scope: nextScope,
-      authenticationContext: currentToken.authenticationContext,
-      familyExpiresAt,
-      resource,
-      extensions: bindingExtensions(binding),
-    });
+    const nextToken = await generateForGrant(
+      this,
+      services,
+      {
+        client,
+        user,
+        scope: accepted,
+        authenticationContext: currentToken.authenticationContext,
+        familyExpiresAt,
+        resource,
+        extensions: bindingExtensions(binding),
+      },
+      scope,
+    );
 
     const nextRefreshToken: RefreshToken<App> =
       "refreshToken" in nextToken
@@ -359,6 +374,8 @@ class RefreshTokenGrantClass<
             refreshToken: currentToken.refreshToken,
             refreshTokenExpiresAt: currentToken.refreshTokenExpiresAt,
           };
+    if (scope && !accepted?.equals(scope))
+      nextRefreshToken.refreshScope = scope;
     // A rotation stays in its ancestor's family so replaying any rotated-out
     // member revokes the whole chain.
     nextRefreshToken.familyId =
@@ -373,6 +390,14 @@ class RefreshTokenGrantClass<
     const rotated = await tokenService.rotate(currentToken, nextRefreshToken);
     if (!rotated) {
       throw new InvalidGrantError("refresh_token was already consumed");
+    }
+    if (
+      (rotated.scope ? !accepted?.equals(rotated.scope) : !!accepted) ||
+      (rotated.refreshScope && !scope?.isSupersetOf(rotated.refreshScope))
+    ) {
+      if (nextRefreshToken.familyId)
+        await tokenService.revokeFamily(nextRefreshToken.familyId);
+      throw new ServerError("stored token changed the approved scope");
     }
     if (this.resourceIndicators) {
       await assertStoredResource(tokenService, rotated, resource);

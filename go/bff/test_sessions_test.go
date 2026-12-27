@@ -10,6 +10,7 @@ import (
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/bff"
+	"github.com/udibo/oauth2/go/bff/bfftest"
 )
 
 func TestBrowserSessionFixtures(t *testing.T) {
@@ -38,9 +39,15 @@ func TestBrowserSessionFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f := bff.TestSessions{Handler: h}
+			f := bfftest.TestSessions{Handler: h}
+			if _, err := f.Read(t.Context(), nil); err == nil {
+				t.Fatal("nil cookie accepted")
+			}
+			if _, err := f.CreateAuthenticated(t.Context(), bfftest.AuthenticatedSessionOptions{}); err == nil {
+				t.Fatal("missing token store accepted")
+			}
 			ctx := t.Context()
-			cookie, err := f.CreateAuthenticated(ctx, bff.AuthenticatedSessionOptions{Tokens: tokens, Subject: oauth2.GrantSubject{Client: client}, Claims: map[string]json.RawMessage{"name": json.RawMessage(`"Ada"`)}})
+			cookie, err := f.CreateAuthenticated(ctx, bfftest.AuthenticatedSessionOptions{Tokens: tokens, Subject: oauth2.GrantSubject{Client: client}, Claims: map[string]json.RawMessage{"name": json.RawMessage(`"Ada"`)}})
 			if err != nil {
 				t.Fatal(err)
 			}

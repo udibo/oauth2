@@ -153,7 +153,7 @@ func TestLockoutUncheckedImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := identity.AccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
+	l := identity.DefaultAccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
 	ctx := t.Context()
 	if ok, err := l.CheckPassword(ctx, "user", func(context.Context) (bool, error) {
 		return false, fmt.Errorf("budget: %w", identity.ErrPasswordNotChecked)

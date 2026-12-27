@@ -14,12 +14,12 @@ import org.jspecify.annotations.Nullable;
  * An in-memory {@link AuthorizationCodeService}, keyed by the exposed code. {@link #revoke} removes
  * atomically, so exactly one concurrent caller claims a code. For tests and examples only.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class MemoryAuthorizationCodeService<C extends Client, U extends User>
-    implements AuthorizationCodeService<C, U> {
-  private final Map<String, AuthorizationCode<C, U>> codes = new ConcurrentHashMap<>();
+public final class MemoryAuthorizationCodeService<TClient extends Client, TUser extends User>
+    implements AuthorizationCodeService<TClient, TUser> {
+  private final Map<String, AuthorizationCode<TClient, TUser>> codes = new ConcurrentHashMap<>();
   private final Clock clock;
   private final Duration lifetime;
 
@@ -31,11 +31,12 @@ public final class MemoryAuthorizationCodeService<C extends Client, U extends Us
   /**
    * Creates an empty service on the system clock with the default lifetime.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the service
    */
-  public static <C extends Client, U extends User> MemoryAuthorizationCodeService<C, U> create() {
+  public static <TClient extends Client, TUser extends User>
+      MemoryAuthorizationCodeService<TClient, TUser> create() {
     return create(Clock.systemUTC(), DEFAULT_LIFETIME);
   }
 
@@ -44,12 +45,12 @@ public final class MemoryAuthorizationCodeService<C extends Client, U extends Us
    *
    * @param clock the clock new codes' expiry reads
    * @param lifetime how long a new code stays valid; positive
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the service
    */
-  public static <C extends Client, U extends User> MemoryAuthorizationCodeService<C, U> create(
-      Clock clock, Duration lifetime) {
+  public static <TClient extends Client, TUser extends User>
+      MemoryAuthorizationCodeService<TClient, TUser> create(Clock clock, Duration lifetime) {
     if (lifetime.isNegative() || lifetime.isZero()) {
       throw new IllegalArgumentException("lifetime must be positive");
     }
@@ -67,12 +68,12 @@ public final class MemoryAuthorizationCodeService<C extends Client, U extends Us
   }
 
   @Override
-  public @Nullable AuthorizationCode<C, U> get(String code) {
+  public @Nullable AuthorizationCode<TClient, TUser> get(String code) {
     return codes.get(code);
   }
 
   @Override
-  public AuthorizationCode<C, U> save(AuthorizationCode<C, U> code) {
+  public AuthorizationCode<TClient, TUser> save(AuthorizationCode<TClient, TUser> code) {
     codes.put(code.code().expose(), code);
     return code;
   }

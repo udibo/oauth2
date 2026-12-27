@@ -104,8 +104,8 @@ describe("TokenFlowService", () => {
       tokenHash: "hash",
       purpose: TokenPurpose.PasswordReset,
       subject: "u1",
-      expiresAt: Date.now() + HOUR,
-      createdAt: Date.now(),
+      expiresAtMs: Date.now() + HOUR,
+      createdAtMs: Date.now(),
     };
     await store.save(record);
 

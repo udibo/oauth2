@@ -101,8 +101,8 @@ export function runTokenFlowStoreContractTests(
       return {
         purpose: PURPOSE,
         subject: SUBJECT,
-        expiresAt: now + 60_000,
-        createdAt: now,
+        expiresAtMs: now + 60_000,
+        createdAtMs: now,
         ...overrides,
       };
     }
@@ -132,14 +132,17 @@ export function runTokenFlowStoreContractTests(
         expect(fetched.purpose).toStrictEqual(saved.purpose);
         expect(fetched.subject).toStrictEqual(saved.subject);
         expect(fetched.data).toStrictEqual(saved.data);
-        expect(fetched.expiresAt).toBe(saved.expiresAt);
-        expect(fetched.createdAt).toBe(saved.createdAt);
-        expect(fetched.consumedAt).toBe(undefined);
+        expect(fetched.expiresAtMs).toBe(saved.expiresAtMs);
+        expect(fetched.createdAtMs).toBe(saved.createdAtMs);
+        expect(fetched.consumedAtMs).toBe(undefined);
       });
 
       it("returns an expired record rather than hiding it [contract:token-flow-store/save-get/returns-expired-record-rather-than]", async () => {
         await store.save(
-          record({ tokenHash: hash("expired"), expiresAt: clock.now() - 1000 }),
+          record({
+            tokenHash: hash("expired"),
+            expiresAtMs: clock.now() - 1000,
+          }),
         );
         const fetched = await store.get(hash("expired"));
         assert(
@@ -162,7 +165,7 @@ export function runTokenFlowStoreContractTests(
         await store.save(record({ tokenHash: hash("1") }));
         const consumedAt = clock.now();
         expect(await store.markConsumed(hash("1"), consumedAt)).toBe(true);
-        expect((await store.get(hash("1")))?.consumedAt).toBe(consumedAt);
+        expect((await store.get(hash("1")))?.consumedAtMs).toBe(consumedAt);
       });
 
       it("refuses a record already consumed, keeping the first stamp [contract:token-flow-store/markconsumed/refuses-record-already-consumed-keeping]", async () => {
@@ -171,7 +174,7 @@ export function runTokenFlowStoreContractTests(
         await store.markConsumed(hash("1"), first);
         expect(await store.markConsumed(hash("1"), first + 5_000)).toBe(false);
         expect(
-          (await store.get(hash("1")))?.consumedAt,
+          (await store.get(hash("1")))?.consumedAtMs,
           "a losing claim must not overwrite the winner's record",
         ).toBe(first);
       });
@@ -205,8 +208,8 @@ export function runTokenFlowStoreContractTests(
         ]);
         expect(results.filter(Boolean).length).toBe(2);
         assert(
-          (await store.get(hash("1")))?.consumedAt !== undefined &&
-            (await store.get(hash("2")))?.consumedAt !== undefined,
+          (await store.get(hash("1")))?.consumedAtMs !== undefined &&
+            (await store.get(hash("2")))?.consumedAtMs !== undefined,
           "neither stamp may be lost to the other's stale read",
         );
       });
@@ -217,8 +220,8 @@ export function runTokenFlowStoreContractTests(
         await store.save(record({ tokenHash: hash("old") }));
         const replacement = record({
           tokenHash: hash("new"),
-          expiresAt: clock.now() + 120_000,
-          createdAt: clock.now() - 1000,
+          expiresAtMs: clock.now() + 120_000,
+          createdAtMs: clock.now() - 1000,
           data: {
             email: "user@example.com",
             binding: "a-sign-in-link-binding",
@@ -235,9 +238,9 @@ export function runTokenFlowStoreContractTests(
           "replacePending is how the service stores every delivered link; " +
             "a dropped binding turns a browser-bound link into an unbound one",
         ).toStrictEqual(replacement.data);
-        expect(fetched.expiresAt).toBe(replacement.expiresAt);
-        expect(fetched.createdAt).toBe(replacement.createdAt);
-        expect(fetched.consumedAt).toBe(undefined);
+        expect(fetched.expiresAtMs).toBe(replacement.expiresAtMs);
+        expect(fetched.createdAtMs).toBe(replacement.createdAtMs);
+        expect(fetched.consumedAtMs).toBe(undefined);
       });
 
       it("replaces the pair's pending records with the new one [contract:token-flow-store/replacepending/replaces-pairs-pending-records-new]", async () => {
@@ -260,7 +263,7 @@ export function runTokenFlowStoreContractTests(
         await store.replacePending(record({ tokenHash: hash("new") }));
 
         assert(
-          (await store.get(hash("used")))?.consumedAt !== undefined,
+          (await store.get(hash("used")))?.consumedAtMs !== undefined,
           "a consumed record must survive so inspect() can answer `consumed`",
         );
         assert((await store.get(hash("other-subject"))) !== null);
@@ -275,7 +278,7 @@ export function runTokenFlowStoreContractTests(
         const pending = [];
         for (let caller = 0; caller < CONCURRENT_CALLERS; caller++) {
           const stored = await store.get(hash(`racer-${caller}`));
-          if (stored && stored.consumedAt === undefined) pending.push(stored);
+          if (stored && stored.consumedAtMs === undefined) pending.push(stored);
         }
         expect(
           pending.length,
@@ -344,7 +347,7 @@ export function runTokenFlowStoreContractTests(
             "`consumed` rather than the generic `invalid`",
         );
         assert(
-          used.consumedAt !== undefined,
+          used.consumedAtMs !== undefined,
           "the surviving record must still carry its consumedAt stamp",
         );
       });

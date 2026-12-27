@@ -8,11 +8,12 @@ import org.jspecify.annotations.Nullable;
  * A grant holds no storage: the server passes the services to each call, so {@code S} names what
  * the grant needs. Build the token with {@link Grants#generateToken}.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the services the grant reads
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TServices> the services the grant reads
  */
-public interface Grant<C extends Client, U extends User, S extends GrantServices<C, U>> {
+public interface Grant<
+    TClient extends Client, TUser extends User, TServices extends GrantServices<TClient, TUser>> {
   /**
    * The {@code grant_type} value this grant handles.
    *
@@ -69,7 +70,8 @@ public interface Grant<C extends Client, U extends User, S extends GrantServices
    * @return the client and the check that authenticated it
    * @throws Exception an {@link OAuth2Exception} to refuse, anything else on failure
    */
-  AuthenticatedClient<C> authenticateClient(TokenRequest request, S services) throws Exception;
+  AuthenticatedClient<TClient> authenticateClient(TokenRequest request, TServices services)
+      throws Exception;
 
   /**
    * Exchanges the request for a token, saved.
@@ -81,7 +83,10 @@ public interface Grant<C extends Client, U extends User, S extends GrantServices
    * @return the issued token
    * @throws Exception an {@link OAuth2Exception} to refuse, anything else on failure
    */
-  IssuedToken<C, U> token(
-      TokenRequest request, S services, AuthenticatedClient<C> client, TokenRequestBinding binding)
+  IssuedToken<TClient, TUser> token(
+      TokenRequest request,
+      TServices services,
+      AuthenticatedClient<TClient> client,
+      TokenRequestBinding binding)
       throws Exception;
 }

@@ -59,18 +59,21 @@ func NewMemoryAuthRequestStorage(now Clock, capacity int) (*MemoryAuthRequestSto
 // Expiry returns the recorded deadline. Older records use ten minutes after creation.
 func (r AuthRequestRecord) Expiry() time.Time {
 	if r.ExpiresAt != nil {
-		return time.UnixMilli(*r.ExpiresAt)
+		return r.ExpiresAt.Truncate(time.Millisecond)
 	}
-	return time.UnixMilli(r.CreatedAt).Add(authRequestLifetime)
+	return r.CreatedAt.Truncate(time.Millisecond).Add(authRequestLifetime)
 }
 
 func (r AuthRequestRecord) live(now time.Time) bool {
-	created := time.UnixMilli(r.CreatedAt)
+	created := r.CreatedAt.Truncate(time.Millisecond)
 	return !now.Before(created) && now.Before(r.Expiry())
 }
 
 func (r AuthRequestRecord) clone() AuthRequestRecord {
-	r.ExpiresAt = copyPtr(r.ExpiresAt)
+	r.CreatedAt = r.CreatedAt.Truncate(time.Millisecond)
+	if r.ExpiresAt != nil {
+		r.ExpiresAt = new(r.ExpiresAt.Truncate(time.Millisecond))
+	}
 	if r.RequireIssuer != nil {
 		r.RequireIssuer = new(*r.RequireIssuer)
 	}
