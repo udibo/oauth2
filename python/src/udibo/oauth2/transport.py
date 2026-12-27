@@ -53,7 +53,7 @@ __all__ = [
 ]
 
 DEFAULT_HTTP_TIMEOUT: Final = timedelta(seconds=10)
-"""Seconds an outbound request may take, connect and whole body included."""
+"""Default outbound deadline as a timedelta, including connection and body reads."""
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
@@ -63,7 +63,7 @@ class HttpLimits:
     """The deadline and response size one request is sent with."""
 
     timeout: timedelta = DEFAULT_HTTP_TIMEOUT
-    """Seconds for the connect, the response headers and the whole body."""
+    """A timedelta covering connection, response headers and the whole body."""
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
     """The largest response body to read."""
 
@@ -71,6 +71,7 @@ class HttpLimits:
         """Check the limits.
 
         Raises:
+            TypeError: When timeout is not a timedelta.
             ValueError: When either limit is not positive.
 
         """

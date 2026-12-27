@@ -654,13 +654,15 @@ def default_token_policy(
 ) -> TokenPolicy[Client, User]:
     """Return a policy that accepts every requested scope and applies fixed lifetimes.
 
-    Lifetimes are in seconds: one hour for access tokens and fourteen days
-    for refresh tokens by default. ``refresh_token_max_lifetime`` caps a
+    Pass whole-second ``timedelta`` values. Defaults are one hour for access
+    tokens and fourteen days for refresh tokens. ``refresh_token_max_lifetime`` caps a
     rotation family's total lifetime; without it a family can be refreshed
     forever.
 
     Raises:
-        ValueError: When ``refresh_token_lifetime`` exceeds ``refresh_token_max_lifetime``.
+        TypeError: When a supplied lifetime is not a timedelta.
+        ValueError: When a lifetime includes fractional seconds or
+            ``refresh_token_lifetime`` exceeds ``refresh_token_max_lifetime``.
 
     """
     for name, value in (
