@@ -95,7 +95,7 @@ func TestLockoutRefusesMissingInputsAndInvalidStoreCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := identity.AccountLockout{Store: store, Clock: func() time.Time { return now }}
+	l := identity.DefaultAccountLockout{Store: store, Clock: func() time.Time { return now }}
 	if ok, err := l.CheckPassword(t.Context(), "u1", nil); ok || err == nil {
 		t.Error("no verifier")
 	}

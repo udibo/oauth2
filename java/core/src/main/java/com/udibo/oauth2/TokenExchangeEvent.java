@@ -22,13 +22,13 @@ import org.jspecify.annotations.Nullable;
  *     stores as {@code exchangedFrom}, once the subject token resolved, or {@code null}
  * @param expiresAt when the issued token expires, or {@code null}
  * @param error why the exchange was refused, or {@code null}
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record TokenExchangeEvent<C extends Client, U extends User>(
+public record TokenExchangeEvent<TClient extends Client, TUser extends User>(
     boolean issued,
-    C client,
-    @Nullable U user,
+    TClient client,
+    @Nullable TUser user,
     @Nullable String subjectClientId,
     @Nullable ActorClaim actor,
     @Nullable Scope scope,

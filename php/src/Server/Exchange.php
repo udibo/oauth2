@@ -145,6 +145,24 @@ final readonly class Exchange
                 }
                 return [];
             }
+            if ($pair?->refreshScope !== null) {
+                $token = new Token(
+                    $token->accessToken,
+                    $token->client,
+                    $token->user,
+                    $token->accessTokenExpiresAt,
+                    $pair->refreshScope,
+                    $token->resource,
+                    $token->claims,
+                    $token->code,
+                    $token->codeVerifierHash,
+                    $token->nonce,
+                    $token->authenticationContext,
+                    $token->actor,
+                    $token->exchangedFrom,
+                    $token->confirmation,
+                );
+            }
             $expiry = $pair === null ? $token->accessTokenExpiresAt : $pair->refreshTokenExpiresAt;
             if (Expiry::stored($expiry, $s->clock->now()) || ($s->canIntrospect !== null && ($s->canIntrospect)($client, $token) !== true)) {
                 return $inactive;
@@ -678,8 +696,13 @@ final readonly class Exchange
                 throw new OAuth2Error(ErrorCode::InvalidTarget);
             }
             $user = $prior->token->user;
-            $scope = isset($fields['scope']) ? $this->scope($fields['scope']) : $prior->token->scope;
-            if ($scope !== null && !$scope->satisfiedBy($prior->token->scope)) {
+            $grantScope = $prior->refreshScope ?? $prior->token->scope;
+            $requested = isset($fields['scope']) ? $this->scope($fields['scope']) : $grantScope;
+            if ($requested !== null && !$requested->satisfiedBy($grantScope)) {
+                throw new OAuth2Error(ErrorCode::InvalidScope);
+            }
+            $scope = $this->accepted($client, $user, $requested);
+            if ($scope !== null && (!$scope->satisfiedBy($requested) || ($s->scopes !== null && !$s->scopes->contains($scope)))) {
                 throw new OAuth2Error(ErrorCode::InvalidScope);
             }
         } else {
@@ -691,9 +714,10 @@ final readonly class Exchange
         }
         $expiry = $s->policy->accessTokenExpiresAt($client, $user, $scope);
         $settings = $s->grantSettings($grant);
+        $refreshScope = $prior === null ? $scope : $grantScope;
         $created = $prior->familyCreatedAt ?? $settings->clock->now();
         $rotate = $authorization?->actor === null && $user !== null && $settings->allowRefreshToken && $client->registration()->allows(GrantType::RefreshToken);
-        $cap = $rotate ? $s->policy->refreshTokenFamilyExpiresAt($client, $user, $created, $scope) : null;
+        $cap = $rotate ? $s->policy->refreshTokenFamilyExpiresAt($client, $user, $created, $refreshScope) : null;
         $expiry = RefreshTokenGrant::capAtFamilyExpiry($expiry, $cap);
         $auth = $authorization->authenticationContext ?? $prior?->token->authenticationContext;
         $actor = $authorization->actor ?? $prior?->token->actor;
@@ -711,13 +735,13 @@ final readonly class Exchange
         $token = new Token($access, $client, $user, $expiry, $scope, $resource, code: $authorization?->code, codeVerifierHash: $verifierHash, nonce: $authorization?->nonce, authenticationContext: $auth, actor: $actor, confirmation: $binding);
         $issued = $token;
         if ($rotate) {
-            $refresh = $s->generator->generateRefreshToken(new RefreshTokenRequest($client, $user, $scope));
-            $until = $s->policy->refreshTokenExpiresAt($client, $user, $scope);
+            $refresh = $s->generator->generateRefreshToken(new RefreshTokenRequest($client, $user, $refreshScope));
+            $until = $s->policy->refreshTokenExpiresAt($client, $user, $refreshScope);
             $until = RefreshTokenGrant::capAtFamilyExpiry($until, $cap);
             if ($refresh->expose() === '' || Expiry::stored($until, $s->clock->now())) {
                 throw new OAuth2Error(ErrorCode::InvalidGrant);
             }
-            $issued = new RefreshToken($token, $refresh, $until, $prior->familyId ?? hash('sha256', $refresh->expose()), $created);
+            $issued = new RefreshToken($token, $refresh, $until, $prior->familyId ?? hash('sha256', $refresh->expose()), $created, refreshScope: $scope !== null && $refreshScope?->equals($scope) === true ? null : $refreshScope);
         }
         $eligible = $device !== null || $authorization !== null || $prior !== null || $extension?->issuesIdToken() === true;
         $type = $extension?->issuedTokenType();
@@ -1011,7 +1035,18 @@ final readonly class Exchange
                 throw new OAuth2Error(ErrorCode::InvalidGrant);
             }
             /** @var RefreshTokenStoreInterface<TClient,TUser> $store */
-            return $store->rotate($prior, $issued) ?? throw new OAuth2Error(ErrorCode::InvalidGrant);
+            $saved = $store->rotate($prior, $issued) ?? throw new OAuth2Error(ErrorCode::InvalidGrant);
+            $expected = $issued->token->scope;
+            $same = $expected === null || $saved->token->scope === null
+                ? $saved->token->scope === $expected
+                : $saved->token->scope->equals($expected);
+            if (!$same || ($saved->refreshScope !== null && !$saved->refreshScope->satisfiedBy($issued->refreshScope ?? $expected))) {
+                if ($issued->familyId !== null) {
+                    $store->revokeFamily($issued->familyId);
+                }
+                throw new OAuth2Error(ErrorCode::ServerError);
+            }
+            return $saved;
         } elseif ($issued instanceof Token) {
             return $store->save($issued);
         } else {

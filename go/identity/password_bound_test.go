@@ -13,15 +13,15 @@ func TestPasswordHashesWaitForAFreeSlot(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	_, hashErr := PasswordHasher{Iterations: 1}.Hash(ctx, "password")
-	_, verifyErr := PasswordHasher{}.Verify(ctx, "password", PasswordCredential{Salt: "00", Hash: "0000000000000000000000000000000000000000000000000000000000000000"})
+	_, hashErr := PBKDF2PasswordHasher{Iterations: 1}.Hash(ctx, "password")
+	_, verifyErr := PBKDF2PasswordHasher{}.Verify(ctx, "password", PasswordCredential{Salt: "00", Hash: "0000000000000000000000000000000000000000000000000000000000000000"})
 	for range cap(hashSlots) {
 		<-hashSlots
 	}
 	if !errors.Is(hashErr, context.DeadlineExceeded) || !errors.Is(verifyErr, context.DeadlineExceeded) {
 		t.Fatal(hashErr, verifyErr)
 	}
-	if _, err := (PasswordHasher{Iterations: 1}).Hash(t.Context(), "password"); err != nil {
+	if _, err := (PBKDF2PasswordHasher{Iterations: 1}).Hash(t.Context(), "password"); err != nil {
 		t.Fatal(err)
 	}
 }

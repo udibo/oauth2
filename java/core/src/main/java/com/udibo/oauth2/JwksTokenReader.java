@@ -41,10 +41,11 @@ import org.jspecify.annotations.Nullable;
  * they are dropped, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor
  * the key request follows a redirect.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class JwksTokenReader<C extends Client, U extends User> implements TokenReader<C, U> {
+public final class JwksTokenReader<TClient extends Client, TUser extends User>
+    implements TokenReader<TClient, TUser> {
   /** Default leeway on {@code exp} and {@code nbf}, thirty seconds. */
   public static final Duration DEFAULT_CLOCK_SKEW = Duration.ofSeconds(30);
 
@@ -85,16 +86,17 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
   private final HttpLimits limits;
   private final HttpTransport transport;
   private final boolean allowLoopbackHttp;
-  private final ClaimProjection<C> clients;
+  private final ClaimProjection<TClient> clients;
   private final boolean acceptUntyped;
-  private final @Nullable ClaimProjection<U> users;
+  private final @Nullable ClaimProjection<TUser> users;
 
   private final ReentrantLock fetchLock = new ReentrantLock();
   private volatile @Nullable List<Map<String, @Nullable Object>> keys;
   private volatile @Nullable Instant fetchedAt;
   private volatile @Nullable Instant lastAttempt;
 
-  private JwksTokenReader(Builder<C, U> b, ClaimProjection<C> clients, HttpTransport transport) {
+  private JwksTokenReader(
+      Builder<TClient, TUser> b, ClaimProjection<TClient> clients, HttpTransport transport) {
     this.issuer = b.issuer;
     this.audiences = List.copyOf(b.audiences);
     this.jwksUri = b.jwksUri;
@@ -126,17 +128,17 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
    *
    * @param issuer the expected {@code iss}, also the discovery base without {@link Builder#jwksUri}
    * @param audience an accepted {@code aud} value: this resource server's identifier
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
       String issuer, String audience) {
     return new Builder<>(issuer, audience);
   }
 
   @Override
-  public @Nullable Token<C, U> getToken(String accessToken) throws Exception {
+  public @Nullable Token<TClient, TUser> getToken(String accessToken) throws Exception {
     if (Secret.isPlaceholder(accessToken)) {
       return null;
     }
@@ -258,8 +260,8 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     return true;
   }
 
-  private @Nullable Token<C, U> token(String compact, Map<String, @Nullable Object> claims)
-      throws Exception {
+  private @Nullable Token<TClient, TUser> token(
+      String compact, Map<String, @Nullable Object> claims) throws Exception {
     if (!issuer.equals(claims.get("iss")) || !Claims.hasAudience(claims.get("aud"), audiences)) {
       return null;
     }
@@ -456,10 +458,10 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
   /**
    * Builds a {@link JwksTokenReader}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private final String issuer;
     private final List<String> audiences = new ArrayList<>();
     private @Nullable String jwksUri;
@@ -477,8 +479,8 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     private @Nullable HttpTransport transport;
     private boolean allowLoopbackHttp;
     private boolean allowPrivateNetwork;
-    private @Nullable ClaimProjection<C> clients;
-    private @Nullable ClaimProjection<U> users;
+    private @Nullable ClaimProjection<TClient> clients;
+    private @Nullable ClaimProjection<TUser> users;
     private boolean acceptUntyped;
 
     private Builder(String issuer, String audience) {
@@ -492,7 +494,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param audience the value
      * @return this builder
      */
-    public Builder<C, U> audience(String audience) {
+    public Builder<TClient, TUser> audience(String audience) {
       if (audience.isEmpty()) {
         throw new IllegalArgumentException("an audience cannot be empty");
       }
@@ -508,7 +510,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param uri the URL
      * @return this builder
      */
-    public Builder<C, U> jwksUri(String uri) {
+    public Builder<TClient, TUser> jwksUri(String uri) {
       this.jwksUri = uri;
       return this;
     }
@@ -520,7 +522,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param algorithms the algorithms
      * @return this builder
      */
-    public Builder<C, U> algorithms(Set<String> algorithms) {
+    public Builder<TClient, TUser> algorithms(Set<String> algorithms) {
       this.algorithms = Set.copyOf(algorithms);
       return this;
     }
@@ -534,7 +536,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param types the types
      * @return this builder
      */
-    public Builder<C, U> types(List<String> types) {
+    public Builder<TClient, TUser> types(List<String> types) {
       this.types = List.copyOf(types);
       return this;
     }
@@ -545,7 +547,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param claim the claim name
      * @return this builder
      */
-    public Builder<C, U> clientIdClaim(String claim) {
+    public Builder<TClient, TUser> clientIdClaim(String claim) {
       this.clientIdClaim = claim;
       return this;
     }
@@ -556,7 +558,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param claim the claim name
      * @return this builder
      */
-    public Builder<C, U> tokenIdClaim(String claim) {
+    public Builder<TClient, TUser> tokenIdClaim(String claim) {
       this.tokenIdClaim = claim;
       return this;
     }
@@ -567,7 +569,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param skew the leeway, whole seconds, not negative
      * @return this builder
      */
-    public Builder<C, U> clockSkew(Duration skew) {
+    public Builder<TClient, TUser> clockSkew(Duration skew) {
       this.clockSkew = skew;
       return this;
     }
@@ -578,7 +580,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param clock the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock clock) {
+    public Builder<TClient, TUser> clock(Clock clock) {
       this.clock = clock;
       return this;
     }
@@ -589,7 +591,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param maxAge the age, not negative
      * @return this builder
      */
-    public Builder<C, U> cacheMaxAge(Duration maxAge) {
+    public Builder<TClient, TUser> cacheMaxAge(Duration maxAge) {
       this.cacheMaxAge = maxAge;
       return this;
     }
@@ -604,7 +606,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param maxStale the age, not negative and at least the minimum fetch interval
      * @return this builder
      */
-    public Builder<C, U> maxStale(Duration maxStale) {
+    public Builder<TClient, TUser> maxStale(Duration maxStale) {
       this.maxStale = maxStale;
       return this;
     }
@@ -617,7 +619,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param interval the interval, not negative
      * @return this builder
      */
-    public Builder<C, U> minFetchInterval(Duration interval) {
+    public Builder<TClient, TUser> minFetchInterval(Duration interval) {
       this.minFetchInterval = interval;
       return this;
     }
@@ -628,7 +630,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param timeout the deadline, positive
      * @return this builder
      */
-    public Builder<C, U> fetchTimeout(Duration timeout) {
+    public Builder<TClient, TUser> fetchTimeout(Duration timeout) {
       this.fetchTimeout = timeout;
       return this;
     }
@@ -639,7 +641,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param bytes the cap, positive
      * @return this builder
      */
-    public Builder<C, U> maxResponseBytes(int bytes) {
+    public Builder<TClient, TUser> maxResponseBytes(int bytes) {
       this.maxResponseBytes = bytes;
       return this;
     }
@@ -651,7 +653,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param transport the transport
      * @return this builder
      */
-    public Builder<C, U> transport(HttpTransport transport) {
+    public Builder<TClient, TUser> transport(HttpTransport transport) {
       this.transport = transport;
       return this;
     }
@@ -662,7 +664,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param allow whether to allow it
      * @return this builder
      */
-    public Builder<C, U> allowLoopbackHttp(boolean allow) {
+    public Builder<TClient, TUser> allowLoopbackHttp(boolean allow) {
       this.allowLoopbackHttp = allow;
       return this;
     }
@@ -673,13 +675,13 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param allow whether to allow it
      * @return this builder
      */
-    public Builder<C, U> allowPrivateNetwork(boolean allow) {
+    public Builder<TClient, TUser> allowPrivateNetwork(boolean allow) {
       this.allowPrivateNetwork = allow;
       return this;
     }
 
     /** Accepts a token without {@code typ}, as an ID token may be. */
-    Builder<C, U> acceptUntyped(boolean accept) {
+    Builder<TClient, TUser> acceptUntyped(boolean accept) {
       this.acceptUntyped = accept;
       return this;
     }
@@ -690,7 +692,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param projection the projection
      * @return this builder
      */
-    public Builder<C, U> client(ClaimProjection<C> projection) {
+    public Builder<TClient, TUser> client(ClaimProjection<TClient> projection) {
       this.clients = projection;
       return this;
     }
@@ -702,7 +704,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      * @param projection the projection
      * @return this builder
      */
-    public Builder<C, U> user(ClaimProjection<U> projection) {
+    public Builder<TClient, TUser> user(ClaimProjection<TUser> projection) {
       this.users = projection;
       return this;
     }
@@ -715,7 +717,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
      *     query, no client projection is set, an algorithm is unsupported, or a duration or limit
      *     is out of range
      */
-    public JwksTokenReader<C, U> build() {
+    public JwksTokenReader<TClient, TUser> build() {
       DirectClient.checkEndpoint(issuer, allowLoopbackHttp);
       if (URI.create(issuer).getRawQuery() != null) {
         throw new IllegalArgumentException("the issuer cannot have a query");
@@ -723,7 +725,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
       if (jwksUri != null) {
         DirectClient.checkEndpoint(jwksUri, allowLoopbackHttp);
       }
-      ClaimProjection<C> projection = clients;
+      ClaimProjection<TClient> projection = clients;
       if (projection == null) {
         throw new IllegalArgumentException("a client projection is required");
       }

@@ -60,6 +60,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         var user = request.User;
         var context = user == null ? null : request.AuthenticationContext;
         var scope = request.Scope;
+        var refreshScope = ancestor == null ? scope : ancestor.RefreshScope ?? ancestor.Token.Scope;
         _ = Subjects.Resolve(client, user);
         var accessExpiry = await policy.AccessTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
         if (request.ExpiresAt is { } limit && (accessExpiry == null || accessExpiry > limit)) accessExpiry = limit;
@@ -68,9 +69,9 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (allowRefresh && user != null && request.Extensions.Actor == null)
         {
             anchor = ancestor?.FamilyCreatedAt ?? clock.GetUtcNow();
-            refreshExpiry = await policy.RefreshTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
-            var ceiling = await policy.RefreshTokenFamilyExpiresAtAsync(client, user, anchor.Value, scope, cancellationToken).ConfigureAwait(false);
-            if (ancestor?.FamilyCreatedAt != null && await policy.RefreshTokenFamilyExpiresAtAsync(client, user, clock.GetUtcNow(), scope, cancellationToken).ConfigureAwait(false) is { } candidate &&
+            refreshExpiry = await policy.RefreshTokenExpiresAtAsync(client, user, refreshScope, cancellationToken).ConfigureAwait(false);
+            var ceiling = await policy.RefreshTokenFamilyExpiresAtAsync(client, user, anchor.Value, refreshScope, cancellationToken).ConfigureAwait(false);
+            if (ancestor?.FamilyCreatedAt != null && await policy.RefreshTokenFamilyExpiresAtAsync(client, user, clock.GetUtcNow(), refreshScope, cancellationToken).ConfigureAwait(false) is { } candidate &&
                 (ceiling == null || candidate < ceiling)) ceiling = candidate;
             if (ceiling is { } cap)
             {
@@ -79,7 +80,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                 refreshExpiry = Grants.CapAtFamilyExpiry(refreshExpiry, cap);
             }
             if (request.ExpiresAt is { } end) refreshExpiry = Grants.CapAtFamilyExpiry(refreshExpiry, end);
-            refresh = await generator.GenerateRefreshTokenAsync(new(client, user, scope), cancellationToken).ConfigureAwait(false);
+            refresh = await generator.GenerateRefreshTokenAsync(new(client, user, refreshScope), cancellationToken).ConfigureAwait(false);
             if (refresh.Expose().Length == 0) throw new OAuth2Exception(ErrorCode.ServerError);
         }
         var access = await generator.GenerateAccessTokenAsync(new(client, user)
@@ -106,7 +107,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
 
         };
         if (refresh is null) return new IssuedToken<TClient, TUser>.Access(token);
-        return new IssuedToken<TClient, TUser>.WithRefresh(new(token, refresh) { FamilyId = ancestor?.FamilyId ?? Guid.NewGuid().ToString("D"), FamilyCreatedAt = anchor, RefreshTokenExpiresAt = refreshExpiry });
+        return new IssuedToken<TClient, TUser>.WithRefresh(new(token, refresh) { FamilyId = ancestor?.FamilyId ?? Guid.NewGuid().ToString("D"), FamilyCreatedAt = anchor, RefreshScope = refreshScope == scope ? null : refreshScope, RefreshTokenExpiresAt = refreshExpiry });
     }
 
     private static async Task CheckCodeAsync(AuthorizationCode<TClient, TUser> code, TClient client, string? verifier, string? redirect, AuthorizationCodeGrant grant, CancellationToken cancellationToken)

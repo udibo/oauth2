@@ -17,7 +17,7 @@ func TestFailedSignInFloorIsMeasuredInRealTimeNotTheInjectedClock(t *testing.T) 
 	}
 	var waited time.Duration
 	s, err := identity.NewService(identity.ServiceOptions[memProfile, memUser]{
-		Users: newMemUsers(), Clock: jumpy, Passwords: identity.PasswordHasher{Iterations: 10},
+		Users: newMemUsers(), Clock: jumpy, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10},
 		FailedSignInFloor: &floor,
 		Wait: func(_ context.Context, d time.Duration) error {
 			waited += d

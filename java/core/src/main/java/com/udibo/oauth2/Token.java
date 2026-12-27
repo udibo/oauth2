@@ -23,14 +23,14 @@ import org.jspecify.annotations.Nullable;
  * @param exchangedFrom the hex SHA-256 of the access token this one was exchanged from, or {@code
  *     null}
  * @param confirmation the key the token is bound to (DPoP), or {@code null} for a bearer token
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record Token<C extends Client, U extends User>(
+public record Token<TClient extends Client, TUser extends User>(
     Secret accessToken,
     @Nullable Instant accessTokenExpiresAt,
-    C client,
-    @Nullable U user,
+    TClient client,
+    @Nullable TUser user,
     @Nullable String resource,
     @Nullable Scope scope,
     Map<String, @Nullable Object> claims,
@@ -52,12 +52,12 @@ public record Token<C extends Client, U extends User>(
    *
    * @param accessToken the access token
    * @param client the client it was issued to
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
-      Secret accessToken, C client) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      Secret accessToken, TClient client) {
     return new Builder<>(accessToken, client);
   }
 
@@ -66,8 +66,8 @@ public record Token<C extends Client, U extends User>(
    *
    * @return the builder
    */
-  public Builder<C, U> toBuilder() {
-    Builder<C, U> b = new Builder<>(accessToken, client);
+  public Builder<TClient, TUser> toBuilder() {
+    Builder<TClient, TUser> b = new Builder<>(accessToken, client);
     b.accessTokenExpiresAt = accessTokenExpiresAt;
     b.user = user;
     b.resource = resource;
@@ -86,14 +86,14 @@ public record Token<C extends Client, U extends User>(
   /**
    * Builds a {@link Token}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private Secret accessToken;
-    private C client;
+    private TClient client;
     private @Nullable Instant accessTokenExpiresAt;
-    private @Nullable U user;
+    private @Nullable TUser user;
     private @Nullable String resource;
     private @Nullable Scope scope;
     private Map<String, @Nullable Object> claims = Map.of();
@@ -105,7 +105,7 @@ public record Token<C extends Client, U extends User>(
     private @Nullable String exchangedFrom;
     private @Nullable TokenConfirmation confirmation;
 
-    private Builder(Secret accessToken, C client) {
+    private Builder(Secret accessToken, TClient client) {
       this.accessToken = accessToken;
       this.client = client;
     }
@@ -116,7 +116,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the access token
      * @return this builder
      */
-    public Builder<C, U> accessToken(Secret value) {
+    public Builder<TClient, TUser> accessToken(Secret value) {
       accessToken = value;
       return this;
     }
@@ -127,7 +127,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the client
      * @return this builder
      */
-    public Builder<C, U> client(C value) {
+    public Builder<TClient, TUser> client(TClient value) {
       client = value;
       return this;
     }
@@ -138,7 +138,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the expiry, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> accessTokenExpiresAt(@Nullable Instant value) {
+    public Builder<TClient, TUser> accessTokenExpiresAt(@Nullable Instant value) {
       accessTokenExpiresAt = value;
       return this;
     }
@@ -149,7 +149,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the user, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> user(@Nullable U value) {
+    public Builder<TClient, TUser> user(@Nullable TUser value) {
       user = value;
       return this;
     }
@@ -160,7 +160,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the resource, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> resource(@Nullable String value) {
+    public Builder<TClient, TUser> resource(@Nullable String value) {
       resource = value;
       return this;
     }
@@ -171,7 +171,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the scope, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> scope(@Nullable Scope value) {
+    public Builder<TClient, TUser> scope(@Nullable Scope value) {
       scope = value;
       return this;
     }
@@ -182,7 +182,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the claims
      * @return this builder
      */
-    public Builder<C, U> claims(Map<String, ? extends @Nullable Object> value) {
+    public Builder<TClient, TUser> claims(Map<String, ? extends @Nullable Object> value) {
       claims = new LinkedHashMap<>(value);
       return this;
     }
@@ -193,7 +193,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the code, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> code(@Nullable Secret value) {
+    public Builder<TClient, TUser> code(@Nullable Secret value) {
       code = value;
       return this;
     }
@@ -204,7 +204,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the hash, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> codeVerifierHash(@Nullable String value) {
+    public Builder<TClient, TUser> codeVerifierHash(@Nullable String value) {
       codeVerifierHash = value;
       return this;
     }
@@ -215,7 +215,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the nonce, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> nonce(@Nullable String value) {
+    public Builder<TClient, TUser> nonce(@Nullable String value) {
       nonce = value;
       return this;
     }
@@ -226,7 +226,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the context, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> authenticationContext(@Nullable AuthenticationContext value) {
+    public Builder<TClient, TUser> authenticationContext(@Nullable AuthenticationContext value) {
       authenticationContext = value;
       return this;
     }
@@ -237,7 +237,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the actor, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> actor(@Nullable ActorClaim value) {
+    public Builder<TClient, TUser> actor(@Nullable ActorClaim value) {
       actor = value;
       return this;
     }
@@ -248,7 +248,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the hex SHA-256 of the parent access token, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> exchangedFrom(@Nullable String value) {
+    public Builder<TClient, TUser> exchangedFrom(@Nullable String value) {
       exchangedFrom = value;
       return this;
     }
@@ -259,7 +259,7 @@ public record Token<C extends Client, U extends User>(
      * @param value the confirmation, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> confirmation(@Nullable TokenConfirmation value) {
+    public Builder<TClient, TUser> confirmation(@Nullable TokenConfirmation value) {
       confirmation = value;
       return this;
     }
@@ -269,7 +269,7 @@ public record Token<C extends Client, U extends User>(
      *
      * @return the token
      */
-    public Token<C, U> build() {
+    public Token<TClient, TUser> build() {
       return new Token<>(
           accessToken,
           accessTokenExpiresAt,

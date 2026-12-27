@@ -15,12 +15,12 @@ import org.jspecify.annotations.Nullable;
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="device"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  * @see <a href="https://datatracker.ietf.org/doc/html/rfc8628">RFC 8628</a>
  */
-public final class DeviceAuthorizationGrant<C extends Client, U extends User>
-    implements Grant<C, U, DeviceAuthorizationGrantServices<C, U>> {
+public final class DeviceAuthorizationGrant<TClient extends Client, TUser extends User>
+    implements Grant<TClient, TUser, DeviceAuthorizationGrantServices<TClient, TUser>> {
   /** The grant type. */
   public static final String GRANT_TYPE = GrantType.Standard.DEVICE_CODE.value();
 
@@ -31,18 +31,18 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
 
   private final GrantSettings settings;
 
-  private DeviceAuthorizationGrant(Builder<C, U> b) {
+  private DeviceAuthorizationGrant(Builder<TClient, TUser> b) {
     this.settings = new GrantSettings(b.allowRefreshToken, b.clock);
   }
 
   /**
    * A builder with the defaults: refresh tokens allowed and the system clock.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -85,11 +85,13 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
    * @return the saved authorization
    * @throws Exception when a code cannot be generated or the store fails
    */
-  public DeviceAuthorization<C, U> initiateDeviceAuthorization(
-      C client, DeviceAuthorizationService<C, U> deviceAuthorizationService, @Nullable Scope scope)
+  public DeviceAuthorization<TClient, TUser> initiateDeviceAuthorization(
+      TClient client,
+      DeviceAuthorizationService<TClient, TUser> deviceAuthorizationService,
+      @Nullable Scope scope)
       throws Exception {
-    DeviceAuthorization<C, U> authorization =
-        DeviceAuthorization.<C, U>builder(
+    DeviceAuthorization<TClient, TUser> authorization =
+        DeviceAuthorization.<TClient, TUser>builder(
                 Secret.of(deviceAuthorizationService.generateDeviceCode(client, scope)),
                 Secret.of(deviceAuthorizationService.generateUserCode(client, scope)),
                 deviceAuthorizationService.expiresAt(client, scope),
@@ -101,8 +103,8 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
   }
 
   @Override
-  public AuthenticatedClient<C> authenticateClient(
-      TokenRequest request, DeviceAuthorizationGrantServices<C, U> services)
+  public AuthenticatedClient<TClient> authenticateClient(
+      TokenRequest request, DeviceAuthorizationGrantServices<TClient, TUser> services)
       throws InterruptedException {
     return ClientAuthentication.authenticateRequest(
         request.request(), request.body(), services.clientService());
@@ -135,14 +137,14 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
    *     400 when the user denied; {@code authorization_pending} while the user has not decided
    */
   @Override
-  public IssuedToken<C, U> token(
+  public IssuedToken<TClient, TUser> token(
       TokenRequest request,
-      DeviceAuthorizationGrantServices<C, U> services,
-      AuthenticatedClient<C> authenticated,
+      DeviceAuthorizationGrantServices<TClient, TUser> services,
+      AuthenticatedClient<TClient> authenticated,
       TokenRequestBinding binding)
       throws Exception {
-    C client = authenticated.client();
-    DeviceAuthorizationService<C, U> devices = services.deviceAuthorizationService();
+    TClient client = authenticated.client();
+    DeviceAuthorizationService<TClient, TUser> devices = services.deviceAuthorizationService();
     String deviceCode = request.body().first("device_code");
     if (deviceCode == null) {
       throw OAuth2Exception.of(
@@ -151,7 +153,7 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
     if (Secret.isPlaceholder(deviceCode)) {
       throw invalidGrant("invalid device_code");
     }
-    DeviceAuthorization<C, U> authorization = devices.getByDeviceCode(deviceCode);
+    DeviceAuthorization<TClient, TUser> authorization = devices.getByDeviceCode(deviceCode);
     if (authorization == null) {
       throw invalidGrant("invalid device_code");
     }
@@ -177,7 +179,7 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
           .status(400)
           .build();
     }
-    U user = authorization.user();
+    TUser user = authorization.user();
     if (!authorization.authorized() || user == null) {
       recordPoll(devices, key, deviceCode, authorization.interval());
       throw OAuth2Exception.of(
@@ -186,14 +188,14 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
     }
     Scope scope =
         acceptedScopeOrSpend(devices, key, deviceCode, authorization, client, user, services);
-    IssuedToken<C, U> token;
+    IssuedToken<TClient, TUser> token;
     try {
       token =
           Grants.generateToken(
               settings,
               services.tokenPolicy(),
               services.tokenGenerator(),
-              GenerateTokenRequest.<C, U>builder(client)
+              GenerateTokenRequest.<TClient, TUser>builder(client)
                   .user(user)
                   .scope(scope)
                   .extensions(binding.extensions())
@@ -205,8 +207,8 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
       throw e;
     }
     request.prepare(token.token());
-    IssuedToken<C, U> toSave = token;
-    CodeExchangeOutcome<C, U> exchange;
+    IssuedToken<TClient, TUser> toSave = token;
+    CodeExchangeOutcome<TClient, TUser> exchange;
     try {
       exchange =
           Grants.settleCodeExchange(
@@ -218,9 +220,10 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
       throw e;
     }
     return switch (exchange) {
-      case CodeExchangeOutcome.Exchanged<C, U> e -> e.token();
-      case CodeExchangeOutcome.Claimed<C, U> c -> throw invalidGrant("device_code already used");
-      case CodeExchangeOutcome.Refused<C, U> r -> {
+      case CodeExchangeOutcome.Exchanged<TClient, TUser> e -> e.token();
+      case CodeExchangeOutcome.Claimed<TClient, TUser> c ->
+          throw invalidGrant("device_code already used");
+      case CodeExchangeOutcome.Refused<TClient, TUser> r -> {
         consumeRefused(devices, key);
         throw r.error();
       }
@@ -228,13 +231,13 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
   }
 
   private @Nullable Scope acceptedScopeOrSpend(
-      DeviceAuthorizationService<C, U> devices,
+      DeviceAuthorizationService<TClient, TUser> devices,
       DeviceAuthorizationKey key,
       String deviceCode,
-      DeviceAuthorization<C, U> authorization,
-      C client,
-      U user,
-      DeviceAuthorizationGrantServices<C, U> services)
+      DeviceAuthorization<TClient, TUser> authorization,
+      TClient client,
+      TUser user,
+      DeviceAuthorizationGrantServices<TClient, TUser> services)
       throws Exception {
     Scope approved = authorization.scope();
     Scope accepted;
@@ -264,8 +267,8 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
   }
 
   // Records the poll; a failure for a record that is gone means another poll claimed it.
-  private static <C extends Client, U extends User> void recordPoll(
-      DeviceAuthorizationService<C, U> devices,
+  private static <TClient extends Client, TUser extends User> void recordPoll(
+      DeviceAuthorizationService<TClient, TUser> devices,
       DeviceAuthorizationKey key,
       String deviceCode,
       Duration interval)
@@ -275,7 +278,7 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {
-      DeviceAuthorization<C, U> stillStored;
+      DeviceAuthorization<TClient, TUser> stillStored;
       try {
         stillStored = devices.getByDeviceCode(deviceCode);
       } catch (InterruptedException interrupted) {
@@ -291,8 +294,8 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
     }
   }
 
-  private static <C extends Client, U extends User> void recordPollQuietly(
-      DeviceAuthorizationService<C, U> devices,
+  private static <TClient extends Client, TUser extends User> void recordPollQuietly(
+      DeviceAuthorizationService<TClient, TUser> devices,
       DeviceAuthorizationKey key,
       String deviceCode,
       Duration interval)
@@ -306,8 +309,8 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
     }
   }
 
-  private static <C extends Client, U extends User> void consumeRefused(
-      DeviceAuthorizationService<C, U> devices, DeviceAuthorizationKey key)
+  private static <TClient extends Client, TUser extends User> void consumeRefused(
+      DeviceAuthorizationService<TClient, TUser> devices, DeviceAuthorizationKey key)
       throws InterruptedException {
     try {
       devices.revoke(key);
@@ -328,10 +331,10 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
   /**
    * Builds a {@link DeviceAuthorizationGrant}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private boolean allowRefreshToken = true;
     private Clock clock = Clock.systemUTC();
 
@@ -343,7 +346,7 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
      * @param value whether to issue refresh tokens
      * @return this builder
      */
-    public Builder<C, U> allowRefreshToken(boolean value) {
+    public Builder<TClient, TUser> allowRefreshToken(boolean value) {
       this.allowRefreshToken = value;
       return this;
     }
@@ -354,7 +357,7 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -364,7 +367,7 @@ public final class DeviceAuthorizationGrant<C extends Client, U extends User>
      *
      * @return the grant
      */
-    public DeviceAuthorizationGrant<C, U> build() {
+    public DeviceAuthorizationGrant<TClient, TUser> build() {
       return new DeviceAuthorizationGrant<>(this);
     }
   }

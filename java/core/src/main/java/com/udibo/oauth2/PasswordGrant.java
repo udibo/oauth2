@@ -11,28 +11,28 @@ import java.util.Objects;
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="password"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class PasswordGrant<C extends Client, U extends User>
-    implements Grant<C, U, PasswordGrantServices<C, U>> {
+public final class PasswordGrant<TClient extends Client, TUser extends User>
+    implements Grant<TClient, TUser, PasswordGrantServices<TClient, TUser>> {
   /** The grant type. */
   public static final String GRANT_TYPE = "password";
 
   private final GrantSettings settings;
 
-  private PasswordGrant(Builder<C, U> b) {
+  private PasswordGrant(Builder<TClient, TUser> b) {
     this.settings = new GrantSettings(b.allowRefreshToken, b.clock);
   }
 
   /**
    * A builder with the defaults: refresh tokens allowed and the system clock.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -66,8 +66,9 @@ public final class PasswordGrant<C extends Client, U extends User>
   }
 
   @Override
-  public AuthenticatedClient<C> authenticateClient(
-      TokenRequest request, PasswordGrantServices<C, U> services) throws InterruptedException {
+  public AuthenticatedClient<TClient> authenticateClient(
+      TokenRequest request, PasswordGrantServices<TClient, TUser> services)
+      throws InterruptedException {
     return ClientAuthentication.authenticateRequest(
         request.request(), request.body(), services.clientService());
   }
@@ -80,13 +81,13 @@ public final class PasswordGrant<C extends Client, U extends User>
    *     the policy rejects the scope
    */
   @Override
-  public IssuedToken<C, U> token(
+  public IssuedToken<TClient, TUser> token(
       TokenRequest request,
-      PasswordGrantServices<C, U> services,
-      AuthenticatedClient<C> authenticated,
+      PasswordGrantServices<TClient, TUser> services,
+      AuthenticatedClient<TClient> authenticated,
       TokenRequestBinding binding)
       throws Exception {
-    C client = authenticated.client();
+    TClient client = authenticated.client();
     Form body = request.body();
     Scope requested = Grants.parseScope(body.first("scope"));
     String username = body.first("username");
@@ -97,17 +98,17 @@ public final class PasswordGrant<C extends Client, U extends User>
     if (password == null || password.isEmpty()) {
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_REQUEST, "password parameter required");
     }
-    U user = services.userService().getAuthenticated(username, password);
+    TUser user = services.userService().getAuthenticated(username, password);
     if (user == null) {
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_GRANT, "user authentication failed");
     }
     Scope scope = Grants.acceptScope(client, user, requested, services.tokenPolicy());
-    IssuedToken<C, U> token =
+    IssuedToken<TClient, TUser> token =
         Grants.generateToken(
             settings,
             services.tokenPolicy(),
             services.tokenGenerator(),
-            GenerateTokenRequest.<C, U>builder(client)
+            GenerateTokenRequest.<TClient, TUser>builder(client)
                 .user(user)
                 .scope(scope)
                 .extensions(binding.extensions())
@@ -119,10 +120,10 @@ public final class PasswordGrant<C extends Client, U extends User>
   /**
    * Builds a {@link PasswordGrant}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private boolean allowRefreshToken = true;
     private Clock clock = Clock.systemUTC();
 
@@ -134,7 +135,7 @@ public final class PasswordGrant<C extends Client, U extends User>
      * @param value whether to issue refresh tokens
      * @return this builder
      */
-    public Builder<C, U> allowRefreshToken(boolean value) {
+    public Builder<TClient, TUser> allowRefreshToken(boolean value) {
       this.allowRefreshToken = value;
       return this;
     }
@@ -145,7 +146,7 @@ public final class PasswordGrant<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -155,7 +156,7 @@ public final class PasswordGrant<C extends Client, U extends User>
      *
      * @return the grant
      */
-    public PasswordGrant<C, U> build() {
+    public PasswordGrant<TClient, TUser> build() {
       return new PasswordGrant<>(this);
     }
   }

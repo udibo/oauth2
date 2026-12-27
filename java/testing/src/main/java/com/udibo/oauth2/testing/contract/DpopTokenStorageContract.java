@@ -26,31 +26,31 @@ import org.junit.jupiter.api.Test;
  * into a bearer token. Implement it in a test class whose {@link #newStore()} returns a fresh store
  * that accepts {@link #client()} and {@link #user()}.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface DpopTokenStorageContract<C extends Client, U extends User> {
+public interface DpopTokenStorageContract<TClient extends Client, TUser extends User> {
   /**
    * A fresh store for one test.
    *
    * @return the store under test
    * @throws Exception when it cannot be built
    */
-  TokenStore<C, U> newStore() throws Exception;
+  TokenStore<TClient, TUser> newStore() throws Exception;
 
   /**
    * The client the suite's tokens are issued to.
    *
    * @return the client
    */
-  C client();
+  TClient client();
 
   /**
    * The user the suite's tokens are issued for.
    *
    * @return the user
    */
-  U user();
+  TUser user();
 
   /**
    * The clock the store reads; the suite builds its expiry times from it. The system clock by
@@ -62,15 +62,16 @@ public interface DpopTokenStorageContract<C extends Client, U extends User> {
     return Clock.systemUTC();
   }
 
-  private RefreshToken<C, U> save(TokenStore<C, U> store, @Nullable String jkt) throws Exception {
+  private RefreshToken<TClient, TUser> save(TokenStore<TClient, TUser> store, @Nullable String jkt)
+      throws Exception {
     Instant later = clock().instant().plus(Duration.ofHours(1));
-    Token<C, U> token =
-        Token.<C, U>builder(Secret.of(UUID.randomUUID().toString()), client())
+    Token<TClient, TUser> token =
+        Token.<TClient, TUser>builder(Secret.of(UUID.randomUUID().toString()), client())
             .accessTokenExpiresAt(later)
             .user(user())
             .confirmation(jkt == null ? null : new TokenConfirmation(jkt))
             .build();
-    RefreshToken<C, U> refresh =
+    RefreshToken<TClient, TUser> refresh =
         RefreshToken.of(token, Secret.of(UUID.randomUUID().toString()))
             .withRefreshTokenExpiresAt(later);
     store.saveRefreshToken(refresh);
@@ -87,13 +88,13 @@ public interface DpopTokenStorageContract<C extends Client, U extends User> {
       "Keeps a bound token's confirmation through every read"
           + " [contract:dpop-token-storage/keeps-bound-tokens-confirmation-through]")
   default void keepsBoundTokensConfirmationThrough() throws Exception {
-    TokenStore<C, U> store = newStore();
+    TokenStore<TClient, TUser> store = newStore();
     String jkt = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
-    RefreshToken<C, U> saved = save(store, jkt);
-    Token<C, U> access = store.getToken(saved.token().accessToken().expose());
+    RefreshToken<TClient, TUser> saved = save(store, jkt);
+    Token<TClient, TUser> access = store.getToken(saved.token().accessToken().expose());
     assertNotNull(access, "the access token reads back");
     assertEquals(new TokenConfirmation(jkt), access.confirmation());
-    RefreshToken<C, U> refresh = store.getRefreshToken(saved.refreshToken().expose());
+    RefreshToken<TClient, TUser> refresh = store.getRefreshToken(saved.refreshToken().expose());
     assertNotNull(refresh, "the refresh token reads back");
     assertEquals(new TokenConfirmation(jkt), refresh.token().confirmation());
   }
@@ -108,9 +109,9 @@ public interface DpopTokenStorageContract<C extends Client, U extends User> {
       "Reads a token saved without a confirmation back without one"
           + " [contract:dpop-token-storage/reads-token-saved-without-confirmation]")
   default void readsTokenSavedWithoutConfirmation() throws Exception {
-    TokenStore<C, U> store = newStore();
-    RefreshToken<C, U> saved = save(store, null);
-    Token<C, U> access = store.getToken(saved.token().accessToken().expose());
+    TokenStore<TClient, TUser> store = newStore();
+    RefreshToken<TClient, TUser> saved = save(store, null);
+    Token<TClient, TUser> access = store.getToken(saved.token().accessToken().expose());
     assertNotNull(access, "the access token reads back");
     assertNull(access.confirmation());
   }

@@ -36,14 +36,17 @@ public final class Grants {
    * @param user the resource owner, or {@code null} for client credentials
    * @param scope the requested scope, or {@code null}
    * @param tokenPolicy the policy
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the scope to grant, or {@code null}
    * @throws OAuth2Exception {@code invalid_scope} when the policy rejects it
    * @throws Exception when the policy fails
    */
-  public static <C extends Client, U extends User> @Nullable Scope acceptScope(
-      C client, @Nullable U user, @Nullable Scope scope, TokenPolicy<C, U> tokenPolicy)
+  public static <TClient extends Client, TUser extends User> @Nullable Scope acceptScope(
+      TClient client,
+      @Nullable TUser user,
+      @Nullable Scope scope,
+      TokenPolicy<TClient, TUser> tokenPolicy)
       throws Exception {
     return switch (tokenPolicy.acceptedScope(client, user, scope)) {
       case ScopeDecision.Accept a -> scope;
@@ -60,16 +63,17 @@ public final class Grants {
    *
    * @param token the token
    * @param familyExpiresAt the family's ceiling
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the clamped token
    */
-  public static <C extends Client, U extends User> IssuedToken<C, U> capAtFamilyExpiry(
-      IssuedToken<C, U> token, Instant familyExpiresAt) {
-    Token<C, U> access = capAccess(token.token(), familyExpiresAt);
+  public static <TClient extends Client, TUser extends User>
+      IssuedToken<TClient, TUser> capAtFamilyExpiry(
+          IssuedToken<TClient, TUser> token, Instant familyExpiresAt) {
+    Token<TClient, TUser> access = capAccess(token.token(), familyExpiresAt);
     return switch (token) {
-      case IssuedToken.Access<C, U> a -> new IssuedToken.Access<>(access);
-      case IssuedToken.WithRefresh<C, U> w -> {
+      case IssuedToken.Access<TClient, TUser> a -> new IssuedToken.Access<>(access);
+      case IssuedToken.WithRefresh<TClient, TUser> w -> {
         Instant refreshExpiresAt = w.refresh().refreshTokenExpiresAt();
         yield new IssuedToken.WithRefresh<>(
             w.refresh()
@@ -79,8 +83,8 @@ public final class Grants {
     };
   }
 
-  private static <C extends Client, U extends User> Token<C, U> capAccess(
-      Token<C, U> token, Instant ceiling) {
+  private static <TClient extends Client, TUser extends User> Token<TClient, TUser> capAccess(
+      Token<TClient, TUser> token, Instant ceiling) {
     Instant expiresAt = token.accessTokenExpiresAt();
     Instant capped = earlier(expiresAt, ceiling);
     return capped.equals(expiresAt)
@@ -103,21 +107,22 @@ public final class Grants {
    * @param tokenPolicy the policy
    * @param tokenGenerator the generator
    * @param request what to issue
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the unsaved token
    * @throws OAuth2Exception {@code server_error} when the user has an empty id, before anything is
    *     minted
    * @throws Exception when the policy or generator fails
    */
-  public static <C extends Client, U extends User> IssuedToken<C, U> generateToken(
-      GrantSettings settings,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator,
-      GenerateTokenRequest<C, U> request)
-      throws Exception {
-    C client = request.client();
-    U user = request.user();
+  public static <TClient extends Client, TUser extends User>
+      IssuedToken<TClient, TUser> generateToken(
+          GrantSettings settings,
+          TokenPolicy<TClient, TUser> tokenPolicy,
+          TokenGenerator<TClient, TUser> tokenGenerator,
+          GenerateTokenRequest<TClient, TUser> request)
+          throws Exception {
+    TClient client = request.client();
+    TUser user = request.user();
     Scope scope = request.scope();
     AccessTokenExtensions extensions = request.extensions();
     if (user != null && user.id().isEmpty()) {
@@ -155,8 +160,8 @@ public final class Grants {
         tokenGenerator.generateAccessToken(
             new AccessTokenRequest<>(
                 client, user, scope, event, accessTokenExpiresAt, request.resource(), extensions));
-    Token<C, U> token =
-        Token.<C, U>builder(accessValue, client)
+    Token<TClient, TUser> token =
+        Token.<TClient, TUser>builder(accessValue, client)
             .user(user)
             .scope(scope)
             .accessTokenExpiresAt(accessTokenExpiresAt)
@@ -181,16 +186,19 @@ public final class Grants {
    *
    * @param tokenService the store
    * @param token the token
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the saved token
    * @throws Exception when the store fails
    */
-  public static <C extends Client, U extends User> IssuedToken<C, U> saveIssuedToken(
-      TokenStore<C, U> tokenService, IssuedToken<C, U> token) throws Exception {
+  public static <TClient extends Client, TUser extends User>
+      IssuedToken<TClient, TUser> saveIssuedToken(
+          TokenStore<TClient, TUser> tokenService, IssuedToken<TClient, TUser> token)
+          throws Exception {
     return switch (token) {
-      case IssuedToken.Access<C, U> a -> new IssuedToken.Access<>(tokenService.save(a.token()));
-      case IssuedToken.WithRefresh<C, U> w ->
+      case IssuedToken.Access<TClient, TUser> a ->
+          new IssuedToken.Access<>(tokenService.save(a.token()));
+      case IssuedToken.WithRefresh<TClient, TUser> w ->
           new IssuedToken.WithRefresh<>(tokenService.saveRefreshToken(w.refresh()));
     };
   }
@@ -202,14 +210,15 @@ public final class Grants {
    * 500 or more, is a store failure that is thrown and leaves the code claimable.
    *
    * @param exchange the store call
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the settled outcome
    * @throws Exception the store's failure
    */
-  public static <C extends Client, U extends User> CodeExchangeOutcome<C, U> settleCodeExchange(
-      Callable<CodeExchangeOutcome<C, U>> exchange) throws Exception {
-    CodeExchangeOutcome<C, U> result;
+  public static <TClient extends Client, TUser extends User>
+      CodeExchangeOutcome<TClient, TUser> settleCodeExchange(
+          Callable<CodeExchangeOutcome<TClient, TUser>> exchange) throws Exception {
+    CodeExchangeOutcome<TClient, TUser> result;
     try {
       result = exchange.call();
     } catch (OAuth2Exception e) {
@@ -223,7 +232,7 @@ public final class Grants {
           ErrorCode.Standard.SERVER_ERROR,
           "the token store's code exchange did not answer a CodeExchangeOutcome");
     }
-    if (result instanceof CodeExchangeOutcome.Refused<C, U> refused
+    if (result instanceof CodeExchangeOutcome.Refused<TClient, TUser> refused
         && refused.error().code().status() >= 500) {
       throw refused.error();
     }
@@ -256,8 +265,10 @@ public final class Grants {
    * @throws OAuth2Exception {@code invalid_grant} when the token is gone, {@code server_error} when
    *     the store changed the resource
    */
-  static <C extends Client, U extends User> void assertStoredResource(
-      TokenStore<C, U> tokenService, IssuedToken<C, U> saved, @Nullable String resource)
+  static <TClient extends Client, TUser extends User> void assertStoredResource(
+      TokenStore<TClient, TUser> tokenService,
+      IssuedToken<TClient, TUser> saved,
+      @Nullable String resource)
       throws Exception {
     StoredResource stored = storedResource(tokenService, saved, resource);
     if (stored == StoredResource.KEPT) {
@@ -283,8 +294,10 @@ public final class Grants {
     GONE
   }
 
-  private static <C extends Client, U extends User> StoredResource storedResource(
-      TokenStore<C, U> tokenService, IssuedToken<C, U> saved, @Nullable String resource)
+  private static <TClient extends Client, TUser extends User> StoredResource storedResource(
+      TokenStore<TClient, TUser> tokenService,
+      IssuedToken<TClient, TUser> saved,
+      @Nullable String resource)
       throws Exception {
     if (!java.util.Objects.equals(saved.token().resource(), resource)) {
       return StoredResource.CHANGED;
@@ -292,17 +305,17 @@ public final class Grants {
     if (resource == null) {
       return StoredResource.KEPT;
     }
-    Token<C, U> access = tokenService.getToken(saved.token().accessToken().expose());
+    Token<TClient, TUser> access = tokenService.getToken(saved.token().accessToken().expose());
     if (access == null) {
       return StoredResource.GONE;
     }
     if (!resource.equals(access.resource())) {
       return StoredResource.CHANGED;
     }
-    if (!(saved instanceof IssuedToken.WithRefresh<C, U> withRefresh)) {
+    if (!(saved instanceof IssuedToken.WithRefresh<TClient, TUser> withRefresh)) {
       return StoredResource.KEPT;
     }
-    RefreshToken<C, U> refresh =
+    RefreshToken<TClient, TUser> refresh =
         tokenService.getRefreshToken(withRefresh.refresh().refreshToken().expose());
     if (refresh == null) {
       return StoredResource.GONE;
