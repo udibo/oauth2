@@ -183,7 +183,6 @@
     "release:verify": "node scripts/verify-release.ts"
   },
   "dependencies": {
-    "@simplewebauthn/server": "^14.0.3",
     "@udibo/http-error": "^0.13.0"
   },
   "devDependencies": {
@@ -202,6 +201,7 @@
     "@semantic-release/npm": "13.1.5",
     "@semantic-release/release-notes-generator": "14.1.1",
     "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.0.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/express": "^5.0.6",
@@ -243,6 +243,7 @@
     "yaml": "2.9.1"
   },
   "peerDependencies": {
+    "@simplewebauthn/server": "^14.0.3",
     "@types/react": "^19.0.0",
     "hono": "^4.7.0 || ^5.0.0",
     "react": "^19.0.0",
@@ -250,6 +251,9 @@
     "vitest": ">=3.0.0"
   },
   "peerDependenciesMeta": {
+    "@simplewebauthn/server": {
+      "optional": true
+    },
     "hono": {
       "optional": true
     },
