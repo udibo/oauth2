@@ -236,3 +236,27 @@ doesn't open. It runs only after the sign-in throttle admits the attempt.
 The `password.upgraded` event counts upgrades per format. When the count of
 rows with a legacy hash stops falling, the users left are the ones who will
 need a reset link.
+
+## Moving between native password formats
+
+Prefer Argon2id for new passwords. PBKDF2-SHA-256 at 600,000 iterations
+remains the default. Where FIPS rules apply, use PBKDF2 with a validated
+provider in its approved configuration. Algorithm choice alone does not
+establish compliance.
+
+Enable the optional argon2 feature for RustCrypto. It adds memory-hard derivation without choosing an async runtime. Use a blocking worker.
+
+Deploy the mixed reader with default options everywhere first. Keep it
+available for rollback. Then select `MixedPasswordHasher::write_argon2id()`
+to write Argon2id and upgrade verified PBKDF2 credentials at sign-in.
+Returning to the mixed reader's default stops new Argon2id writes and
+preserves existing rows. Use `MixedPasswordHasher::migrate_from_argon2id()`
+only for a deliberate return to PBKDF2. Dormant accounts need both readers.
+
+Store and compare every credential field. Argon2id uses a 16-byte salt and
+32-byte digest in lowercase hex, with algorithm `argon2id`, iterations `2`
+and settings `v=19,m=32768,p=1` (32 MiB and one lane). The readers also
+accept 19 and 64 MiB with these other parameters unchanged. PBKDF2 uses
+the salt text literally. Absent parameters still mean 100,000 iterations.
+Share the hasher, limit admission before account lookup, and measure the
+refusal floor with the slowest accepted credential under load.
