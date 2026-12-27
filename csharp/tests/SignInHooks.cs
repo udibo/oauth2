@@ -118,7 +118,9 @@ public sealed partial class SignInHooks
         {
             ("absent", null), ("abc", null), ("abc", Row("pbkdf2-sha256", null, 8)),
             ("abc", Row("argon2id", "v=19,m=32768,p=1", 2)), ("abc", Row("unknown", null, 8)),
-            ("abc", Row("argon2id", null, 2)), ("abc", Row("pbkdf2-sha256", null, 10_000_001))
+            ("abc", Row("argon2id", null, 2)), ("abc", Row("pbkdf2-sha256", null, 10_000_001)),
+            ("abc", new PasswordCredential { Salt = "\uD800", Hash = new Secret("unreadable"), Parameters = new("pbkdf2-sha256", 3) }),
+            ("abc", Row("pbkdf2-sha256", null, 9))
         })
         {
             hooks.Stored = row;
@@ -126,6 +128,10 @@ public sealed partial class SignInHooks
             Assert.Null(await service.SignInAsync(name, new Secret("wrong"), ct));
             Assert.Equal(["pb:8", "pb:1", "argon:19456", "argon:32768", "argon:65536"], calls);
         }
+        hooks.Stored = Row("pbkdf2-sha256", null, 3);
+        calls.Clear();
+        Assert.Null(await service.SignInAsync("abc", new Secret("wrong"), ct));
+        Assert.Equal(["pb:3", "pb:6", "argon:19456", "argon:32768", "argon:65536"], calls);
     }
 
     [Fact]

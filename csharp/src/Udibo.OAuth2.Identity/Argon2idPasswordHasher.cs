@@ -93,13 +93,22 @@ internal sealed class MixedPasswordHasher(bool writeArgon2id, bool migrateFromAr
     internal Func<Secret, string, int, CancellationToken, Task<Secret>> Pbkdf2 { get; init; } = PasswordIdentityService.DeriveAsync;
     internal Func<Secret, string, int, CancellationToken, Task<Secret>> Argon2id { get; init; } = Argon2idPasswordHasher.DeriveAsync;
 
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private static bool ReadableSalt(string salt)
+    {
+        try { _ = StrictUtf8.GetByteCount(salt); }
+        catch (EncoderFallbackException) { return false; }
+        return true;
+    }
+
     // HashAsync is also the unknown-account path. Derive all profiles in
     // the same order and only trust a comparison from the requested profile.
     private async Task<(PasswordCredential Created, bool Match)> WorkAsync(Secret password, PasswordCredential? row, CancellationToken ct)
     {
         var p = row?.Parameters;
         int n = p?.Iterations ?? PasswordIdentityService.LegacyIterations;
-        bool usePb = row is { Salt: not null, Hash: not null } &&
+        bool usePb = row is { Salt: not null, Hash: not null } && ReadableSalt(row.Salt) &&
             p is null or { Algorithm: PasswordIdentityService.Algorithm, Settings: null } && n > 0 && n <= pb.Iterations;
         if (!usePb) n = pb.Iterations;
         int profile = row is null ? 0 : Argon2idPasswordHasher.Profile(row);
