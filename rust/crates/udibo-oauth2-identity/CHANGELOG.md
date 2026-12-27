@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.10.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.10.0...udibo-oauth2-identity-v0.10.1) - 2026-12-26
 
+Discord sign-in failed from October 14, 2026, when [Discord began sending the callback issuer](https://docs.discord.com/developers/change-log).
+Version 0.10.1 fixes sign-in by checking `iss=https://discord.com` and using S256 PKCE.
+Restart any sign-in begun before upgrading.
+
 ### Fixed
 
 - identify GitHub REST requests in Rust and PHP without transport defaults ([#1761](https://github.com/udibo/oauth2/pull/1761))

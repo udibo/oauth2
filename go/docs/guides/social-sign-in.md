@@ -100,7 +100,7 @@ and trailing slash. Leave out any fragment. The connector refuses a callback URL
 with a `#`, even at the very end. Write a hash inside a query value as `%23`.
 Use separate development credentials. Keep secrets on the
 server. Give each provider its own callback and bind single-use state to the
-browser. Google, GitHub and generic OpenID Connect use S256 PKCE.
+browser. Discord, Google, GitHub, Microsoft and generic OpenID Connect use S256 PKCE.
 
 **[Google](https://developers.google.com/identity/openid-connect/openid-connect).**
 In Google Cloud create a Web application OAuth client and add the authorized
@@ -144,7 +144,8 @@ transaction cookie. Keep state and nonce checks enabled. Apple uses no PKCE
 in this preset. Check a supplied callback `iss` against `https://appleid.apple.com`.
 Validate and save the [first authorization’s name](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple)
 from `user` after the callback succeeds. Later ID tokens cannot recover it.
-Use the profile’s verification flag for relay addresses too. Users can stop
+[Apple relay addresses](https://developer.apple.com/news/?id=1ptvdtcm) can end in
+`@private.icloud.com` or `@privaterelay.appleid.com`. Use the profile’s verification flag. Users can stop
 forwarding. [Register sending domains](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
 and authenticate mail with SPF or DKIM.
 
@@ -154,17 +155,12 @@ and secret. The preset uses fixed endpoints and [GET /users/@me](https://docs.di
 with `identify` for the stable user ID and `email` for an optional address
 and its `verified` flag. Display names can change.
 
-**Compatibility warning.** Discord [advertises](https://discord.com/.well-known/oauth-authorization-server)
-`iss=https://discord.com` on callbacks. The preset lacks an expected issuer
-and rejects that parameter. Never strip it. Use a configurable OAuth 2.0
-connector with `https://discord.com/api/oauth2/authorize`,
-`https://discord.com/api/oauth2/token` and `https://discord.com/api/users/@me`.
-Map the string ID to the subject and accept only Boolean true for verification.
-Require that exact issuer before exchange and enable S256 PKCE.
-On `external.OAuth2Options` set `Issuer: "https://discord.com"`,
-`RequireIssuer: true` and `UsesPKCE: true`. The preset
-sends no PKCE challenge or OIDC nonce. State alone cannot
-bind a stolen code to an attempt. Keep codes out of logs and referrers.
+Discord sign-in failed from October 14, 2026, when Discord began sending
+the callback issuer. Version 0.24.1 fixes it. Use `external.NewDiscordProvider`
+and pass the complete callback
+to the flow, including `iss`. The preset requires [Discord’s exact issuer](https://docs.discord.com/developers/topics/oauth2#issuer-identification)
+`https://discord.com` before it exchanges the code. It binds the code to the
+attempt with S256 PKCE. Keep codes out of logs and referrers.
 
 **[Generic OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html).**
 Configure a trusted HTTPS issuer, distinct provider ID, client ID and the
