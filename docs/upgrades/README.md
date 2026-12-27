@@ -90,6 +90,27 @@ together, then rebuild callers and custom implementations.
 2. [Listeners and fixtures](../../ruby/upgrades/listeners.md), [pending requests](../../ruby/upgrades/pending-requests.md).
 3. [Held secrets](../../ruby/upgrades/held-secrets.md), [refresh scope](../../ruby/upgrades/refresh-scope.md).
 
+### Applications that store passwords
+
+When updating to a build that supports both native password formats,
+check your stored PBKDF2 iteration counts first. The TypeScript, Java,
+Python and Ruby readers accept up to 10 million iterations or the
+configured writer count, whichever is higher. Check any outliers before
+switching readers. You can keep your current write format.
+
+- Preserve absent settings on older PBKDF2 rows. In particular, Python's
+  `dataclasses.asdict` can now add `settings: None`. If an old reader
+  passes the mapping as keyword arguments, omit that unset key while it
+  remains in service. Keep populated settings intact.
+- When recompiling Java record patterns, match all three components of
+  `PasswordHashParams` or use accessors. The two-argument constructor
+  still works.
+- Test a saved account with each build. Deploy readers for both formats
+  everywhere, including the rollback build, before allowing a new format
+  on sign-in. Store and compare the complete parameters in the same
+  conditional update. Returning to the old write format leaves existing
+  rows in the new format.
+
 ## 3. Switch workers and check rollback
 
 1. Deploy readers that understand both record shapes before writing the
