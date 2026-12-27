@@ -27,6 +27,35 @@ class ServerSpecTest < Minitest::Test
                                                       verification_uri: "#{ISSUER}/verify")
   end
 
+  def test_refresh_preserves_original_permissions
+    client = @client.with(id: "rotating", grant_types: %w[authorization_code refresh_token])
+    @clients.add(client)
+    server = OAuth::AuthorizationServer.new(**@base, refresh_token: true, authorization_code: true, codes: @codes,
+                                                     login: ->(*) {})
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token")
+    @tokens.save_refresh_token(OAuth::RefreshToken.new(
+                                 access_token: OAuth::Secret.new("initial"), client: client, user: @user,
+                                 refresh_token: OAuth::Secret.new("parent"),
+                                 scope: OAuth::Scope.parse("read write")
+                               ))
+    rotate = lambda do |value, scope|
+      params = { "grant_type" => "refresh_token", "refresh_token" => value, "scope" => scope }.compact
+      JSON.parse(server.send(:issue, request, client, "none", params).body)
+    end
+    first = rotate.call("parent", "read")
+
+    assert_equal "read", first.fetch("scope")
+    successor = first.fetch("refresh_token")
+
+    stored = @tokens.get_refresh_token(successor)
+
+    assert_equal @clock.now, stored.family_created_at
+    refute_nil stored.family_id
+    assert_equal "read write", stored.refresh_scope.to_s
+    assert_equal "invalid_scope", assert_raises(OAuth::Error) { rotate.call(successor, "admin") }.code
+    assert_equal "read write", rotate.call(successor, nil).fetch("scope")
+  end
+
   def test_oidc_configuration_and_logger
     [{ require_oidc: true }, { max_id_token_bytes: 0 }, { max_body_bytes: -1 },
      { max_token_body_bytes: 0 }].each do |options|
