@@ -56,6 +56,7 @@
 - [Test your integration](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
 - [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): `udibo-oauth2 idp dev`
 - [Extension reference](docs/extension-points.md): interfaces and hooks, and how each refuses
+- [Upgrade an existing Java application](docs/stability.md#upgrade-an-existing-application)
 - [Versions and compatibility](docs/stability.md): releases, Java versions and what counts as breaking
 - [Porting notes](PORTING.md): where Java differs from TypeScript
 - [Deploy your application](../docs/production-deployment.md): shared deployment guide for every language

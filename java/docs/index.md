@@ -6,6 +6,8 @@ Guides for the Java artifacts. Every Java code block in them compiles in CI
 TypeScript and Rust guides use. The docs test also runs the issuer checks
 in the package overview and the two framework guides.
 
+Updating an existing application? Follow the [Java upgrade steps](stability.md#upgrade-an-existing-application).
+
 New here? The [quick start](quickstart.md) runs sign-in, a BFF and a
 protected API on your machine in a few minutes.
 

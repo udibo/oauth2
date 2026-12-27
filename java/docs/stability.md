@@ -4,6 +4,16 @@ How the Java artifacts version, what counts as a breaking change, and which
 Java versions they support. Use it to decide when to upgrade and what to check
 when you do.
 
+## Upgrade an existing application
+
+For 0.5.0 through 0.10.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
+1. Replace [code record patterns](../CHANGELOG.md#migrating-authorization-code-record-patterns-from-050) with accessors.
+2. Update [device services and subscribers](../upgrades/device-subscriptions.md).
+3. Wrap [held values](../upgrades/held-values.md), persist [refresh scope](../upgrades/refresh-scope.md) and recompile every module.
+
+Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
+
 ## Versioning
 
 The Java artifacts follow [semantic versioning](https://semver.org/) and

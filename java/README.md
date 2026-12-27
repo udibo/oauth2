@@ -13,6 +13,8 @@ The [Java OAuth2 guides](https://www.udibo.com/docs/oauth2/java) start with
 installation. To try the server in memory, [check OAuth and OpenID Connect
 discovery](#check-a-java-oauth2-server-in-20-lines).
 
+Before updating, follow the [0.x upgrade steps for Java](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Install
 
 The artifacts are on Maven Central under `com.udibo`. Import the BOM so every
