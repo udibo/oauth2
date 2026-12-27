@@ -80,7 +80,8 @@ one client at a time.
 Coming from 0.103 or earlier? [Upgrade to the cross-language standard](upgrade-to-the-standard.md)
 with the codemod, then fix what the type checker reports. From 0.104 on, read
 [Changes on the way to 1.0](upgrade-to-1.0.md) for what each release changes
-on the wire.
+on the wire. Follow the [upgrade order](upgrade-to-1.0.md)
+before updating dependencies or deploying new workers.
 
 ## Testing and reference
 

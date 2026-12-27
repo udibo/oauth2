@@ -1,27 +1,49 @@
 # Changes on the way to 1.0
 
-Releases after 0.104 settle what the package sends on the wire before 1.0
-fixes it. Each section below names a change that can alter what your
-application observes, the release that made it, and what to do about it.
-Read it when you upgrade from 0.104 or later; the
-[cross-language standard upgrade](upgrade-to-the-standard.md) covers 0.103
-and earlier.
+Use this guide to upgrade from 0.104 or later. It covers changes to
+the application API, storage and protocol through 0.136.0. From 0.103 or
+earlier, start with the [cross-language standard upgrade](upgrade-to-the-standard.md).
 
-Before the final 0.x upgrade, copy `codemods/time-properties.mjs` from the
-new distribution into a directory with TypeScript 6 installed. Keep your
-app on its old dependencies so the compiler can identify the old names.
-Run `node time-properties.mjs path/to/tsconfig.json`, inspect the proposed
-edits, then repeat with `--write`. Numeric instants use `Ms` and durations
-in seconds use `Seconds`. Keep values and serialized keys unchanged. Check
-untyped fixtures, spreads and custom storage manually. For example, map
-the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
+**Upgrade in order**
 
-After upgrading, run the codemod on your source. It applies the renames below
-and leaves everything else to the type checker:
+1. Prepare [authorization code clients](../../docs/upgrades/authorization-code.md)
+   and [issuers of signed subjects](../../docs/upgrades/signed-subjects.md)
+   before updating servers. Keep a clean working tree and the old lockfile.
+2. **Before updating from 0.134.x or earlier**, run the
+   [time property rewrite](../upgrades/numeric-units.md). It needs the old
+   package declarations in your application and TypeScript 6 next to the
+   script. Install the tool in a separate directory. From the application
+   root, adjust the config path as needed. Review the file list before
+   running the command with `--write`.
 
-```sh
-node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
-```
+   ```sh
+   tools=$(mktemp -d)
+   npm install --prefix "$tools" --ignore-scripts typescript@6 @udibo/oauth2@0.136.0
+   rewrite="$tools/node_modules/@udibo/oauth2/codemods/time-properties.mjs"
+   node "$rewrite" tsconfig.json
+   node "$rewrite" tsconfig.json --write
+   ```
+
+   Review the diff. Keep numeric values and stored keys unchanged. Check
+   spreads, dynamic keys and custom projections by hand. For example, map
+   the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
+
+3. If you import `@udibo/oauth2/identity/passkeys`, install
+   [the verifier](../upgrades/passkey-dependency.md) first. Upgrade the app's
+   dependency, then preview and apply the import renames.
+
+   ```sh
+   npm install @udibo/oauth2@0.136.0
+   node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs --dry-run src
+   node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
+   ```
+
+4. Check the changes for each release you crossed below. Run the type
+   checker and your store contracts, then [test mixed versions and
+   rollback](../../docs/upgrades/README.md#3-switch-workers-and-check-rollback)
+   before switching workers.
+
+**Changes by release**
 
 | Release | Change |
 | --- | --- |
@@ -57,6 +79,29 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.121.0 | [Passkey origins must be on the RP ID](#passkey-origins-must-be-on-the-rp-id) |
 | 0.121.4 | [An `expires_in` of 0 means the token has expired](#an-expires_in-of-0-means-the-token-has-expired) |
 | 0.124.0 | [A loopback redirect URI matches only as written](#a-loopback-redirect-uri-matches-only-as-written) |
+| 0.125.0 | Introspection caching is opt-in. Keep it off if revocations must take effect immediately. With large ID tokens, check what fits in an encrypted session cookie. |
+| 0.125.1 | Store the sign-in code's `subject` and check it against the issuing account. Request a new code for older account records without it. Count attempts even when no code is active. |
+| 0.126.0 | Check [related passkey origins](#passkey-origins-must-be-on-the-rp-id) and [local callbacks](#external-sign-in-refuses-an-unsafe-callback-uri). Budget for the failed sign-in floor on invalid codes and equal password-check work on legacy accounts. |
+| 0.127.0 | Remove trailing dots from request hosts before routing. The server now refuses them before calling hooks. Recheck wildcard registrations against the updated Public Suffix List. |
+| 0.128.0 | The introspection cache change applies to other ports. TypeScript still uses the opt-in cache from 0.125.0. |
+| 0.128.1 | The Express adapter also answers a trailing-dot host with 400. Check forwarded host settings. |
+| 0.128.2 | The TypeScript defaults stay at 10 seconds per request and 5 seconds per reader key fetch. |
+| 0.129.0 | Hono 5 is supported. Existing Hono 4 apps can stay on 4. |
+| 0.130.0 | The Microsoft connector is optional. No migration is needed to keep an existing connector. |
+| 0.130.1 | Malformed Hono 4.7 BFF cookies are handled by the adapter. Check your signed-out path. |
+| 0.131.0 | With DPoP enabled, persist `AuthorizationCode.dpopJkt` through save and lookup. Redeem bound codes with a proof from the same key. |
+| 0.132.0 | Express BFF routes are optional. See [switching to ExpressBff](guides/switch-to-express-bff.md) if you adopt them. |
+| 0.133.0 | Ed25519 ID tokens require an explicit EdDSA opt-in. Existing algorithm defaults remain in place. |
+| 0.133.1 | Restart pending Discord sign-ins for issuer validation and S256. Handle `invalid_grant` if replay revokes a token before read-back. Retest password verification on Workers. |
+| 0.134.0 | Handle rejected subject and actor tokens as `invalid_request`, with `invalid_target` for resource or audience failures. Sign-out can finish without a revocation endpoint. Check ES256 and RS256 if using the development issuer. |
+| 0.134.1 | Accept missing optional arrays in discovery. An empty `response_types_supported` stays present. |
+| 0.134.2 | Keep logout replay entries through the supplied deadline, which includes 120 seconds of clock tolerance after expiry. |
+| 0.134.3 | Send the configured CSRF header on session requests. Permission check errors may include upstream status, code and retry delay. Keep these diagnostics local. |
+| 0.135.0 | [Label numeric times](../upgrades/numeric-units.md) and [install the passkey peer if needed](../upgrades/passkey-dependency.md) before updating. |
+| 0.135.0 | [Rename Express imports](../upgrades/express-types.md) and [budget for an awaited key refresh](../upgrades/reader-refresh.md). |
+| 0.135.0 | [Wrap held session identifiers and TOTP bytes](../upgrades/held-secrets.md). [Persist refresh scope](../upgrades/refresh-scope.md) separately from a narrower access scope. |
+| 0.135.0 | [Verify signed exchange subjects and require expiry by default](../../docs/upgrades/signed-subjects.md). |
+| 0.136.0 | [Use S256 for all public clients](../../docs/upgrades/authorization-code.md). The exception requires an authenticated confidential OpenID Connect client and a verified nonce. |
 
 ## Error responses carry only the headers the spec allows
 
@@ -713,7 +758,8 @@ Released in 0.121.4.
 
 `DirectClient` used to treat a token response with `expires_in: 0` as having
 no known expiry, so the access token was used until a resource refused it. It
-now sets `accessTokenExpiresAt` to the time of the response, as RFC 6749
+now sets the access expiry (`accessTokenExpiresAtMs` since 0.135.0) to the
+time of the response, as RFC 6749
 section 5.1 defines `expires_in` as the token's lifetime in seconds, so
 `getAccessToken` refreshes before it hands the token out. A response without
 `expires_in` still leaves the expiry unknown. The Rust, Go, Python and Java
