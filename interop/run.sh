@@ -28,7 +28,7 @@ cd "$work"
 npm ci --no-audit --no-fund --ignore-scripts
 case "$lang" in
   typescript) ;;
-  python) python3 -m venv env; env/bin/pip install 'udibo-oauth2==0.10.0' aiohttp ;;
+  python) python3 -m venv env; env/bin/pip install 'udibo-oauth2==0.10.1' aiohttp ;;
   java)
     mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.outputFile=cp
     javac -cp "$(cat cp)" Lab.java ;;

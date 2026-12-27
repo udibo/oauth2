@@ -3,7 +3,7 @@ name="lab"
 version="0.1.0"
 edition="2024"
 [dependencies]
-udibo-oauth2={version="=0.12.0",features=["client","resource","reqwest"]}
+udibo-oauth2={version="=0.12.1",features=["client","resource","reqwest"]}
 tokio={version="1",features=["full"]}
 serde_json="1"
 url="2"
