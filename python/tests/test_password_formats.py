@@ -10,6 +10,8 @@ from udibo.oauth2.identity import MixedPasswordHasher
 async def test_password_migration() -> None:
     with pytest.raises(ValueError, match="Conflicting"):
         MixedPasswordHasher(write_argon2id=True, migrate_from_argon2id=True)
+    with pytest.raises(TypeError, match="boolean"):
+        MixedPasswordHasher(**{"migrate_from_argon2id": "false"})  # type: ignore[arg-type]
     reader = MixedPasswordHasher()
     forward = MixedPasswordHasher(write_argon2id=True)
     reverse = MixedPasswordHasher(migrate_from_argon2id=True)

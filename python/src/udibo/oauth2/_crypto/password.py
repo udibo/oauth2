@@ -306,6 +306,8 @@ class MixedPasswordHasher:
         migrate_from_argon2id: bool = False,
         iterations: int = DEFAULT_PBKDF2_ITERATIONS,
     ) -> None:
+        if type(write_argon2id) is not bool or type(migrate_from_argon2id) is not bool:
+            raise TypeError("Password migration options must be boolean")
         if write_argon2id and migrate_from_argon2id:
             raise ValueError("Conflicting migration directions")
         self._argon = Argon2idPasswordHasher()
