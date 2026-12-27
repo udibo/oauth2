@@ -155,9 +155,13 @@ class RefreshTokenGrantTest {
   void narrowsButNeverWidensTheScope() throws Exception {
     RefreshTokenGrant<App, Person> grant = builder().build();
     RefreshToken<App, Person> parent = saved();
+    RefreshToken<App, Person> narrow =
+        refreshOf(refresh(grant, request(parent.refreshToken().expose(), "scope", "read")));
+    assertEquals(Scope.of("read"), narrow.token().scope());
+    assertEquals(parent.token().scope(), narrow.refreshScope());
     assertEquals(
-        Scope.of("read"),
-        refresh(grant, request(parent.refreshToken().expose(), "scope", "read")).token().scope());
+        parent.token().scope(),
+        refresh(grant, request(narrow.refreshToken().expose())).token().scope());
     RefreshToken<App, Person> other = saved();
     assertEquals(
         ErrorCode.Standard.INVALID_SCOPE,
