@@ -1224,7 +1224,11 @@ async def _users_get(state: State, args: JsonObject) -> object:
         "has_credential": credential is not None,
         "credential_params": None
         if params is None
-        else {"algorithm": params.algorithm, "iterations": params.iterations},
+        else {
+            "algorithm": params.algorithm,
+            "iterations": params.iterations,
+            **({"settings": params.settings} if params.settings is not None else {}),
+        },
         "legacy": record is not None and record.legacy is not None,
         "verified": record is not None and record.verified,
     }

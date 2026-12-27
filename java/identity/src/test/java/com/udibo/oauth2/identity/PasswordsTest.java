@@ -17,6 +17,27 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 class PasswordsTest {
+  @TestFactory
+  Stream<DynamicTest> nativeCredentials() {
+    var reader = new MixedPasswordHasher();
+    return Fixtures.cases("password-credentials.json", "cases").stream()
+        .map(row -> {
+          var stored = (java.util.Map<?, ?>) row.get("credential");
+          var params = (java.util.Map<?, ?>) stored.get("params");
+          var credential =
+              new PasswordCredential(
+                  Secret.of((String) stored.get("hash")),
+                  Secret.of((String) stored.get("salt")),
+                  new PasswordHashParams(
+                      (String) params.get("algorithm"),
+                      ((Number) params.get("iterations")).intValue(),
+                      (String) params.get("settings")));
+          return DynamicTest.dynamicTest(
+              row.get("writer") + " " + params.get("algorithm"),
+              () -> assertTrue(reader.verify(Secret.of((String) row.get("password")), credential)));
+        });
+  }
+
   @Test
   void nativeFormatDirectionIsExplicit() throws InterruptedException {
     var password = Secret.of("example owl");

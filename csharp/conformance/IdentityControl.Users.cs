@@ -132,7 +132,13 @@ internal sealed partial class IdentityControl
                     lock (accountGate)
                     {
                         var record = accounts.GetValueOrDefault(Text(args["id"])); var credential = record?.Credential;
-                        return new() { ["has_credential"] = credential != null, ["legacy"] = record?.Legacy is not null, ["verified"] = record?.Verified ?? false, ["credential_params"] = credential?.Parameters is { } p ? new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations } : null };
+                        JsonObject? parameters = null;
+                        if (credential?.Parameters is { } p)
+                        {
+                            parameters = new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations };
+                            if (p.Settings is not null) parameters["settings"] = p.Settings;
+                        }
+                        return new() { ["has_credential"] = credential != null, ["legacy"] = record?.Legacy is not null, ["verified"] = record?.Verified ?? false, ["credential_params"] = parameters };
                     }
             }
             return new() { ["user_id"] = user?.Id };

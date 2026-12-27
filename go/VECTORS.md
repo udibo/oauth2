@@ -1,9 +1,10 @@
 # Shared vector coverage
 
-Go loads all 25 files in `conformance/vectors/`.
+Go loads all 26 files in `conformance/vectors/`.
 
 The Go tests execute every row of `basic-auth.json`, `error-responses.json`,
-`pkce.json`, `scope.json`, `seal.json`, `pbkdf2.json`, `jwk-thumbprint.json`,
+`pkce.json`, `scope.json`, `seal.json`, `pbkdf2.json`, `password-credentials.json`,
+`jwk-thumbprint.json`,
 `jws.json`, `subject-expiry.json`, `resource-indicator.json`, `phc.json`, `recovery-codes.json`,
 `totp.json`, `passkey-authenticator-data.json`, `passkey-ceremonies.json`, `redirect-uri.json`,
 `grant-type.json`, `check-answer.json`, `private-address.json`, `text.json` and all

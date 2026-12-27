@@ -7,6 +7,7 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 - `basic-auth.json`, `error-responses.json`, `grant-type.json`, `pkce.json`, `scope.json`, `text.json`: `tests/test_vectors_values.py`
 - `redirect-uri.json`, `resource-indicator.json`: `tests/test_redirect_uri.py`
 - `private-address.json`: `tests/test_transport.py`
+- `password-credentials.json` is replayed by `tests/test_native_password_vectors.py`.
 - `jwk-thumbprint.json`, `legacy-password-hashes.json`, `pbkdf2.json`, `phc.json`, `recovery-codes.json`, `seal.json`, `totp.json`: `tests/test_crypto.py`; the argon2 and scrypt rows of `legacy-password-hashes.json` also go through the built-in verifiers in `tests/test_migration.py` (Python ships no bcrypt verifier, so its rows are only loaded)
 - `bff-cookie-header.json`: `tests/test_bff_cookies.py`; `bff-proxy-url.json`: `tests/test_bff_proxy.py`; `bff-session-cookie.json`: `tests/test_bff_session_store.py`; `bff-auth-request-cookie.json`: `tests/test_bff_auth_request_store.py`
 - `subject-expiry.json` is replayed by `tests/test_token_exchange_grant.py`.

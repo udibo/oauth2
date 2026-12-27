@@ -7,7 +7,7 @@ use Symfony\Component\Yaml\Yaml;
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../tests/VectorsTest.php';
 
-$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'bff-auth-request-cookie', 'bff-cookie-header', 'bff-proxy-url', 'bff-session-cookie', 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes','subject-expiry']);
+$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'bff-auth-request-cookie', 'bff-cookie-header', 'bff-proxy-url', 'bff-session-cookie', 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'password-credentials', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes','subject-expiry']);
 $specs = ['bff.yaml', 'check.yaml', 'defaults.yaml', 'endpoints.yaml', 'errors.yaml', 'exchange.yaml', 'expiry.yaml', 'identity.yaml', 'metadata.yaml', 'passkeys.yaml', 'presence.yaml', 'scope.yaml', 'text.yaml'];
 $files = [...$active, ...$specs];
 $found = [];

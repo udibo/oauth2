@@ -204,6 +204,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn native_credentials() {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            writer: String,
+            password: String,
+            credential: PasswordCredential,
+        }
+        #[derive(serde::Deserialize)]
+        struct Cases {
+            cases: Vec<Row>,
+        }
+        let vectors: Cases = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../conformance/vectors/password-credentials.json"
+        )))
+        .unwrap();
+        let reader = MixedPasswordHasher::default();
+        assert!(!vectors.cases.is_empty());
+        for row in vectors.cases {
+            assert!(
+                futures_executor::block_on(reader.verify(&row.password, &row.credential)),
+                "{}",
+                row.writer
+            );
+        }
+    }
+
+    #[test]
     fn native_profiles_and_limits() {
         futures_executor::block_on(async {
             let n = std::num::NonZeroU32::new(8).unwrap();

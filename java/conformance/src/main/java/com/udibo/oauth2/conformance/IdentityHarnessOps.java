@@ -175,12 +175,15 @@ final class IdentityHarnessOps {
         (st, a) -> {
           IdentityHarnessUsers.Peek peek = st.users.peek(s(a, "id"));
           PasswordCredential credential = peek.credential();
-          Object params = null;
+          Map<String, @Nullable Object> params = null;
           if (credential != null && credential.params() != null) {
             params =
                 map(
                     "algorithm", credential.params().algorithm(),
                     "iterations", credential.params().iterations());
+            if (credential.params().settings() != null) {
+              params.put("settings", credential.params().settings());
+            }
           }
           return map(
               "has_credential",

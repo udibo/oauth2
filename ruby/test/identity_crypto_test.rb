@@ -6,6 +6,20 @@ class IdentityCryptoTest < Minitest::Test
   Secret = Udibo::OAuth2::Secret
   Identity = Udibo::OAuth2::Identity
 
+  def test_native_password_vectors
+    reader = Identity::MixedPasswordHasher.new
+    SharedInputs.vector("password-credentials").fetch("cases").each do |row|
+      stored = row.fetch("credential")
+      params = stored.fetch("params")
+      credential = Identity::PasswordCredential.new(
+        salt: stored.fetch("salt"), digest: Secret.new([stored.fetch("hash")].pack("H*")),
+        iterations: params.fetch("iterations"), algorithm: params.fetch("algorithm"), settings: params["settings"]
+      )
+
+      assert reader.verify?(Secret.new(row.fetch("password")), credential), row.fetch("writer")
+    end
+  end
+
   def test_native_password_migration
     password = Secret.new("example owl")
     reader = Identity::MixedPasswordHasher.new

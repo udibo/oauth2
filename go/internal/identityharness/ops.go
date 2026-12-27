@@ -278,7 +278,7 @@ var ops = map[string]opFunc{
 		cred, legacy, verified := st.users.peek(a.ID)
 		out := map[string]any{"has_credential": cred != nil, "credential_params": nil, "legacy": legacy, "verified": verified}
 		if cred != nil && cred.Params != nil {
-			out["credential_params"] = map[string]any{"algorithm": cred.Params.Algorithm, "iterations": cred.Params.Iterations}
+			out["credential_params"] = cred.Params
 		}
 		return out, nil
 	},
