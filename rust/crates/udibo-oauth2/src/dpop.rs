@@ -255,7 +255,7 @@ impl<T: OAuth2Types> fmt::Debug for DpopOptions<T> {
 }
 
 /// What a proof is checked against by [`verify_dpop_proof`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct DpopProofTarget<'a> {
     /// The request method the proof's `htm` must name.
     pub method: &'a Method,
@@ -268,6 +268,14 @@ pub struct DpopProofTarget<'a> {
     /// Whether the proof must carry a nonce from the configured
     /// [`DpopNonceOptions`].
     pub nonce_required: bool,
+}
+
+impl fmt::Debug for DpopProofTarget<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DpopProofTarget")
+            .field("method", &self.method)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> DpopProofTarget<'a> {

@@ -40,6 +40,7 @@ use crate::client::{
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError, error_response};
+use crate::secret::SecretString;
 use crate::url::encode_uri_component;
 use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
@@ -674,7 +675,7 @@ fn resolve_extra_params(
 
 #[derive(Clone, Debug)]
 struct SessionEntry {
-    cookie_value: String,
+    cookie_value: SecretString,
     data: SessionData,
 }
 
@@ -695,7 +696,7 @@ enum RefreshOutcome {
 #[derive(Debug, Default)]
 struct LoginState {
     hashes: Vec<String>,
-    session: Option<String>,
+    session: Option<SecretString>,
 }
 
 /// What [`Bff::attach_token`] decided.
@@ -985,7 +986,7 @@ impl Bff {
         code: &str,
         state: &str,
         login_state: &LoginState,
-        recorded_session: &mut Option<String>,
+        recorded_session: &mut Option<SecretString>,
     ) -> Result<Option<String>, CallbackFailure> {
         let inner = &self.inner;
         let url = request_url(parts);
@@ -1036,7 +1037,10 @@ impl Bff {
         if let Some(token) = &id_token
             && let Ok(claims) = inner.client.decode_id_token(token)
         {
-            sid = claims.get("sid").and_then(Value::as_str).map(str::to_owned);
+            sid = claims
+                .get("sid")
+                .and_then(Value::as_str)
+                .map(SecretString::from);
             sub = claims.get("sub").and_then(Value::as_str).map(str::to_owned);
             iss = claims.get("iss").and_then(Value::as_str).map(str::to_owned);
             user = Some(claims);
@@ -1070,7 +1074,10 @@ impl Bff {
                     .as_ref()
                     .map(|value| value.expose_secret().to_owned()),
                 match inner.session_mode {
-                    SessionMode::Own => login_state.session.clone(),
+                    SessionMode::Own => login_state
+                        .session
+                        .as_ref()
+                        .map(|sid| sid.expose_secret().to_owned()),
                     SessionMode::Shared => None,
                 },
             ]
@@ -1104,7 +1111,7 @@ impl Bff {
             inner.set_session_cookie(jar, &cookie_value);
         }
         if existing.is_none() && inner.records_session_for_pending_sign_ins(&cookie_value) {
-            *recorded_session = Some(cookie_value);
+            *recorded_session = Some(cookie_value.into());
         }
         Ok(exchanged.return_to)
     }
@@ -1413,6 +1420,7 @@ impl Bff {
                     .checked_sub(inner.refresh_skew)
                     .is_none_or(|due| due < inner.clock.now())
             });
+        let cookie_value = SecretString::from(cookie_value);
         if !needs_refresh || data.refresh_token.is_none() {
             return Ok(Ok(Resolution::Active(Box::new(SessionEntry {
                 cookie_value,
@@ -1441,12 +1449,18 @@ impl Bff {
         let outcome = self.shared_refresh(entry, origin).await;
         match &outcome {
             RefreshOutcome::Refreshed(refreshed) if refreshed.cookie_value != previous => {
-                if let Some(too_large) = inner.session_cookie_too_large(&refreshed.cookie_value) {
+                if let Some(too_large) =
+                    inner.session_cookie_too_large(refreshed.cookie_value.expose_secret())
+                {
                     inner.delete_session_cookie(jar);
                     return Err(too_large);
                 }
-                inner.set_session_cookie(jar, &refreshed.cookie_value);
-                inner.follow_recorded_session(jar, &previous, &refreshed.cookie_value);
+                inner.set_session_cookie(jar, refreshed.cookie_value.expose_secret());
+                inner.follow_recorded_session(
+                    jar,
+                    previous.expose_secret(),
+                    refreshed.cookie_value.expose_secret(),
+                );
             }
             RefreshOutcome::Revoked => inner.delete_session_cookie(jar),
             _ => {}
@@ -1455,7 +1469,7 @@ impl Bff {
     }
 
     async fn shared_refresh(&self, entry: SessionEntry, origin: Option<String>) -> RefreshOutcome {
-        let key = entry.cookie_value.clone();
+        let key = entry.cookie_value.expose_secret().to_owned();
         let (shared, task) = {
             let mut refreshes = self.inner.refreshes();
             if let Some(in_flight) = refreshes.get(&key) {
@@ -1544,13 +1558,13 @@ async fn refresh_unless_replaced(
     };
     let mut latest = entry.cookie_value.clone();
     for _ in 0..MAX_ROTATED_COOKIE_HOPS {
-        match memo.successor(&latest) {
-            Some(next) => latest = next,
+        match memo.successor(latest.expose_secret()) {
+            Some(next) => latest = next.into(),
             None => break,
         }
     }
     if latest != entry.cookie_value {
-        return match inner.store.read(&latest).await {
+        return match inner.store.read(latest.expose_secret()).await {
             Ok(Some(data)) => RefreshOutcome::Refreshed(Box::new(SessionEntry {
                 cookie_value: latest,
                 data,
@@ -1561,13 +1575,13 @@ async fn refresh_unless_replaced(
     }
     let pending = PendingRotation {
         memo,
-        pending: Some(memo.start(&entry.cookie_value)),
+        pending: Some(memo.start(entry.cookie_value.expose_secret())),
     };
     let previous = entry.cookie_value.clone();
     let outcome = locked_refresh(inner, entry, origin).await;
     let successor = match &outcome {
         RefreshOutcome::Refreshed(refreshed) if refreshed.cookie_value != previous => {
-            Some(refreshed.cookie_value.as_str())
+            Some(refreshed.cookie_value.expose_secret())
         }
         _ => None,
     };
@@ -1593,37 +1607,38 @@ async fn locked_refresh(
     let task_inner = inner.clone();
     let seen = entry.data.clone();
     let cookie_value = entry.cookie_value.clone();
-    let locked = with_refresh_lock(lock, &entry.cookie_value, move |lease| async move {
-        let current = match task_inner.store.read(&cookie_value).await {
-            Ok(Some(current)) => current,
-            Ok(None) => return RefreshOutcome::Revoked,
-            Err(_) => return RefreshOutcome::Unavailable,
-        };
-        if refreshed_since(&seen, &current) {
-            return RefreshOutcome::Refreshed(Box::new(SessionEntry {
-                cookie_value,
-                data: current,
-            }));
-        }
-        exchange_refresh(
-            &task_inner,
-            SessionEntry {
-                cookie_value,
-                data: current,
-            },
-            origin,
-            Some(lease),
-        )
-        .await
-    })
+    let locked = with_refresh_lock(
+        lock,
+        entry.cookie_value.expose_secret(),
+        move |lease| async move {
+            let current = match task_inner.store.read(cookie_value.expose_secret()).await {
+                Ok(Some(current)) => current,
+                Ok(None) => return RefreshOutcome::Revoked,
+                Err(_) => return RefreshOutcome::Unavailable,
+            };
+            if refreshed_since(&seen, &current) {
+                return RefreshOutcome::Refreshed(Box::new(SessionEntry {
+                    cookie_value,
+                    data: current,
+                }));
+            }
+            exchange_refresh(
+                &task_inner,
+                SessionEntry {
+                    cookie_value,
+                    data: current,
+                },
+                origin,
+                Some(lease),
+            )
+            .await
+        },
+    )
     .await;
     locked.unwrap_or(RefreshOutcome::Unavailable)
 }
 
-fn secret_eq(
-    a: Option<&crate::secret::SecretString>,
-    b: Option<&crate::secret::SecretString>,
-) -> bool {
+fn secret_eq(a: Option<&SecretString>, b: Option<&SecretString>) -> bool {
     a.map(|value| value.expose_secret()) == b.map(|value| value.expose_secret())
 }
 
@@ -1658,7 +1673,7 @@ fn assert_same_id_token_principal(
 
 fn refresh_options(
     origin: Option<String>,
-    id_token: Option<&crate::secret::SecretString>,
+    id_token: Option<&SecretString>,
 ) -> RefreshExchangeOptions {
     let mut options = RefreshExchangeOptions::new();
     if let Some(origin) = origin {
@@ -1716,10 +1731,15 @@ async fn exchange_refresh(
         refreshed.updated_at = inner.clock.now();
         let next = match &lease {
             Some(lease) => lease.update(refreshed.clone()).await?,
-            None => inner.store.update(&cookie_value, refreshed.clone()).await?,
+            None => {
+                inner
+                    .store
+                    .update(cookie_value.expose_secret(), refreshed.clone())
+                    .await?
+            }
         };
         Ok(RefreshOutcome::Refreshed(Box::new(SessionEntry {
-            cookie_value: next,
+            cookie_value: next.into(),
             data: refreshed,
         })))
     }
@@ -1734,7 +1754,7 @@ async fn exchange_refresh(
     ) {
         return RefreshOutcome::Unavailable;
     }
-    let current = match inner.store.read(&cookie_value).await {
+    let current = match inner.store.read(cookie_value.expose_secret()).await {
         Ok(current) => current,
         Err(_) => return RefreshOutcome::Unavailable,
     };
@@ -1747,7 +1767,7 @@ async fn exchange_refresh(
         }));
     }
     let Some(lease) = lease else {
-        return match inner.destroy_session(&cookie_value).await {
+        return match inner.destroy_session(cookie_value.expose_secret()).await {
             Ok(()) => RefreshOutcome::Revoked,
             Err(_) => RefreshOutcome::Unavailable,
         };
@@ -1755,12 +1775,15 @@ async fn exchange_refresh(
     if current.is_some() {
         match lease.destroy(refresh_token.expose_secret()).await {
             Ok(true) => {}
-            Ok(false) => return after_refused_destroy(inner, &cookie_value, &refresh_token).await,
+            Ok(false) => {
+                return after_refused_destroy(inner, cookie_value.expose_secret(), &refresh_token)
+                    .await;
+            }
             Err(_) => return RefreshOutcome::Unavailable,
         }
     }
     if let Some(memo) = &inner.rotated {
-        memo.forget(&cookie_value);
+        memo.forget(cookie_value.expose_secret());
     }
     RefreshOutcome::Revoked
 }
@@ -1768,13 +1791,13 @@ async fn exchange_refresh(
 async fn after_refused_destroy(
     inner: &Arc<Inner>,
     cookie_value: &str,
-    refresh_token: &crate::secret::SecretString,
+    refresh_token: &SecretString,
 ) -> RefreshOutcome {
     match inner.store.read(cookie_value).await {
         Ok(None) => RefreshOutcome::Revoked,
         Ok(Some(current)) if !secret_eq(current.refresh_token.as_ref(), Some(refresh_token)) => {
             RefreshOutcome::Refreshed(Box::new(SessionEntry {
-                cookie_value: cookie_value.to_owned(),
+                cookie_value: cookie_value.into(),
                 data: current,
             }))
         }
@@ -1875,7 +1898,7 @@ impl Inner {
         }
     }
 
-    async fn session_to_replace(&self, jar: &CookieJar) -> Option<crate::secret::SecretString> {
+    async fn session_to_replace(&self, jar: &CookieJar) -> Option<SecretString> {
         if self.session_mode != SessionMode::Own || self.stateless_store {
             return None;
         }
@@ -1972,7 +1995,7 @@ impl Inner {
         for part in value.split(LOGIN_STATE_SEPARATOR) {
             if let Some(encoded) = part.strip_prefix(LOGIN_STATE_SESSION_PREFIX) {
                 if let Some(session) = decode_recorded_session(encoded) {
-                    state.session = Some(session);
+                    state.session = Some(session.into());
                 }
             } else if !part.is_empty() {
                 state.hashes.push(part.to_owned());
@@ -1983,7 +2006,11 @@ impl Inner {
 
     fn follow_recorded_session(&self, jar: &CookieJar, previous: &str, successor: &str) {
         let login_state = self.login_state(jar);
-        if login_state.session.as_deref() != Some(previous) {
+        if !login_state
+            .session
+            .as_ref()
+            .is_some_and(|id| timing_safe_equal_string(id.expose_secret(), previous))
+        {
             return;
         }
         self.write_login_state(
@@ -1992,7 +2019,7 @@ impl Inner {
                 hashes: login_state.hashes,
                 session: self
                     .records_session_for_pending_sign_ins(successor)
-                    .then(|| successor.to_owned()),
+                    .then(|| successor.into()),
             },
         );
     }
@@ -2007,7 +2034,7 @@ impl Inner {
         if let Some(session) = &state.session {
             parts.push(format!(
                 "{LOGIN_STATE_SESSION_PREFIX}{}",
-                base64url_encode(session.as_bytes())
+                base64url_encode(session.expose_secret().as_bytes())
             ));
         }
         jar.set(
@@ -2188,7 +2215,7 @@ struct Recording {
     storage: Arc<dyn AuthRequestStorage>,
     max_age: RecordedMaxAge,
     scope_forwarded: bool,
-    replaces_session: Option<crate::secret::SecretString>,
+    replaces_session: Option<SecretString>,
 }
 
 #[async_trait]

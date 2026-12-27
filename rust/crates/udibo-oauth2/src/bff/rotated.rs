@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 
 use crate::clock::Clock;
 use crate::crypto::sha256_hash;
+use crate::secret::SecretString;
 
 /// Which session cookie replaced which, for a short while after a refresh,
 /// keyed by the SHA-256 of the replaced cookie so no live credential is a
@@ -26,7 +27,7 @@ struct State {
 
 #[derive(Debug)]
 struct Successor {
-    cookie_value: String,
+    cookie_value: SecretString,
     digest: String,
     expires_at: SystemTime,
 }
@@ -73,7 +74,7 @@ impl RotatedCookies {
         state.successors.insert(
             pending.key.clone(),
             Successor {
-                cookie_value: successor.to_owned(),
+                cookie_value: successor.into(),
                 digest: sha256_hash(successor),
                 expires_at: self
                     .clock
@@ -105,7 +106,7 @@ impl RotatedCookies {
             state.successors.shift_remove(&key);
             return None;
         }
-        Some(entry.cookie_value.clone())
+        Some(entry.cookie_value.expose_secret().to_owned())
     }
 
     pub(crate) fn forget(&self, cookie_value: &str) {

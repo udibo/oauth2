@@ -317,7 +317,7 @@ pub(crate) fn session_to_json(data: &SessionData) -> Value {
         session.insert("user".into(), Value::Object(user.clone()));
     }
     if let Some(sid) = &data.sid {
-        session.insert("sid".into(), sid.as_str().into());
+        session.insert("sid".into(), sid.expose_secret().into());
     }
     if let Some(sub) = &data.sub {
         session.insert("sub".into(), sub.as_str().into());
@@ -361,7 +361,7 @@ pub(crate) fn session_from_json(value: &Value) -> Option<SessionData> {
         Some(Value::Object(user)) => Some(user.clone()),
         Some(_) => return None,
     };
-    data.sid = optional_string(session, "sid")?;
+    data.sid = optional_string(session, "sid")?.map(SecretString::from);
     data.sub = optional_string(session, "sub")?;
     data.iss = optional_string(session, "iss")?;
     Some(data)

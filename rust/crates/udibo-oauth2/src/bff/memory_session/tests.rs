@@ -13,6 +13,21 @@ use crate::bff::with_refresh_lock;
 use crate::client::TokenBundle;
 use crate::clock::tests::ManualClock;
 
+#[test]
+fn session_and_lookup_keys_stay_out_of_debug_output() {
+    let store = MemorySessionStore::new();
+    let mut data = session("refresh");
+    data.user = json!({ "sub": "alice", "sid": "provider-session" })
+        .as_object()
+        .cloned();
+    data.sid = Some("provider-session".into());
+    assert!(!format!("{data:?}").contains("provider-session"));
+    let key = block_on(store.create(data)).unwrap();
+    assert!(!format!("{store:?}").contains(&key));
+    let row = block_on(store.read(&key)).unwrap().unwrap();
+    assert_eq!(row.sid.unwrap().expose_secret(), "provider-session");
+}
+
 struct YieldOnce(bool);
 
 impl Future for YieldOnce {
@@ -361,7 +376,7 @@ fn destroys_sessions_by_sid_or_by_subject() {
     let with = |sub: &str, sid: Option<&str>| {
         let mut data = session("refresh");
         data.user = json!({ "sub": sub }).as_object().cloned();
-        data.sid = sid.map(str::to_owned);
+        data.sid = sid.map(Into::into);
         block_on(store.create(data)).unwrap()
     };
     let a1 = with("alice", Some("op-1"));
@@ -388,7 +403,7 @@ fn destroys_sessions_by_the_op_subject_not_the_resolved_user() {
         let mut data = session("refresh");
         data.user = json!({ "sub": user }).as_object().cloned();
         data.sub = sub.map(str::to_owned);
-        data.sid = sid.map(str::to_owned);
+        data.sid = sid.map(Into::into);
         block_on(store.create(data)).unwrap()
     };
     let resolved = with("app-7", Some("op-1"), None);

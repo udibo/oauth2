@@ -55,7 +55,7 @@ impl fmt::Debug for DpopKey {
 }
 
 /// What a DPoP proof names, for [`create_dpop_proof`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct DpopProofClaims<'a> {
     /// The request method.
     pub method: &'a str,
@@ -67,6 +67,14 @@ pub struct DpopProofClaims<'a> {
     pub nonce: Option<&'a str>,
     /// The time source for `iat`. Defaults to the system clock.
     pub clock: Option<&'a dyn Clock>,
+}
+
+impl fmt::Debug for DpopProofClaims<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DpopProofClaims")
+            .field("method", &self.method)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> DpopProofClaims<'a> {

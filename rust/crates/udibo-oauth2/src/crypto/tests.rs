@@ -24,6 +24,17 @@ fn b64(text: &str) -> Vec<u8> {
     URL_SAFE_NO_PAD.decode(text).unwrap()
 }
 
+#[test]
+fn private_jwk_members_only_appear_in_the_wire_document() {
+    let jwk = Jwk {
+        kty: "OKP".into(),
+        d: Some("private-value".into()),
+        ..Jwk::default()
+    };
+    assert!(!format!("{jwk:?}").contains("private-value"));
+    assert_eq!(serde_json::to_value(jwk).unwrap()["d"], "private-value");
+}
+
 macro_rules! backend_tests {
     ($module:ident, $backend:ty) => {
         mod $module {

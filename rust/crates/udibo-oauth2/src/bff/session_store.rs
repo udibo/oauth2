@@ -16,7 +16,7 @@ use crate::secret::SecretString;
 pub const DEFAULT_SESSION_MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 
 /// What a BFF keeps per session.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub struct SessionData {
     /// The current token bundle.
@@ -29,7 +29,7 @@ pub struct SessionData {
     pub user: Option<UserInfoClaims>,
     /// The OP session id (the ID token's `sid`), which back-channel logout
     /// targets.
-    pub sid: Option<String>,
+    pub sid: Option<SecretString>,
     /// The OP subject (the ID token's `sub`), kept apart from `user`, which
     /// the BFF's user resolver may replace with the application's own id.
     /// Back-channel logout matches on it; a session stored before it existed
@@ -43,6 +43,16 @@ pub struct SessionData {
     pub created_at: SystemTime,
     /// When the session was last written.
     pub updated_at: SystemTime,
+}
+
+// The application profile may repeat the OP session id or other private claims.
+impl std::fmt::Debug for SessionData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionData")
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .finish_non_exhaustive()
+    }
 }
 
 impl SessionData {
@@ -131,13 +141,16 @@ pub struct LogoutCriteria {
     /// sessions of `sub` that recorded no `sid` when it is present.
     pub sub: Option<String>,
     /// The OP session id: the sessions with this `sid` when present.
-    pub sid: Option<String>,
+    pub sid: Option<SecretString>,
 }
 
 impl LogoutCriteria {
     /// Criteria naming `sub` and `sid`.
     pub fn new(sub: Option<String>, sid: Option<String>) -> Self {
-        Self { sub, sid }
+        Self {
+            sub,
+            sid: sid.map(SecretString::from),
+        }
     }
 
     /// Whether these criteria name `data`: its OP session id equals `sid`,
@@ -147,7 +160,7 @@ impl LogoutCriteria {
     /// [`BackchannelLogoutStore`] that filters in its own query applies the
     /// same rule.
     pub fn matches(&self, data: &SessionData) -> bool {
-        if self.sid.is_some() && data.sid == self.sid {
+        if self.sid.as_ref().is_some_and(|sid| !sid.is_empty()) && data.sid == self.sid {
             return true;
         }
         let Some(sub) = &self.sub else {

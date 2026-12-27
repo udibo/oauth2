@@ -165,7 +165,7 @@ impl<'de> Deserialize<'de> for TokenType {
 }
 
 /// The token endpoint's successful response (RFC 6749 section 5.1).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenResponse {
     /// `DPoP` for a token bound to a DPoP proof key, otherwise `Bearer`.
     pub token_type: TokenType,
@@ -187,6 +187,16 @@ pub struct TokenResponse {
     /// The OpenID Connect ID token, when `openid` was granted to a user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
+}
+
+// This type is the explicit wire body. Never debug-print its ID token.
+impl std::fmt::Debug for TokenResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TokenResponse")
+            .field("token_type", &self.token_type)
+            .field("expires_in", &self.expires_in)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The `aud` of an introspection response: one audience or several.
@@ -315,6 +325,15 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<TokenResponse>(body).unwrap(),
             response
+        );
+        let with_id = TokenResponse {
+            id_token: Some("id-token-value".into()),
+            ..response
+        };
+        assert!(!format!("{with_id:?}").contains("id-token-value"));
+        assert_eq!(
+            serde_json::to_value(&with_id).unwrap()["id_token"],
+            "id-token-value"
         );
         assert_eq!(
             serde_json::to_value(TokenType::Bearer).unwrap(),

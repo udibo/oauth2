@@ -46,11 +46,21 @@ impl std::fmt::Debug for SleepFn {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct State {
     sessions: HashMap<String, SessionData>,
     locks: HashMap<String, Lock>,
     next_token: u64,
+}
+
+// Session and lock map keys are raw lookup values.
+impl std::fmt::Debug for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("State")
+            .field("session_count", &self.sessions.len())
+            .field("lock_count", &self.locks.len())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug)]
@@ -163,12 +173,17 @@ fn lost(message: &'static str) -> OAuth2Error {
 /// Ownership of one session's lock. Dropping it releases the lock and hands
 /// it to the next waiter still listening; a guard sent to a waiter that has
 /// gone is released in turn when its channel drops it.
-#[derive(Debug)]
 struct Guard {
     inner: Arc<Inner>,
     cookie_value: String,
     token: u64,
     armed: bool,
+}
+
+impl std::fmt::Debug for Guard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Guard").finish_non_exhaustive()
+    }
 }
 
 impl Drop for Guard {

@@ -56,7 +56,7 @@ fn defaults_to_6_digits_zero_padded() {
 #[test]
 fn generates_20_random_bytes_with_an_unpadded_base32_round_trip() {
     let generated = generate_totp_secret();
-    assert_eq!(generated.secret.len(), 20);
+    assert_eq!(generated.secret.expose_secret().len(), 20);
     let base32 = generated.base32.expose_secret();
     assert_eq!(base32.len(), 32);
     assert!(
@@ -64,7 +64,10 @@ fn generates_20_random_bytes_with_an_unpadded_base32_round_trip() {
             .bytes()
             .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b))
     );
-    assert_eq!(decode_totp_secret(base32).unwrap(), generated.secret);
+    assert_eq!(
+        decode_totp_secret(base32).unwrap(),
+        generated.secret.expose_secret()
+    );
 }
 
 #[test]
@@ -78,12 +81,18 @@ fn decode_tolerates_lowercase_whitespace_and_missing_padding() {
     let base32 = generated.base32.expose_secret();
     assert_eq!(
         decode_totp_secret(&base32.to_lowercase()).unwrap(),
-        generated.secret
+        generated.secret.expose_secret()
     );
     let spaced = format!("{} {}", &base32[..4], &base32[4..]);
-    assert_eq!(decode_totp_secret(&spaced).unwrap(), generated.secret);
+    assert_eq!(
+        decode_totp_secret(&spaced).unwrap(),
+        generated.secret.expose_secret()
+    );
     let padded = format!("{base32}========");
-    assert_eq!(decode_totp_secret(&padded[..40]).unwrap(), generated.secret);
+    assert_eq!(
+        decode_totp_secret(&padded[..40]).unwrap(),
+        generated.secret.expose_secret()
+    );
 }
 
 #[test]
@@ -284,6 +293,7 @@ fn rejects_a_non_base32_uri_secret_so_it_cannot_inject_parameters() {
 #[test]
 fn debug_redacts_the_generated_secret() {
     let generated = generate_totp_secret();
+    assert_eq!(format!("{:?}", generated.secret), "SecretBytes([REDACTED])");
     let printed = format!("{generated:?}");
     assert!(
         !printed.contains(generated.base32.expose_secret()),

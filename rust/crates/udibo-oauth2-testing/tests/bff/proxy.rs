@@ -1185,7 +1185,7 @@ fn keeps_the_op_session_id_across_a_refresh() {
     let upstream = Upstream::ok();
     let proxied = Proxied::api(&s.bff, &upstream);
     let mut data = session_data(Duration::from_secs(5));
-    data.sid = Some("op-session-1".to_owned());
+    data.sid = Some("op-session-1".into());
     let value = run(s.store.create(data)).unwrap();
 
     proxied.send(get("/api/things", &value));

@@ -50,7 +50,7 @@ impl LogoutTokenVerifier for Verifier {
         match self.0 {
             Verdict::Subject(sub, sid) => Ok(Some(BackchannelLogoutSubject {
                 sub: sub.map(str::to_owned),
-                sid: sid.map(str::to_owned),
+                sid: sid.map(Into::into),
             })),
             Verdict::Refuse => Ok(None),
             Verdict::Fail => {
@@ -97,7 +97,7 @@ fn seed(store: &MemorySessionStore, sub: &str, sid: Option<&str>) -> String {
     let mut user = Map::new();
     user.insert("sub".to_owned(), Value::from(sub));
     data.user = Some(user);
-    data.sid = sid.map(str::to_owned);
+    data.sid = sid.map(Into::into);
     run(store.create(data)).unwrap()
 }
 

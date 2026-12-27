@@ -98,7 +98,7 @@ pub struct ExternalAuthTransient {
 }
 
 /// What [`ExternalProvider::build_authorization_url`] builds from.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 #[non_exhaustive]
 pub struct ExternalAuthorizationUrlInput<'a> {
     /// The callback URL registered with the provider.
@@ -115,8 +115,15 @@ pub struct ExternalAuthorizationUrlInput<'a> {
     pub prompt: Option<&'a str>,
 }
 
+impl std::fmt::Debug for ExternalAuthorizationUrlInput<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExternalAuthorizationUrlInput")
+            .finish_non_exhaustive()
+    }
+}
+
 /// What [`ExternalProvider::fetch_profile`] redeems.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 #[non_exhaustive]
 pub struct ExternalProfileInput<'a> {
     /// The callback's authorization code.
@@ -132,6 +139,13 @@ pub struct ExternalProfileInput<'a> {
     /// provider's issuer, or is missing from a provider that advertises
     /// `authorization_response_iss_parameter_supported`.
     pub iss: Option<&'a str>,
+}
+
+impl std::fmt::Debug for ExternalProfileInput<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExternalProfileInput")
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a connector provides for [`ExternalAuthFlow`](super::ExternalAuthFlow)
