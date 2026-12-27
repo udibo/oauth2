@@ -86,18 +86,6 @@ const manifest = JSON.parse(read("package.json")) as {
 };
 
 describe("release configuration", () => {
-  it("treats a breaking change as a minor while the package is 0.x", () => {
-    const rules = pluginOptions("./scripts/release-commits.ts")
-      .releaseRules as { breaking?: boolean; release: string }[];
-    expect(rules.find((rule) => rule.breaking)?.release).toBe("minor");
-  });
-
-  it("reads a ! in the commit header as a breaking change", () => {
-    expect(pluginOptions("./scripts/release-commits.ts").preset).toBe(
-      "conventionalcommits",
-    );
-  });
-
   it("analyzes only the commits that change the TypeScript package, spec or suite", () => {
     expect(pluginNames).not.toContain("@semantic-release/commit-analyzer");
     expect(pluginNames).not.toContain(

@@ -207,8 +207,9 @@ are immutable, and so are npm versions in practice. If only Git advanced, or if
 JSR published and npm did not, resolve that partial release state deliberately
 before rerunning.
 
-While 0.x, breaking changes increment the minor version under
-[the stability policy](docs/stability.md).
+The main release rules map a breaking header or footer on a shipped change
+to a major version. Keep the previous minor rule on the 0.x maintenance line.
+See [the stability policy](docs/stability.md).
 
 ## Verify the published version
 

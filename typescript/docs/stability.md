@@ -17,10 +17,9 @@ semantic-release from Conventional Commits (see
   migration note, and never lands silently.
 - A **patch** (`0.x.Y`) preserves the public API, subject to the security-fix
   policy below.
-- This is enforced, not just described: `.releaserc.json` maps
-  `{ "breaking": true, "release": "minor" }`, so a `feat!:` commit cuts a minor
-  rather than a major, and a packaging test pins that mapping. Moving to 1.0 is
-  a deliberate decision, not a side effect of a breaking commit.
+- The 0.x release rules map breaking changes to a minor version. Keep that
+  mapping for the 0.x line. The main release configuration switches to a
+  major bump at the coordinated 1.0 cut.
 
 Upgrading from 0.104 or later? [Check which changes affect your
 application](upgrade-to-1.0.md). For 0.103 or earlier, start with

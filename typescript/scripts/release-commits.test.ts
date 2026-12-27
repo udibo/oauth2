@@ -162,7 +162,25 @@ describe("analyzeCommits against a real repository", () => {
     return { hash: git("rev-parse", "HEAD"), message };
   }
 
-  const config = { preset: "conventionalcommits" };
+  const config = readJson<{
+    plugins: [[string, Record<string, unknown>], ...unknown[]];
+  }>(".releaserc.json").plugins[0][1];
+
+  it.each([
+    ["fix!: graduate the package", "major"],
+    [
+      "feat(client): change a default\n\nBREAKING CHANGE: migrate callers",
+      "major",
+    ],
+    ["fix: keep the default", "patch"],
+    ["chore(deps): update runtime", "patch"],
+    ["test: check the default", null],
+  ])("classifies %s with the published-file rules", async (message, level) => {
+    const commits = [commit("typescript/src/change.ts", message)];
+    expect(await analyzeCommits(config, { cwd: dir, logger, commits })).toBe(
+      level,
+    );
+  });
 
   it("releases nothing for a feature that touches only rust/", async () => {
     const commits = [commit("rust/src/lib.rs", "feat: add a rust thing")];
