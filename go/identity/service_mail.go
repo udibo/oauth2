@@ -28,14 +28,14 @@ type MailOptions struct {
 	// with neither set to a process-local limiter of ten per fifteen minutes
 	// per address. Instances behind a load balancer need a limiter over a
 	// shared store.
-	SignInCodeLimiter                              *RateLimiter
+	SignInCodeLimiter                              *DefaultRateLimiter
 	BaseURL                                        string
 	SignInLinkTTL, AccountUnlockTTL                time.Duration
-	SignInLinkLimiter, AccountUnlockLimiter        *RateLimiter
+	SignInLinkLimiter, AccountUnlockLimiter        *DefaultRateLimiter
 	Tokens                                         TokenFlow
 	Deliver                                        func(context.Context, DeliveryMessage) error
 	PasswordResetTTL, EmailVerificationTTL         time.Duration
-	PasswordResetLimiter, EmailVerificationLimiter *RateLimiter
+	PasswordResetLimiter, EmailVerificationLimiter *DefaultRateLimiter
 	RevokeSessions                                 func(context.Context, string) (int, error)
 	OTP                                            *EmailOTP
 }
@@ -119,7 +119,7 @@ func (s *Service[P, U]) RequestPasswordReset(ctx context.Context, email string) 
 	return s.requestByEmail(ctx, email, PurposePasswordReset, "", ttl, m.PasswordResetLimiter, "pwreset:")
 }
 
-func (s *Service[P, U]) requestByEmail(ctx context.Context, email, purpose, binding string, ttl time.Duration, limiter *RateLimiter, prefix string) error {
+func (s *Service[P, U]) requestByEmail(ctx context.Context, email, purpose, binding string, ttl time.Duration, limiter *DefaultRateLimiter, prefix string) error {
 	email = strings.TrimSpace(email)
 	if limiter != nil {
 		if err := s.requireLimit(ctx, limiter, prefix+foldEmail(email), IdentityEvent{Kind: mailFlow(purpose) + ".rate_limited", Email: email}); err != nil {

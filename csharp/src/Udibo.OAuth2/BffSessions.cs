@@ -29,10 +29,30 @@ public sealed record SessionData
         }
     }
     private readonly JsonObject? user;
-    /// <summary>Detached application claims safe to return to the browser.</summary>
-    public JsonObject? User { get => user?.DeepClone().AsObject(); init => user = value?.DeepClone().AsObject(); }
+    private readonly Secret? profileSid;
+    /// <summary>Detached application claims with a provider session identifier redacted.</summary>
+    public JsonObject? User
+    {
+        get => user?.DeepClone().AsObject();
+        init
+        {
+            user = value?.DeepClone().AsObject();
+            profileSid = null;
+            if (user?["sid"] is JsonValue claim && claim.TryGetValue<string>(out var id))
+            {
+                profileSid = new(id);
+                user["sid"] = Secret.Placeholder;
+            }
+        }
+    }
+    internal JsonObject? ProfileForTransport()
+    {
+        var profile = User;
+        if (profileSid is not null) profile!["sid"] = profileSid.Expose();
+        return profile;
+    }
     /// <summary>Verified OpenID Provider session identifier.</summary>
-    public string? Sid { get; init; }
+    public Secret? Sid { get; init; }
     /// <summary>Verified OpenID Provider subject.</summary>
     public string? Subject { get; init; }
     /// <summary>Verified OpenID Provider issuer.</summary>
@@ -62,8 +82,8 @@ public sealed class StoredSessionData
     {
         var result = new JsonObject { ["tokens"] = data.Tokens.ToStored().ExposeJson(), ["createdAt"] = data.CreatedAt.ToUnixTimeMilliseconds(), ["updatedAt"] = data.UpdatedAt.ToUnixTimeMilliseconds() };
         if (data.RefreshToken is { } refresh) result["refreshToken"] = refresh.Expose();
-        if (data.User is { } user) result["user"] = user;
-        if (data.Sid != null) result["sid"] = data.Sid;
+        if (data.ProfileForTransport() is { } user) result["user"] = user;
+        if (data.Sid is not null) result["sid"] = data.Sid.Expose();
         if (data.Subject != null) result["sub"] = data.Subject;
         if (data.Issuer != null) result["iss"] = data.Issuer;
         return result;
@@ -90,7 +110,7 @@ public sealed class StoredSessionData
             User = value["user"]?.AsObject(),
             Subject = Optional("sub"),
             Issuer = Optional("iss"),
-            Sid = Optional("sid"),
+            Sid = Optional("sid") is { } sid ? new(sid) : null,
             RefreshToken = Optional("refreshToken") is { } refresh ? new(refresh) : null
         });
     }

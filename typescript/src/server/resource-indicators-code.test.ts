@@ -736,6 +736,48 @@ describe("refresh with resourceIndicators", () => {
     expect(f.policy).toHaveBeenCalledOnce();
   });
 
+  it("keeps the consented refresh grant separate from the access scope", async () => {
+    const f = await fixture();
+    const issued = await (
+      await f.exchange(await f.issueCode([RESOURCE], { scope: "read write" }))
+    ).json();
+    const refreshExpiry = vi.spyOn(f.tokenPolicy, "refreshTokenExpiresAt");
+    const accessExpiry = vi.spyOn(f.tokenPolicy, "accessTokenExpiresAt");
+    const narrowed = await (
+      await f.refresh(issued.refresh_token, [], { scope: "read" })
+    ).json();
+    expect(narrowed.scope).toBe("read");
+    expect(refreshExpiry.mock.lastCall?.[2]?.toString()).toBe("read write");
+    expect(accessExpiry.mock.lastCall?.[2]?.toString()).toBe("read");
+    expect((await f.introspect(narrowed.access_token)).scope).toBe("read");
+    expect((await f.introspect(narrowed.refresh_token)).scope).toBe(
+      "read write",
+    );
+    const bad = await f.refresh(narrowed.refresh_token, [], { scope: "admin" });
+    expect((await bad.json()).error).toBe("invalid_scope");
+    const restored = await (await f.refresh(narrowed.refresh_token)).json();
+    expect(restored.scope).toBe("read write");
+    const policy = vi.spyOn(f.tokenPolicy, "acceptedScope");
+    policy.mockResolvedValueOnce({
+      kind: "grant",
+      scope: new Scope("read write"),
+    });
+    expect(
+      (
+        await (
+          await f.refresh(restored.refresh_token, [], { scope: "read" })
+        ).json()
+      ).error,
+    ).toBe("invalid_scope");
+    policy.mockResolvedValueOnce({ kind: "reject" });
+    expect((await (await f.refresh(restored.refresh_token)).json()).error).toBe(
+      "invalid_scope",
+    );
+    policy.mockResolvedValueOnce({ kind: "grant", scope: new Scope("read") });
+    const reduced = await (await f.refresh(restored.refresh_token)).json();
+    expect(reduced.scope).toBe("read");
+  });
+
   it("narrows scope without losing the binding", async () => {
     const f = await fixture();
     const issued = await issueTokens(f);

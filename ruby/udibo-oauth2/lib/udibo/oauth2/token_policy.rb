@@ -9,23 +9,29 @@ module Udibo
     class TokenPolicy
       # Set positive lifetimes in seconds. An absent maximum leaves the family uncapped.
       # @example
-      #   Udibo::OAuth2::TokenPolicy.new(access_token_lifetime: 900)
-      def initialize(clock: Clock.new, access_token_lifetime: 3600, refresh_token_lifetime: 1_209_600,
-                     refresh_token_max_lifetime: nil)
-        [access_token_lifetime, refresh_token_lifetime, refresh_token_max_lifetime].each do |seconds|
+      #   Udibo::OAuth2::TokenPolicy.new(access_token_lifetime_seconds: 900)
+      def initialize(clock: Clock.new, access_token_lifetime_seconds: 3600, refresh_token_lifetime_seconds: 1_209_600,
+                     refresh_token_max_lifetime_seconds: nil, **removed)
+        unless removed.empty?
+          raise ArgumentError,
+                "unknown keyword. Use access_token_lifetime_seconds:, refresh_token_lifetime_seconds:, " \
+                "refresh_token_max_lifetime_seconds:"
+        end
+
+        [access_token_lifetime_seconds, refresh_token_lifetime_seconds, refresh_token_max_lifetime_seconds].each do |seconds|
           next if seconds.is_a?(Integer) && seconds.positive?
-          next if seconds.nil? && access_token_lifetime && refresh_token_lifetime
+          next if seconds.nil? && access_token_lifetime_seconds && refresh_token_lifetime_seconds
 
           raise ArgumentError, "invalid token lifetime"
         end
-        if refresh_token_max_lifetime && refresh_token_lifetime > refresh_token_max_lifetime
+        if refresh_token_max_lifetime_seconds && refresh_token_lifetime_seconds > refresh_token_max_lifetime_seconds
           raise ArgumentError, "refresh token lifetime exceeds family maximum"
         end
 
         @clock = clock
-        @access = access_token_lifetime
-        @refresh = refresh_token_lifetime
-        @maximum = refresh_token_max_lifetime
+        @access = access_token_lifetime_seconds
+        @refresh = refresh_token_lifetime_seconds
+        @maximum = refresh_token_max_lifetime_seconds
         freeze
       end
 
@@ -54,7 +60,7 @@ module Udibo
 
       # Anchor the family's maximum lifetime to initial issuance across rotations.
       # @example
-      #   policy = Udibo::OAuth2::TokenPolicy.new(refresh_token_max_lifetime: 2_592_000)
+      #   policy = Udibo::OAuth2::TokenPolicy.new(refresh_token_max_lifetime_seconds: 2_592_000)
       #   policy.refresh_token_family_expires_at(client: Data.define(:id).new("app"), family_created_at: Time.at(0))
       def refresh_token_family_expires_at(client:, family_created_at:, user: nil, scope: nil)
         maximum = @maximum

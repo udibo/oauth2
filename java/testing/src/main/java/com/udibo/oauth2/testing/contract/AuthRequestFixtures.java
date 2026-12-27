@@ -115,10 +115,10 @@ final class AuthRequestFixtures {
     return winners;
   }
 
-  static <C extends Client, U extends User> List<String> live(
-      TokenStore<C, U> store, List<Token<C, U>> tokens) throws Exception {
+  static <TClient extends Client, TUser extends User> List<String> live(
+      TokenStore<TClient, TUser> store, List<Token<TClient, TUser>> tokens) throws Exception {
     List<String> found = new ArrayList<>();
-    for (Token<C, U> token : tokens) {
+    for (Token<TClient, TUser> token : tokens) {
       if (store.getToken(token.accessToken().expose()) != null) {
         found.add(token.accessToken().expose());
       }

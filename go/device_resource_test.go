@@ -5,13 +5,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/udibo/oauth2/go"
 )
 
 func TestDeviceAuthorizationRefusesResourceItCannotBind(t *testing.T) {
 	store, _, now := memoryFixture(t)
-	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Clock: now, Clients: &deviceClients{}, Tokens: store, DeviceCodes: store, ResourcePolicy: func(context.Context, oauth2.GrantSubject, string, oauth2.GrantType) (bool, error) { return true, nil }}, DeviceCode: &oauth2.DeviceCodeGrant{VerificationURI: "https://issuer.example/verify"}})
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Clock: now, Clients: &deviceClients{}, Tokens: store, DeviceCodes: store, ResourcePolicy: func(context.Context, oauth2.GrantSubject, string, oauth2.GrantType) (bool, error) { return true, nil }}, DeviceCode: &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: "https://issuer.example/verify"}})
 	if err != nil {
 		t.Fatal(err)
 	}

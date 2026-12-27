@@ -209,7 +209,7 @@ async function createExchangingGrant() {
     userCode: new Secret("EXCH-1234"),
     expiresAt: new Date(Date.now() + 300000),
     client: testClient,
-    interval: 0,
+    intervalSeconds: 0,
     authorized: true,
     user: testUser,
   });
@@ -242,7 +242,7 @@ async function createApprovedGrant(options: {
     userCode: new Secret("SCOP-1234"),
     expiresAt: new Date(Date.now() + 300000),
     client: testClient,
-    interval: options.interval ?? 0,
+    intervalSeconds: options.interval ?? 0,
     authorized: true,
     user: testUser,
     ...(options.scope === ""
@@ -439,6 +439,41 @@ describe("DeviceAuthorizationGrant", () => {
   });
 
   describe("initiateDeviceAuthorization", () => {
+    it("requires intervalSeconds before issuing a code", async () => {
+      const { grant, deviceAuthorizationService } = await createTestGrant();
+      Object.assign(deviceAuthorizationService, { intervalSeconds: NaN });
+      await expect(
+        grant.initiateDeviceAuthorization(testClient, servicesOf(grant)),
+      ).rejects.toThrow("Expected finite intervalSeconds");
+      Object.assign(deviceAuthorizationService, { interval: 5 });
+      await expect(
+        grant.initiateDeviceAuthorization(testClient, servicesOf(grant)),
+      ).rejects.toThrow("Use intervalSeconds instead of interval");
+    });
+
+    it("rejects a corrupt polling interval before releasing a token", async () => {
+      const { grant, clientService, deviceAuthorizationService } =
+        await createTestGrant();
+      await clientService.add(testClient, "secret", testUser.id);
+      await deviceAuthorizationService.save({
+        deviceCode: new Secret("corrupt-code"),
+        userCode: new Secret("ABCD-5678"),
+        expiresAt: new Date(Date.now() + 60000),
+        client: testClient,
+        intervalSeconds: NaN,
+      });
+      await expect(
+        exchangeToken(
+          grant,
+          tokenRequest({
+            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+            device_code: "corrupt-code",
+          }),
+          testClient,
+        ),
+      ).rejects.toThrow("Expected finite intervalSeconds");
+    });
+
     it("should create device authorization with device_code and user_code", async () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
@@ -452,7 +487,7 @@ describe("DeviceAuthorizationGrant", () => {
       expect(typeof authorization.userCode.expose()).toBe("string");
       expect(authorization.client.id).toBe(testClient.id);
       expect(typeof authorization.expiresAt).toBe("object");
-      expect(authorization.interval).toBe(5);
+      expect(authorization.intervalSeconds).toBe(5);
     });
 
     it("should include scope when provided", async () => {
@@ -540,7 +575,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-5678"),
         expiresAt: new Date(time.now),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
       });
 
       await rejection(
@@ -568,7 +603,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() - 1000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
       };
       await deviceAuthorizationService.save(authorization);
 
@@ -603,7 +638,7 @@ describe("DeviceAuthorizationGrant", () => {
           userCode: new Secret("WXYZ-9876"),
           expiresAt,
           client: otherClient,
-          interval: 5,
+          intervalSeconds: 5,
         });
         return { grant, deviceAuthorizationService };
       }
@@ -669,7 +704,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: false,
       };
       await deviceAuthorizationService.save(authorization);
@@ -696,7 +731,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: false,
       };
       await deviceAuthorizationService.save(authorization);
@@ -729,7 +764,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         denied: true,
       };
       await deviceAuthorizationService.save(authorization);
@@ -760,7 +795,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         lastPolled: new Date(),
       };
       await deviceAuthorizationService.save(authorization);
@@ -778,7 +813,7 @@ describe("DeviceAuthorizationGrant", () => {
 
       const updated =
         await deviceAuthorizationService.getByDeviceCode("interval-increase");
-      expect(updated?.interval).toBe(10);
+      expect(updated?.intervalSeconds).toBe(10);
     });
 
     it("refuses with invalid_grant when a concurrent poll consumes the device code while the poll time is being recorded", async () => {
@@ -792,7 +827,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
       });
 
       await rejection(
@@ -821,7 +856,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         lastPolled: new Date(),
       });
 
@@ -850,7 +885,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
       });
 
       const error = await rejection(() =>
@@ -875,7 +910,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
       });
 
       const error = await rejection(() =>
@@ -904,7 +939,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: true,
         user: testUser,
       });
@@ -931,7 +966,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         denied: true,
       });
 
@@ -1137,7 +1172,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: true,
         user: testUser,
         scope: new Scope("read write"),
@@ -1167,7 +1202,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: true,
         user: testUser,
       };
@@ -1194,7 +1229,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: true,
         user: testUser,
       };
@@ -1244,7 +1279,7 @@ describe("DeviceAuthorizationGrant", () => {
         userCode: new Secret("ABCD-1234"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
-        interval: 5,
+        intervalSeconds: 5,
         authorized: true,
         user: testUser,
       };

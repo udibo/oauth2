@@ -52,10 +52,10 @@ import org.jspecify.annotations.Nullable;
  * client pointed at the default {@code http://localhost} issuer an HTTPS issuer instead, or use
  * {@code http://127.0.0.1} with {@code allowLoopbackHttp}.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class MemoryAuthorizationServer<C extends Client, U extends User> {
+public final class MemoryAuthorizationServer<TClient extends Client, TUser extends User> {
   private static final List<AuthorizationServerEndpoint> OAUTH2_ENDPOINTS =
       List.of(
           AuthorizationServerEndpoint.TOKEN,
@@ -74,43 +74,44 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
    * @param authorizationCodeService the authorization codes
    * @param deviceAuthorizationService the device codes
    * @param userService the users
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public record Services<C extends Client, U extends User>(
-      MemoryClientService<C, U> clientService,
-      MemoryTokenStore<C, U> tokenService,
-      TokenPolicy<C, U> tokenPolicy,
-      TokenGenerator<C, U> tokenGenerator,
-      MemoryAuthorizationCodeService<C, U> authorizationCodeService,
-      MemoryDeviceAuthorizationService<C, U> deviceAuthorizationService,
-      MemoryUserService<U> userService)
-      implements AuthorizationCodeGrantServices<C, U>,
-          RefreshTokenGrantServices<C, U>,
-          PasswordGrantServices<C, U>,
-          DeviceAuthorizationGrantServices<C, U> {}
+  public record Services<TClient extends Client, TUser extends User>(
+      MemoryClientService<TClient, TUser> clientService,
+      MemoryTokenStore<TClient, TUser> tokenService,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator,
+      MemoryAuthorizationCodeService<TClient, TUser> authorizationCodeService,
+      MemoryDeviceAuthorizationService<TClient, TUser> deviceAuthorizationService,
+      MemoryUserService<TUser> userService)
+      implements AuthorizationCodeGrantServices<TClient, TUser>,
+          RefreshTokenGrantServices<TClient, TUser>,
+          PasswordGrantServices<TClient, TUser>,
+          DeviceAuthorizationGrantServices<TClient, TUser> {}
 
   /**
    * How {@link #authorize(String, AuthorizeOptions)} signs the request in.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class AuthorizeOptions<C extends Client, U extends User> {
-    private @Nullable U user;
-    private @Nullable UserAuthenticator<C, U> authenticator;
-    private @Nullable ConsentHandler<C, U> consent;
+  public static final class AuthorizeOptions<TClient extends Client, TUser extends User> {
+    private @Nullable TUser user;
+    private @Nullable UserAuthenticator<TClient, TUser> authenticator;
+    private @Nullable ConsentHandler<TClient, TUser> consent;
 
     private AuthorizeOptions() {}
 
     /**
      * Signs in as the first seeded user, with consent implied.
      *
-     * @param <C> the application's client type
-     * @param <U> the application's user type
+     * @param <TClient> the application's client type
+     * @param <TUser> the application's user type
      * @return options to customize
      */
-    public static <C extends Client, U extends User> AuthorizeOptions<C, U> defaults() {
+    public static <TClient extends Client, TUser extends User>
+        AuthorizeOptions<TClient, TUser> defaults() {
       return new AuthorizeOptions<>();
     }
 
@@ -120,7 +121,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the user
      * @return these options
      */
-    public AuthorizeOptions<C, U> user(U value) {
+    public AuthorizeOptions<TClient, TUser> user(TUser value) {
       user = Objects.requireNonNull(value, "user");
       return this;
     }
@@ -131,7 +132,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the authenticator
      * @return these options
      */
-    public AuthorizeOptions<C, U> authenticator(UserAuthenticator<C, U> value) {
+    public AuthorizeOptions<TClient, TUser> authenticator(UserAuthenticator<TClient, TUser> value) {
       authenticator = Objects.requireNonNull(value, "authenticator");
       return this;
     }
@@ -142,23 +143,24 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the consent handler
      * @return these options
      */
-    public AuthorizeOptions<C, U> consent(ConsentHandler<C, U> value) {
+    public AuthorizeOptions<TClient, TUser> consent(ConsentHandler<TClient, TUser> value) {
       consent = Objects.requireNonNull(value, "consent");
       return this;
     }
   }
 
-  private record UserSeed<U>(U user, Secret password) {}
+  private record UserSeed<TUser>(TUser user, Secret password) {}
 
-  private record ClientSeed<C>(C client, @Nullable Secret secret, @Nullable String ownerUserId) {}
+  private record ClientSeed<TClient>(
+      TClient client, @Nullable Secret secret, @Nullable String ownerUserId) {}
 
   /**
    * Builds a {@link MemoryAuthorizationServer}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private String issuer = "http://localhost";
     private Clock clock = Clock.systemUTC();
     private final Map<AuthorizationServerEndpoint, String> endpoints =
@@ -171,10 +173,10 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
     private boolean refreshToken = true;
     private boolean password;
     private boolean deviceCode = true;
-    private final List<UserSeed<U>> users = new ArrayList<>();
-    private final List<ClientSeed<C>> clients = new ArrayList<>();
-    private @Nullable TokenPolicy<C, U> tokenPolicy;
-    private @Nullable TokenGenerator<C, U> tokenGenerator;
+    private final List<UserSeed<TUser>> users = new ArrayList<>();
+    private final List<ClientSeed<TClient>> clients = new ArrayList<>();
+    private @Nullable TokenPolicy<TClient, TUser> tokenPolicy;
+    private @Nullable TokenGenerator<TClient, TUser> tokenGenerator;
 
     private Builder() {}
 
@@ -184,7 +186,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the issuer
      * @return this builder
      */
-    public Builder<C, U> issuer(String value) {
+    public Builder<TClient, TUser> issuer(String value) {
       issuer = Objects.requireNonNull(value, "issuer");
       return this;
     }
@@ -196,7 +198,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -208,7 +210,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param url its URL
      * @return this builder
      */
-    public Builder<C, U> endpoint(AuthorizationServerEndpoint endpoint, String url) {
+    public Builder<TClient, TUser> endpoint(AuthorizationServerEndpoint endpoint, String url) {
       endpoints.put(
           Objects.requireNonNull(endpoint, "endpoint"), Objects.requireNonNull(url, "url"));
       return this;
@@ -220,7 +222,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the verification URI
      * @return this builder
      */
-    public Builder<C, U> verificationUri(String value) {
+    public Builder<TClient, TUser> verificationUri(String value) {
       verificationUri = Objects.requireNonNull(value, "verificationUri");
       return this;
     }
@@ -231,7 +233,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the scopes
      * @return this builder
      */
-    public Builder<C, U> scopesSupported(List<String> value) {
+    public Builder<TClient, TUser> scopesSupported(List<String> value) {
       scopesSupported = List.copyOf(value);
       return this;
     }
@@ -242,7 +244,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the realm
      * @return this builder
      */
-    public Builder<C, U> realm(String value) {
+    public Builder<TClient, TUser> realm(String value) {
       realm = Objects.requireNonNull(value, "realm");
       return this;
     }
@@ -253,7 +255,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value whether to enable it
      * @return this builder
      */
-    public Builder<C, U> authorizationCode(boolean value) {
+    public Builder<TClient, TUser> authorizationCode(boolean value) {
       authorizationCode = value;
       return this;
     }
@@ -264,7 +266,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value whether to enable it
      * @return this builder
      */
-    public Builder<C, U> clientCredentials(boolean value) {
+    public Builder<TClient, TUser> clientCredentials(boolean value) {
       clientCredentials = value;
       return this;
     }
@@ -275,7 +277,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value whether to enable it
      * @return this builder
      */
-    public Builder<C, U> refreshToken(boolean value) {
+    public Builder<TClient, TUser> refreshToken(boolean value) {
       refreshToken = value;
       return this;
     }
@@ -286,7 +288,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value whether to enable it
      * @return this builder
      */
-    public Builder<C, U> password(boolean value) {
+    public Builder<TClient, TUser> password(boolean value) {
       password = value;
       return this;
     }
@@ -297,7 +299,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value whether to enable it
      * @return this builder
      */
-    public Builder<C, U> deviceCode(boolean value) {
+    public Builder<TClient, TUser> deviceCode(boolean value) {
       deviceCode = value;
       return this;
     }
@@ -310,7 +312,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @return this builder
      * @throws IllegalArgumentException when the user has no username
      */
-    public Builder<C, U> user(U user, Secret userPassword) {
+    public Builder<TClient, TUser> user(TUser user, Secret userPassword) {
       usernameOf(user);
       users.add(new UserSeed<>(user, Objects.requireNonNull(userPassword, "password")));
       return this;
@@ -324,7 +326,8 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param ownerUserId the user its client credentials tokens act for, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> client(C client, @Nullable Secret secret, @Nullable String ownerUserId) {
+    public Builder<TClient, TUser> client(
+        TClient client, @Nullable Secret secret, @Nullable String ownerUserId) {
       clients.add(new ClientSeed<>(Objects.requireNonNull(client, "client"), secret, ownerUserId));
       return this;
     }
@@ -335,7 +338,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the policy
      * @return this builder
      */
-    public Builder<C, U> tokenPolicy(TokenPolicy<C, U> value) {
+    public Builder<TClient, TUser> tokenPolicy(TokenPolicy<TClient, TUser> value) {
       tokenPolicy = Objects.requireNonNull(value, "tokenPolicy");
       return this;
     }
@@ -346,7 +349,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      * @param value the generator
      * @return this builder
      */
-    public Builder<C, U> tokenGenerator(TokenGenerator<C, U> value) {
+    public Builder<TClient, TUser> tokenGenerator(TokenGenerator<TClient, TUser> value) {
       tokenGenerator = Objects.requireNonNull(value, "tokenGenerator");
       return this;
     }
@@ -356,36 +359,36 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
      *
      * @return the harness
      */
-    public MemoryAuthorizationServer<C, U> build() {
+    public MemoryAuthorizationServer<TClient, TUser> build() {
       return new MemoryAuthorizationServer<>(this);
     }
   }
 
-  private final AuthorizationServer<C, U, Services<C, U>> server;
-  private final Services<C, U> services;
-  private final AtomicReference<@Nullable U> defaultUser = new AtomicReference<>();
+  private final AuthorizationServer<TClient, TUser, Services<TClient, TUser>> server;
+  private final Services<TClient, TUser> services;
+  private final AtomicReference<@Nullable TUser> defaultUser = new AtomicReference<>();
 
-  private MemoryAuthorizationServer(Builder<C, U> b) {
-    MemoryUserService<U> userService = MemoryUserService.create();
-    MemoryClientService<C, U> clientService = MemoryClientService.create(userService);
-    MemoryAuthorizationCodeService<C, U> codes =
+  private MemoryAuthorizationServer(Builder<TClient, TUser> b) {
+    MemoryUserService<TUser> userService = MemoryUserService.create();
+    MemoryClientService<TClient, TUser> clientService = MemoryClientService.create(userService);
+    MemoryAuthorizationCodeService<TClient, TUser> codes =
         MemoryAuthorizationCodeService.create(b.clock, AuthorizationCodeService.DEFAULT_LIFETIME);
-    MemoryDeviceAuthorizationService<C, U> devices =
+    MemoryDeviceAuthorizationService<TClient, TUser> devices =
         MemoryDeviceAuthorizationService.create(
             b.clock,
             DeviceAuthorizationService.DEFAULT_LIFETIME,
             DeviceAuthorizationService.DEFAULT_INTERVAL);
-    MemoryTokenStore<C, U> tokens = MemoryTokenStore.create(codes, devices, b.clock);
-    TokenPolicy<C, U> policy =
+    MemoryTokenStore<TClient, TUser> tokens = MemoryTokenStore.create(codes, devices, b.clock);
+    TokenPolicy<TClient, TUser> policy =
         b.tokenPolicy != null
             ? b.tokenPolicy
-            : DefaultTokenPolicy.<C, U>builder().clock(b.clock).build();
-    TokenGenerator<C, U> generator =
+            : DefaultTokenPolicy.<TClient, TUser>builder().clock(b.clock).build();
+    TokenGenerator<TClient, TUser> generator =
         b.tokenGenerator != null ? b.tokenGenerator : TokenGenerator.opaque();
     services =
         new Services<>(clientService, tokens, policy, generator, codes, devices, userService);
 
-    AuthorizationServerContext.Builder<Services<C, U>> context =
+    AuthorizationServerContext.Builder<Services<TClient, TUser>> context =
         AuthorizationServerContext.builder(services)
             .issuer(b.issuer)
             .verificationUri(b.verificationUri != null ? b.verificationUri : b.issuer + "/device");
@@ -395,28 +398,32 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
     for (Map.Entry<AuthorizationServerEndpoint, String> url : b.endpoints.entrySet()) {
       context.endpoint(url.getKey(), url.getValue());
     }
-    AuthorizationServer.Builder<C, U, Services<C, U>> builder =
-        AuthorizationServer.<C, U, Services<C, U>>builder(context.build()).clock(b.clock);
+    AuthorizationServer.Builder<TClient, TUser, Services<TClient, TUser>> builder =
+        AuthorizationServer.<TClient, TUser, Services<TClient, TUser>>builder(context.build())
+            .clock(b.clock);
     if (b.authorizationCode) {
       builder.grant(
-          AuthorizationCodeGrant.<C, U>builder()
+          AuthorizationCodeGrant.<TClient, TUser>builder()
               .clock(b.clock)
               .allowRefreshToken(b.refreshToken)
               .build());
     }
     if (b.clientCredentials) {
-      builder.grant(ClientCredentialsGrant.<C, U>builder().clock(b.clock).build());
+      builder.grant(ClientCredentialsGrant.<TClient, TUser>builder().clock(b.clock).build());
     }
     if (b.refreshToken) {
-      builder.grant(RefreshTokenGrant.<C, U>builder().clock(b.clock).build());
+      builder.grant(RefreshTokenGrant.<TClient, TUser>builder().clock(b.clock).build());
     }
     if (b.password) {
       builder.grant(
-          PasswordGrant.<C, U>builder().clock(b.clock).allowRefreshToken(b.refreshToken).build());
+          PasswordGrant.<TClient, TUser>builder()
+              .clock(b.clock)
+              .allowRefreshToken(b.refreshToken)
+              .build());
     }
     if (b.deviceCode) {
       builder.grant(
-          DeviceAuthorizationGrant.<C, U>builder()
+          DeviceAuthorizationGrant.<TClient, TUser>builder()
               .clock(b.clock)
               .allowRefreshToken(b.refreshToken)
               .build());
@@ -428,10 +435,10 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
       builder.realm(b.realm);
     }
     server = builder.build();
-    for (UserSeed<U> seed : b.users) {
+    for (UserSeed<TUser> seed : b.users) {
       addUser(seed.user(), seed.password());
     }
-    for (ClientSeed<C> seed : b.clients) {
+    for (ClientSeed<TClient> seed : b.clients) {
       addClient(seed.client(), seed.secret(), seed.ownerUserId());
     }
   }
@@ -446,11 +453,11 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
   /**
    * Starts building a harness.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return a builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -459,7 +466,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
    *
    * @return the server
    */
-  public AuthorizationServer<C, U, Services<C, U>> server() {
+  public AuthorizationServer<TClient, TUser, Services<TClient, TUser>> server() {
     return server;
   }
 
@@ -468,7 +475,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
    *
    * @return the services
    */
-  public Services<C, U> services() {
+  public Services<TClient, TUser> services() {
     return services;
   }
 
@@ -506,11 +513,11 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
    * @throws IllegalStateException when the options name no user and none has been seeded
    * @throws InterruptedException when the thread is interrupted
    */
-  public HttpResponse authorize(String url, AuthorizeOptions<C, U> options)
+  public HttpResponse authorize(String url, AuthorizeOptions<TClient, TUser> options)
       throws InterruptedException {
-    UserAuthenticator<C, U> authenticator = options.authenticator;
+    UserAuthenticator<TClient, TUser> authenticator = options.authenticator;
     if (authenticator == null) {
-      U user = options.user != null ? options.user : defaultUser.get();
+      TUser user = options.user != null ? options.user : defaultUser.get();
       if (user == null) {
         throw new IllegalStateException(
             "authorize() has no user to authenticate as: seed a user, or pass user or"
@@ -530,7 +537,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
    * @param userPassword its password
    * @throws IllegalArgumentException when the user has no username
    */
-  public void addUser(U user, Secret userPassword) {
+  public void addUser(TUser user, Secret userPassword) {
     services.userService().register(user, usernameOf(user), userPassword);
     defaultUser.compareAndSet(null, user);
   }
@@ -542,7 +549,7 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
    * @param secret its secret, or {@code null} for a public client
    * @param ownerUserId the user its client credentials tokens act for, or {@code null}
    */
-  public void addClient(C client, @Nullable Secret secret, @Nullable String ownerUserId) {
+  public void addClient(TClient client, @Nullable Secret secret, @Nullable String ownerUserId) {
     services.clientService().register(client, secret, ownerUserId);
   }
 }

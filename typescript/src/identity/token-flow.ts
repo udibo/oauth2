@@ -12,6 +12,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { randomToken } from "../utils/crypto.ts";
@@ -54,11 +55,11 @@ export interface TokenFlowRecord {
    */
   data?: Record<string, unknown>;
   /** Expiry, epoch ms. */
-  expiresAt: number;
+  expiresAtMs: number;
   /** When consumed (epoch ms), or `undefined` while still usable. */
-  consumedAt?: number;
+  consumedAtMs?: number;
   /** Created, epoch ms. */
-  createdAt: number;
+  createdAtMs: number;
 }
 
 /** App-owned persistence for {@link TokenFlowService}, keyed by `tokenHash`. */
@@ -78,7 +79,7 @@ export interface TokenFlowStore {
    */
   get(tokenHash: string): Promise<TokenFlowRecord | null>;
   /**
-   * Atomically claim a record as consumed (single-use): stamp `consumedAt` and
+   * Atomically claim a record as consumed (single-use): stamp `consumedAtMs` and
    * return `true` only when the record existed and was still unconsumed
    * (`UPDATE … SET consumed_at = $now WHERE token_hash = $hash AND consumed_at
    * IS NULL`, checking the row count). Return `false` without changing anything
@@ -141,7 +142,7 @@ export interface CreatedToken {
    */
   token: Secret;
   /** When the token expires, epoch ms. */
-  expiresAt: number;
+  expiresAtMs: number;
 }
 
 /** The result of validating/consuming a token. */
@@ -222,15 +223,15 @@ export class TokenFlowService {
       purpose: opts.purpose,
       subject: opts.subject,
       data: opts.data,
-      expiresAt,
-      createdAt: now,
+      expiresAtMs: expiresAt,
+      createdAtMs: now,
     };
     if (opts.invalidateExisting) {
       await this.#store.replacePending(record);
     } else {
       await this.#store.save(record);
     }
-    return { token: new Secret(token), expiresAt };
+    return { token: new Secret(token), expiresAtMs: expiresAt };
   }
 
   /**
@@ -287,8 +288,12 @@ export class TokenFlowService {
 
   #statusOf(record: TokenFlowRecord | null, purpose: string): TokenStatus {
     if (!record || record.purpose !== purpose) return { status: "invalid" };
-    if (record.consumedAt !== undefined) return { status: "consumed" };
-    if (record.expiresAt <= this.#clock.now()) return { status: "expired" };
+    rejectLegacyTime(record, "expiresAt", "Ms");
+    if (!Number.isFinite(record.expiresAtMs))
+      throw new TypeError("Expected finite expiresAtMs");
+    rejectLegacyTime(record, "consumedAt", "Ms");
+    if (record.consumedAtMs !== undefined) return { status: "consumed" };
+    if (record.expiresAtMs <= this.#clock.now()) return { status: "expired" };
     return { status: "valid", subject: record.subject, data: record.data };
   }
 }
@@ -301,7 +306,7 @@ export class TokenFlowService {
  * {@link TokenFlowService.inspect} can still answer `consumed`, and no sweep
  * ever removes it, so the map grows by one entry per token minted. That is
  * fine for a fixture and wrong in a database-backed port — give the rows a TTL
- * or a purge job that drops records already past `expiresAt`. Purge only
+ * or a purge job that drops records already past `expiresAtMs`. Purge only
  * records that are *also* consumed: dropping an expired-but-unconsumed record
  * collapses `expired` into `invalid` and loses the distinction `inspect`
  * reports.
@@ -323,10 +328,10 @@ export class MemoryTokenFlowStore implements TokenFlowStore {
   /** Claim the record if still unconsumed; `false` when unknown or already spent. */
   markConsumed(tokenHash: string, consumedAt: number): Promise<boolean> {
     const record = this.#byHash.get(tokenHash);
-    if (!record || record.consumedAt !== undefined) {
+    if (!record || record.consumedAtMs !== undefined) {
       return Promise.resolve(false);
     }
-    record.consumedAt = consumedAt;
+    record.consumedAtMs = consumedAt;
     return Promise.resolve(true);
   }
 
@@ -355,7 +360,7 @@ export class MemoryTokenFlowStore implements TokenFlowStore {
       if (
         record.purpose === purpose &&
         record.subject === subject &&
-        record.consumedAt === undefined
+        record.consumedAtMs === undefined
       ) {
         this.#byHash.delete(hash);
       }

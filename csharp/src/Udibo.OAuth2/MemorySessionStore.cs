@@ -51,17 +51,17 @@ public sealed record LogoutCriteria
     public LogoutCriteria(string? subject = null, string? sid = null)
     {
         if (subject is null && sid is null || subject is { Length: 0 } || sid is { Length: 0 }) throw new ArgumentException("Expected a logout subject or session ID.");
-        Subject = subject; Sid = sid;
+        Subject = subject; Sid = sid is null ? null : new(sid);
     }
     /// <summary>OpenID Provider subject.</summary>
     public string? Subject { get; }
     /// <summary>OpenID Provider session identifier.</summary>
-    public string? Sid { get; }
+    public Secret? Sid { get; }
     /// <summary>Match the provider session, or a subject when the session lacks an ID or the provider logs out the entire subject.</summary>
     public bool Matches(SessionData data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (Sid != null && data.Sid != null) return Sid == data.Sid;
+        if (Sid is not null && data.Sid is not null) return Sid.Matches(data.Sid);
         return Subject != null && data.Subject == Subject;
     }
 }

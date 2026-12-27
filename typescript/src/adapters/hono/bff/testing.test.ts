@@ -179,7 +179,7 @@ describe("forceTokenExpiry", () => {
     const aged = await forceTokenExpiry(bff, cookie);
     const sessionAfterAging = await readTestSession(bff, aged);
     expect(
-      sessionAfterAging!.tokens.accessTokenExpiresAt! < Date.now(),
+      sessionAfterAging!.tokens.accessTokenExpiresAtMs! < Date.now(),
     ).toStrictEqual(true);
 
     const app = new Hono();

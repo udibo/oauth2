@@ -110,7 +110,7 @@ export function runDeviceAuthorizationServiceContractTests<
           userCode: Secret.from(await deviceService.generateUserCode(client)),
           expiresAt: await deviceService.expiresAt(client),
           client,
-          interval: deviceService.interval,
+          intervalSeconds: deviceService.intervalSeconds,
         };
       }
 
@@ -195,7 +195,7 @@ export function runDeviceAuthorizationServiceContractTests<
         await deviceService.save(auth);
         const updated = await deviceService.updateLastPolled(
           deviceAuthorizationKey(auth),
-          auth.interval,
+          auth.intervalSeconds,
         );
         assert(updated.lastPolled instanceof Date);
         const refetched = await deviceService.getByDeviceCode(
@@ -557,13 +557,13 @@ export function runDeviceAuthorizationServiceContractTests<
 
       it("updateLastPolled by device code stores the interval it is given [contract:device-authorization-service/updatelastpolled-by-device-code]", async () => {
         const { auth, byDeviceCode } = await saveDeviceAuth();
-        const slower = byDeviceCode.interval + 5;
+        const slower = byDeviceCode.intervalSeconds + 5;
         const updated = await deviceService.updateLastPolled(
           deviceAuthorizationKey(byDeviceCode),
           slower,
         );
         assert(updated.lastPolled instanceof Date);
-        expect(updated.interval).toBe(slower);
+        expect(updated.intervalSeconds).toBe(slower);
         const refetched = await deviceService.getByDeviceCode(
           auth.deviceCode.expose(),
         );
@@ -572,7 +572,7 @@ export function runDeviceAuthorizationServiceContractTests<
           "the poll time must be visible to the next read",
         );
         expect(
-          refetched.interval,
+          refetched.intervalSeconds,
           "a slow_down raises the interval the next poll is held to",
         ).toBe(slower);
       });

@@ -40,6 +40,7 @@ type GrantRequest struct {
 	// validated token parameters. Direct grant callers may omit Request.
 	Request        *http.Request
 	parsedScope    *Scope
+	supported      Scope
 	prepareIDToken func(*Token) error
 	Form           url.Values
 	Confirmation   *Confirmation
@@ -283,14 +284,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if s.DeviceCodes == nil || safeEndpoint(v.VerificationURI, o.AllowLoopbackHTTP) != nil {
 			return nil, errors.New("device grant requires an atomic store and a verification URI")
 		}
-		if v.Lifetime == 0 {
-			v.Lifetime = 30 * time.Minute
-		}
 		if v.Interval == 0 {
 			v.Interval = 5 * time.Second
 		}
 		if v.Lifetime < time.Second || v.Interval < time.Second || v.Lifetime%time.Second != 0 || v.Interval%time.Second != 0 {
-			return nil, errors.New("device lifetime and interval require positive whole seconds")
+			return nil, errors.New("set DeviceCodeGrant.Lifetime and Interval to positive whole seconds (use 30*time.Minute for the former lifetime default)")
 		}
 		server.options.DeviceCode = &v
 		server.grants[v.GrantType()] = v
@@ -578,6 +576,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		} else if client.Registration.RequireDPoP {
 			return nil, oauthFailure("invalid_dpop_proof")
 		}
+		req.supported = s.scopes
 		var preparedID, preparedSubject string
 		issueID := typ == AuthorizationCodeGrantType || typ == DeviceCodeGrantType || typ == RefreshTokenGrantType || typ == PasswordGrantType || s.options.ExtraGrantResponses[typ].IssueIDToken
 		if issueID && s.options.SigningKeys != nil {
@@ -700,6 +699,11 @@ func (s *AuthorizationServer) tokenStatus(ctx context.Context, client *Authentic
 			return map[string]any{"active": false}, nil
 		}
 		expiry = tok.Refresh.ExpiresAt
+		if tok.Refresh.Scope.Present() {
+			view := *tok
+			view.Scope = tok.Refresh.Scope
+			tok = &view
+		}
 	}
 	if StoredExpired(services.Clock(), expiry, 0) {
 		return map[string]any{"active": false}, nil

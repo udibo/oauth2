@@ -207,7 +207,7 @@ type resolverConfig struct {
 
 // resolver answers what the scenario picked for the identity service's
 // unknown-identifier resolver.
-func (c *resolverConfig) resolver(st *state, hasher identity.PasswordHasher) (func(context.Context, string, string) (user, bool, error), error) {
+func (c *resolverConfig) resolver(st *state, hasher identity.PBKDF2PasswordHasher) (func(context.Context, string, string) (user, bool, error), error) {
 	switch c.Returns {
 	case "create", "none", "fail", "not_checked", "existing":
 	default:
@@ -263,9 +263,9 @@ type state struct {
 	h           *Handler
 	service     *identity.Service[profile, user]
 	users       *users
-	lockout     identity.AccountLockout
+	lockout     identity.DefaultAccountLockout
 	locks       *identity.MemoryLockoutStore
-	limiter     identity.RateLimiter
+	limiter     identity.DefaultRateLimiter
 	rates       *identity.MemoryRateLimitStore
 	mfa         *identity.MFAService
 	mfaStore    *identity.MemoryMFAStore
@@ -666,7 +666,7 @@ func (h *Handler) build(c config) (*state, error) {
 	st := &state{h: h, users: newUsers()}
 	st.users.hit = st.hit
 	lockOpts := identity.MemoryLockoutOptions{Clock: h.now}
-	lockout := identity.AccountLockout{Clock: h.now}
+	lockout := identity.DefaultAccountLockout{Clock: h.now}
 	if l := c.Lockout; l != nil {
 		lockout.MaxAttempts = l.MaxAttempts
 		lockout.Duration = l.LockDurationMS.duration()
@@ -685,16 +685,16 @@ func (h *Handler) build(c config) (*state, error) {
 
 	st.rates = identity.NewMemoryRateLimitStore()
 	rateStore := &rateStore{MemoryRateLimitStore: st.rates, st: st}
-	limiter := func(l *limit) *identity.RateLimiter {
+	limiter := func(l *limit) *identity.DefaultRateLimiter {
 		if l == nil {
 			return nil
 		}
-		return &identity.RateLimiter{Store: rateStore, Clock: h.now, Limit: l.Limit, Window: l.WindowMS.duration()}
+		return &identity.DefaultRateLimiter{Store: rateStore, Clock: h.now, Limit: l.Limit, Window: l.WindowMS.duration()}
 	}
 	if c.RateLimit != nil {
 		st.limiter = *limiter(c.RateLimit)
 	} else {
-		st.limiter = identity.RateLimiter{Store: rateStore, Clock: h.now}
+		st.limiter = identity.DefaultRateLimiter{Store: rateStore, Clock: h.now}
 	}
 
 	opts := identity.ServiceOptions[profile, user]{
@@ -713,7 +713,7 @@ func (h *Handler) build(c config) (*state, error) {
 		opts.Imported = st.users
 		opts.LegacyVerifiers = []identity.LegacyPasswordVerifier{identity.PBKDF2Verifier{Name: c.Legacy.ID}}
 	}
-	hasher := identity.PasswordHasher{}
+	hasher := identity.PBKDF2PasswordHasher{}
 	if c.Password != nil {
 		hasher.Iterations = c.Password.Iterations
 		opts.Passwords = hasher

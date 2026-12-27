@@ -31,10 +31,10 @@ import org.jspecify.annotations.Nullable;
  * {@link Builder#origin} plus the request path, and finally the scope ({@code insufficient_scope},
  * 403).
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class ResourceServer<C extends Client, U extends User> {
+public final class ResourceServer<TClient extends Client, TUser extends User> {
   /** Default largest form body searched for an {@code access_token}, 16 KiB. */
   public static final int DEFAULT_MAX_TOKEN_BODY_BYTES = 16 * 1024;
 
@@ -49,7 +49,7 @@ public final class ResourceServer<C extends Client, U extends User> {
   public static final Pattern DPOP_TOKEN =
       Pattern.compile("^ *[Dd][Pp][Oo][Pp] +([A-Za-z0-9._~+/-]+=*) *$");
 
-  private final TokenReader<C, U> reader;
+  private final TokenReader<TClient, TUser> reader;
   private final @Nullable String origin;
   private final @Nullable DpopVerifier dpop;
   private final @Nullable Function<HttpRequest, String> dpopUrl;
@@ -61,7 +61,7 @@ public final class ResourceServer<C extends Client, U extends User> {
   private final int maxTokenBodyBytes;
   private final boolean acceptBoundTokensAsBearer;
 
-  private ResourceServer(Builder<C, U> b) {
+  private ResourceServer(Builder<TClient, TUser> b) {
     this.reader = b.reader;
     this.origin = b.origin;
     this.dpop = b.dpop;
@@ -79,11 +79,12 @@ public final class ResourceServer<C extends Client, U extends User> {
    * A builder for a server that validates tokens with {@code reader}.
    *
    * @param reader the token reader
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(TokenReader<C, U> reader) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      TokenReader<TClient, TUser> reader) {
     return new Builder<>(reader);
   }
 
@@ -98,7 +99,7 @@ public final class ResourceServer<C extends Client, U extends User> {
    * @throws InterruptedException when the thread is interrupted
    * @throws Exception when the token reader or replay store fails
    */
-  public Token<C, U> authenticate(HttpRequest request) throws Exception {
+  public Token<TClient, TUser> authenticate(HttpRequest request) throws Exception {
     return authenticate(request, requiredScope);
   }
 
@@ -112,7 +113,7 @@ public final class ResourceServer<C extends Client, U extends User> {
    * @throws InterruptedException when the thread is interrupted
    * @throws Exception when the token reader or replay store fails
    */
-  public Token<C, U> authenticate(HttpRequest request, Scope required) throws Exception {
+  public Token<TClient, TUser> authenticate(HttpRequest request, Scope required) throws Exception {
     List<String> authorization = request.headers().all("Authorization");
     if (authorization.size() > 1 || hasQueryParameter(request.uri(), "access_token")) {
       throw refusal(ErrorCode.Standard.INVALID_REQUEST, required);
@@ -135,7 +136,7 @@ public final class ResourceServer<C extends Client, U extends User> {
     if (Secret.isPlaceholder(credential)) {
       throw refusal(ErrorCode.Standard.INVALID_TOKEN, required);
     }
-    Token<C, U> token = reader.getToken(credential);
+    Token<TClient, TUser> token = reader.getToken(credential);
     if (token == null
         || (bound != (token.confirmation() != null) && (bound || !acceptBoundTokensAsBearer))
         || Expiry.isStoredExpired(token.accessTokenExpiresAt(), clock.instant(), clockSkew)) {
@@ -193,10 +194,10 @@ public final class ResourceServer<C extends Client, U extends User> {
    * @throws InterruptedException when the thread is interrupted
    * @throws Exception when the token reader or replay store fails
    */
-  public Token<C, U> authenticate(HttpRequest request, RequireConditions conditions)
+  public Token<TClient, TUser> authenticate(HttpRequest request, RequireConditions conditions)
       throws Exception {
     Scope scope = conditions.scope();
-    Token<C, U> token = authenticate(request, scope != null ? scope : requiredScope);
+    Token<TClient, TUser> token = authenticate(request, scope != null ? scope : requiredScope);
     authorize(token, conditions);
     return token;
   }
@@ -211,7 +212,7 @@ public final class ResourceServer<C extends Client, U extends User> {
    * @return the token's {@link Authorization}
    * @throws OAuth2Exception when a condition is not met
    */
-  public Authorization authorize(Token<C, U> token, RequireConditions conditions) {
+  public Authorization authorize(Token<TClient, TUser> token, RequireConditions conditions) {
     Scope scope = conditions.scope();
     if (scope != null && !hasScope(token, scope)) {
       throw refusal(ErrorCode.Standard.INSUFFICIENT_SCOPE, scope);
@@ -235,7 +236,7 @@ public final class ResourceServer<C extends Client, U extends User> {
    * @param required the required scope
    * @return whether it is satisfied
    */
-  public boolean hasScope(Token<C, U> token, Scope required) {
+  public boolean hasScope(Token<TClient, TUser> token, Scope required) {
     if (required.isEmpty()) {
       return true;
     }
@@ -430,11 +431,11 @@ public final class ResourceServer<C extends Client, U extends User> {
   /**
    * Builds a {@link ResourceServer}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
-    private final TokenReader<C, U> reader;
+  public static final class Builder<TClient extends Client, TUser extends User> {
+    private final TokenReader<TClient, TUser> reader;
     private @Nullable String origin;
     private @Nullable DpopVerifier dpop;
     private @Nullable Function<HttpRequest, String> dpopUrl;
@@ -446,7 +447,7 @@ public final class ResourceServer<C extends Client, U extends User> {
     private int maxTokenBodyBytes = DEFAULT_MAX_TOKEN_BODY_BYTES;
     private boolean acceptBoundTokensAsBearer;
 
-    private Builder(TokenReader<C, U> reader) {
+    private Builder(TokenReader<TClient, TUser> reader) {
       this.reader = reader;
     }
 
@@ -459,7 +460,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param origin the origin
      * @return this builder
      */
-    public Builder<C, U> origin(String origin) {
+    public Builder<TClient, TUser> origin(String origin) {
       this.origin = origin;
       return this;
     }
@@ -473,7 +474,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param verifier the verifier
      * @return this builder
      */
-    public Builder<C, U> dpop(DpopVerifier verifier) {
+    public Builder<TClient, TUser> dpop(DpopVerifier verifier) {
       this.dpop = verifier;
       return this;
     }
@@ -488,7 +489,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param accept whether to accept bound tokens as bearer tokens
      * @return this builder
      */
-    public Builder<C, U> acceptBoundTokensAsBearer(boolean accept) {
+    public Builder<TClient, TUser> acceptBoundTokensAsBearer(boolean accept) {
       this.acceptBoundTokensAsBearer = accept;
       return this;
     }
@@ -500,7 +501,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param resolve the resolver
      * @return this builder
      */
-    public Builder<C, U> dpopUrl(Function<HttpRequest, String> resolve) {
+    public Builder<TClient, TUser> dpopUrl(Function<HttpRequest, String> resolve) {
       this.dpopUrl = resolve;
       return this;
     }
@@ -511,7 +512,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param scope the scope
      * @return this builder
      */
-    public Builder<C, U> requiredScope(Scope scope) {
+    public Builder<TClient, TUser> requiredScope(Scope scope) {
       this.requiredScope = scope;
       return this;
     }
@@ -523,7 +524,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param satisfies the policy, given the granted then the required scope
      * @return this builder
      */
-    public Builder<C, U> scopeSatisfies(BiPredicate<Scope, Scope> satisfies) {
+    public Builder<TClient, TUser> scopeSatisfies(BiPredicate<Scope, Scope> satisfies) {
       this.scopeSatisfies = satisfies;
       return this;
     }
@@ -534,7 +535,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param realm printable ASCII
      * @return this builder
      */
-    public Builder<C, U> realm(String realm) {
+    public Builder<TClient, TUser> realm(String realm) {
       this.realm = realm;
       return this;
     }
@@ -546,7 +547,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param skew the leeway, not negative
      * @return this builder
      */
-    public Builder<C, U> clockSkew(Duration skew) {
+    public Builder<TClient, TUser> clockSkew(Duration skew) {
       this.clockSkew = skew;
       return this;
     }
@@ -557,7 +558,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param clock the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock clock) {
+    public Builder<TClient, TUser> clock(Clock clock) {
       this.clock = clock;
       return this;
     }
@@ -569,7 +570,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      * @param bytes the limit, positive
      * @return this builder
      */
-    public Builder<C, U> maxTokenBodyBytes(int bytes) {
+    public Builder<TClient, TUser> maxTokenBodyBytes(int bytes) {
       this.maxTokenBodyBytes = bytes;
       return this;
     }
@@ -582,7 +583,7 @@ public final class ResourceServer<C extends Client, U extends User> {
      *     the body limit is not positive, or DPoP is on without a valid public origin or a URL
      *     resolver
      */
-    public ResourceServer<C, U> build() {
+    public ResourceServer<TClient, TUser> build() {
       if (realm.chars().anyMatch(c -> c < 0x20 || c > 0x7e)) {
         throw new IllegalArgumentException("the realm must be printable ASCII");
       }

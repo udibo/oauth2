@@ -179,8 +179,8 @@ it("release: a session update cannot restore a destroyed session", async () => {
   const store = new MemorySessionStore();
   const data: SessionData = {
     tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    createdAtMs: Date.now(),
+    updatedAtMs: Date.now(),
   };
   const cookie = await store.create(data);
   await store.destroy(cookie);
@@ -394,12 +394,12 @@ it("release: backchannel logout wins against an in-flight BFF refresh", async ()
     tokens: {
       accessToken: new Secret("old"),
       tokenType: "Bearer",
-      accessTokenExpiresAt: now - 1,
+      accessTokenExpiresAtMs: now - 1,
     },
     refreshToken: new Secret("refresh"),
     user: { sub: "victim" },
-    createdAt: now,
-    updatedAt: now,
+    createdAtMs: now,
+    updatedAtMs: now,
   });
   const pending = app.request("https://app.test/protected", {
     headers: { Cookie: `${bff.cookieName}=${cookie}`, "x-csrf": "1" },

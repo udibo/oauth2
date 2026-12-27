@@ -14,7 +14,7 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
     where TClient : class, IClient where TUser : class, IUser
 {
     private sealed record StoredToken(string Access, string? Refresh, string Client, string? User, DateTimeOffset? AccessExpiry,
-        DateTimeOffset? RefreshExpiry, string? Family, DateTimeOffset? Anchor, Scope? Scope, string? Resource, ActorClaim? Actor,
+        DateTimeOffset? RefreshExpiry, string? Family, DateTimeOffset? Anchor, Scope? Scope, Scope? RefreshScope, string? Resource, ActorClaim? Actor,
         TokenConfirmation? Confirmation, AuthenticationContext? Context, string? Parent, string? Code, string? Verifier, DateTimeOffset? Rotated = null);
     private sealed record Replay(string Client, string? Verifier, ImmutableHashSet<string> Access, ImmutableHashSet<string> Families);
     private sealed record Snapshot
@@ -125,7 +125,7 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
     {
         _ = Subjects.Resolve(token.Client, token.User);
         return new(Required(token.AccessToken.Expose()), pair == null ? null : Required(pair.Credential.Expose()), token.Client.Id, token.User?.Id,
-            token.AccessTokenExpiresAt, pair?.RefreshTokenExpiresAt, pair?.FamilyId, pair?.FamilyCreatedAt, token.Scope, token.Resource,
+            token.AccessTokenExpiresAt, pair?.RefreshTokenExpiresAt, pair?.FamilyId, pair?.FamilyCreatedAt, token.Scope, pair?.RefreshScope, token.Resource,
             token.Actor, token.Confirmation, token.AuthenticationContext, token.ExchangedFrom, code ?? (token.Code is null ? null : Required(token.Code.Expose())), token.CodeVerifierHash);
     }
 
@@ -170,7 +170,7 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
         if (entry == null) return null;
         var token = await RestoreAsync(entry, "", cancellationToken).ConfigureAwait(false);
         lock (state.Gate) if (token == null || !ReferenceEquals(entry, Find()) || !revoked && !state.Data.Live(entry)) return null;
-        return new(token, new(value)) { RefreshTokenExpiresAt = entry.RefreshExpiry, FamilyId = entry.Family, FamilyCreatedAt = entry.Anchor, RotatedAt = entry.Rotated };
+        return new(token, new(value)) { RefreshTokenExpiresAt = entry.RefreshExpiry, FamilyId = entry.Family, FamilyCreatedAt = entry.Anchor, RefreshScope = entry.RefreshScope, RotatedAt = entry.Rotated };
     }
     /// <inheritdoc/>
     public Task<RefreshToken<TClient, TUser>?> GetRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) => FindAsync(refreshToken, false, cancellationToken);

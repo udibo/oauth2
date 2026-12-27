@@ -371,7 +371,10 @@ reading reports. `client.fetch` supplies the access token on each request
 and the API returns the authenticated client ID.
 
 For TypeScript, save the same file as `worker.mts` and run
-`node worker.mts` with Node.js 22.18 or later.
+`node worker.mts` with Node.js 22.18 or later. Node runs the file without
+checking types. For a strict type check, install `typescript` and `@types/node`
+as development dependencies. Include `node` in the compiler's `types` list
+so it can resolve `node:assert/strict` and `node:crypto` here.
 
 Keep the client secret on the worker. In a deployed system, restrict the
 scopes each client can request at the issuer. For an API with a separate

@@ -38,9 +38,9 @@ public sealed class CookieSessionTests
         using var rotated = new EncryptedCookieSessionStore(current, previousSecrets: [original], clock: clock);
         Assert.Throws<ArgumentException>(() => new EncryptedCookieSessionStore(current, previousSecrets: [new("short")]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new EncryptedCookieSessionStore(current, maxAge: TimeSpan.Zero));
-        var user = new JsonObject { ["name"] = "Ada" };
+        var user = new JsonObject { ["name"] = "Ada", ["sid"] = "provider-session" };
         var session = new SessionData(new(new("test-access"), TokenScheme.Bearer) { IdToken = new(new string('a', 4100)) }, clock.GetUtcNow())
-        { User = user, Subject = "op-user", Issuer = "https://example.org", Sid = "s", RefreshToken = new("test-refresh") };
+        { User = user, Subject = "op-user", Issuer = "https://example.org", Sid = new("provider-session"), RefreshToken = new("test-refresh") };
         user["name"] = "changed";
         session.User!["name"] = "again";
         var first = await old.CreateAsync(session, ct);
@@ -48,6 +48,9 @@ public sealed class CookieSessionTests
         Assert.NotNull(read);
         Assert.Null(read.Tokens.IdToken);
         Assert.Equal("op-user", read.Subject);
+        Assert.Equal("provider-session", read.Sid!.Expose());
+        Assert.Equal(Secret.Placeholder, (string?)read.User!["sid"]);
+        Assert.DoesNotContain("provider-session", read.ToString(), StringComparison.Ordinal);
         Assert.Equal("https://example.org", read.Issuer);
         Assert.Equal("Ada", (string?)read.User!["name"]);
         Assert.DoesNotContain("test-refresh", read.ToString(), StringComparison.Ordinal);

@@ -40,6 +40,7 @@ struct Stored<S> {
 
 #[derive(Clone)]
 struct StoredRefresh {
+    refresh_scope: Option<Scope>,
     hash: String,
     expires_at: Option<SystemTime>,
     family_id: Option<String>,
@@ -243,6 +244,7 @@ impl<T: OAuth2Types> MemoryTokenStore<T> {
                 .map(|code| sha256_hash(code.expose_secret())),
             code_verifier_hash: token.code_verifier_hash.clone(),
             refresh: refresh.map(|refresh| StoredRefresh {
+                refresh_scope: refresh.refresh_scope.clone(),
                 hash: sha256_hash(refresh.refresh_token.expose_secret()),
                 expires_at: refresh.refresh_token_expires_at,
                 family_id: refresh.family_id.clone(),
@@ -293,6 +295,7 @@ impl<T: OAuth2Types> MemoryTokenStore<T> {
             record.refresh_token_expires_at = refresh.expires_at;
             record.family_id = refresh.family_id;
             record.family_created_at = refresh.family_created_at;
+            record.refresh_scope = refresh.refresh_scope;
             record.rotated_at = refresh.rotated_at;
         }
         Ok(Some(record))

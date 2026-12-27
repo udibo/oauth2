@@ -9,11 +9,11 @@ import com.udibo.oauth2.http.HttpRequest;
  * {@link UserAuthentication.Reply} sending the user to sign in again whenever the session cannot
  * meet the request.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
 @FunctionalInterface
-public interface UserAuthenticator<C extends Client, U extends User> {
+public interface UserAuthenticator<TClient extends Client, TUser extends User> {
   /**
    * Authenticates the user.
    *
@@ -22,6 +22,6 @@ public interface UserAuthenticator<C extends Client, U extends User> {
    * @return the outcome
    * @throws Exception an {@link OAuth2Exception} to refuse, anything else on failure
    */
-  UserAuthentication<U> authenticate(
-      HttpRequest request, AuthorizeAuthenticationRequest<C> authentication) throws Exception;
+  UserAuthentication<TUser> authenticate(
+      HttpRequest request, AuthorizeAuthenticationRequest<TClient> authentication) throws Exception;
 }
