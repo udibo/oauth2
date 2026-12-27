@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\{AuthenticationContext,ClientRegistration,Secret,SystemClock};
+use Udibo\OAuth2\Bff\{SessionData,StoredSessionData};
 use Udibo\OAuth2\Client\{MemoryTokenStorage,MemoryRefreshTokenStorage,StoredTokenBundle,TokenBundle};
 use Udibo\OAuth2\Identity\{IdentifierResolver,Pbkdf2PasswordHasher};
 use Udibo\OAuth2\Server\AuthenticationRequest;
@@ -13,6 +14,24 @@ require_once __DIR__ . '/Support.php';
 final class ClientStorageAdapterTest extends TestCase
 {
     use Refusals;
+    public function testProviderSessionClaimsAreExplicitAtStorageAndBrowserBoundaries(): void
+    {
+        $now = new DateTimeImmutable('@1000');
+        $tokens = new TokenBundle(new Secret('access'), 'Bearer', providerSession: new Secret('provider-id'));
+        $claims = (object) ['sid' => 'provider-id','sub' => 'user'];
+        $held = new SessionData($tokens, $now, $now, $claims);
+        $saved = StoredSessionData::fromSession($held);
+        $data = json_decode($saved->document()->expose(), flags: JSON_THROW_ON_ERROR);
+        self::assertSame('provider-id', $claims->sid);
+        self::assertSame($claims->sid, $data->sid);
+        self::assertEquals($claims, $data->user);
+        foreach ([$held, $saved->restore()] as $session) {
+            self::assertTrue($session->user->sid->matches('provider-id'));
+            self::assertStringNotContainsString('provider-id', print_r($session, true) . json_encode($session));
+            self::assertEquals($claims, $session->userClaims());
+        }
+    }
+
     public function testStoredDocumentPrecisionAndRedaction(): void
     {
         $tokens = new MemoryTokenStorage();

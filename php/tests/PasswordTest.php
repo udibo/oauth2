@@ -116,6 +116,15 @@ final class PasswordTest extends TestCase
         self::assertSame($row->code, Totp::code($secret, $clock, $row->digits, $row->period_seconds, $row->algorithm)->expose());
     }
 
+    public function testGeneratedTotpBytesRequireExplicitAccess(): void
+    {
+        $key = Totp::generate();
+        $print = print_r($key, true) . json_encode($key, JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString($key->secret->expose(), $print);
+        self::assertStringNotContainsString($key->base32->expose(), $print);
+        self::assertTrue(Totp::decode($key->base32->expose())->matches($key->secret->expose()));
+    }
+
     public function testTotpConfiguration(): void
     {
         $clock = new ManualClock(new DateTimeImmutable('@0'));
