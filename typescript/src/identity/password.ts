@@ -13,6 +13,8 @@
  * @module
  */
 
+import type { argon2 } from "node:crypto";
+
 import { passwordDigestsEqual } from "./_password-equal.ts";
 
 import { encodeHex } from "../utils/_encoding.ts";
@@ -386,8 +388,8 @@ const ARGON_SETTINGS = "v=19,m=32768,p=1";
 class Argon2idPasswordHasher implements PasswordHasher {
   readonly #slots = new PasswordSlots();
 
-  readonly #argon2: typeof import("node:crypto").argon2;
-  constructor(derive: typeof import("node:crypto").argon2) {
+  readonly #argon2: typeof argon2;
+  constructor(derive: typeof argon2) {
     this.#argon2 = derive;
   }
 
