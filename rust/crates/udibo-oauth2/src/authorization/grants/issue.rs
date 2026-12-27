@@ -157,6 +157,17 @@ pub async fn generate_token<T: OAuth2Types>(
     request: GenerateTokenRequest<'_, T>,
     refresh_clock: Option<&dyn Clock>,
 ) -> Result<IssuedToken<T>, OAuth2Error> {
+    let grant = request.scope.clone();
+    generate_for_grant(policy, generator, request, refresh_clock, grant.as_ref()).await
+}
+
+pub(super) async fn generate_for_grant<T: OAuth2Types>(
+    policy: &dyn TokenPolicy<T>,
+    generator: &dyn TokenGenerator<T>,
+    request: GenerateTokenRequest<'_, T>,
+    refresh_clock: Option<&dyn Clock>,
+    refresh_scope: Option<&Scope>,
+) -> Result<IssuedToken<T>, OAuth2Error> {
     let GenerateTokenRequest {
         client,
         user,
@@ -183,20 +194,20 @@ pub async fn generate_token<T: OAuth2Types>(
         (Some(clock), Some(user)) => {
             let family_created_at = clock.now();
             let mut refresh_request = RefreshTokenRequest::new(client, user);
-            refresh_request.scope = scope.as_ref();
+            refresh_request.scope = refresh_scope;
             let refresh_token = generator.generate_refresh_token(&refresh_request).await?;
             let mut refresh = RefreshToken::new(token, refresh_token);
             refresh.family_id = Some(random_uuid());
             refresh.family_created_at = Some(family_created_at);
             refresh.refresh_token_expires_at = policy
-                .refresh_token_expires_at(client, user, scope.as_ref())
+                .refresh_token_expires_at(client, user, refresh_scope)
                 .await?;
             if let Some(new_family_expires_at) = policy
                 .refresh_token_family_expires_at(
                     client,
                     Some(user),
                     family_created_at,
-                    scope.as_ref(),
+                    refresh_scope,
                 )
                 .await?
             {

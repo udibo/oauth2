@@ -7,8 +7,8 @@ use async_trait::async_trait;
 
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::issue::{
-    GenerateTokenRequest, binding_extensions, cap_refresh_token, generate_token, invalid_grant,
-    parse_scope,
+    GenerateTokenRequest, accept_scope, binding_extensions, cap_refresh_token, generate_for_grant,
+    invalid_grant, parse_scope,
 };
 use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
@@ -292,7 +292,11 @@ where
         };
 
         let user = current.token.user.as_ref();
-        let mut scope = current.token.scope.clone();
+        let grant = current
+            .refresh_scope
+            .as_ref()
+            .or(current.token.scope.as_ref());
+        let mut scope = grant.cloned();
         if let Some(requested) = parse_scope(form.get("scope"))? {
             if !scope
                 .as_ref()
@@ -306,11 +310,22 @@ where
             scope = Some(requested);
         }
 
+        let accepted = accept_scope(context.token_policy(), client, user, scope.clone()).await?;
+        if accepted.as_ref().is_some_and(|access| {
+            !scope
+                .as_ref()
+                .is_some_and(|requested| requested.contains_all(access))
+        }) {
+            return Err(OAuth2Error::new(
+                ErrorCode::InvalidScope,
+                "policy exceeds requested scope",
+            ));
+        }
         let family_expires_at = match current.family_created_at {
             Some(created_at) => {
                 context
                     .token_policy()
-                    .refresh_token_family_expires_at(client, user, created_at, scope.as_ref())
+                    .refresh_token_family_expires_at(client, user, created_at, grant)
                     .await?
             }
             None => None,
@@ -321,16 +336,17 @@ where
 
         let mut generate = GenerateTokenRequest::new(client);
         generate.user = user;
-        generate.scope = scope;
+        generate.scope.clone_from(&accepted);
         generate.authentication_context = current.token.authentication_context.as_ref();
         generate.family_expires_at = family_expires_at;
         generate.resource = resource;
         generate.extensions = binding_extensions(binding);
-        let generated = generate_token(
+        let generated = generate_for_grant(
             context.token_policy(),
             context.token_generator(),
             generate,
             Some(&*self.clock),
+            grant,
         )
         .await?;
 
@@ -352,11 +368,29 @@ where
             cap_refresh_token(&mut next, family_expires_at);
         }
 
+        if grant != accepted.as_ref() {
+            next.refresh_scope = grant.cloned();
+        }
+        let family = next.family_id.clone();
         request.prepare_response(&next.token).await?;
         let rotated = store
             .rotate(&current, next)
             .await?
             .ok_or_else(|| invalid_grant("refresh_token was already consumed"))?;
+        if rotated.token.scope != accepted
+            || rotated
+                .refresh_scope
+                .as_ref()
+                .is_some_and(|stored| !grant.is_some_and(|original| original.contains_all(stored)))
+        {
+            if let Some(family) = family {
+                store.revoke_family(&family).await?;
+            }
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "rotation changed approved scope",
+            ));
+        }
         let rotated = IssuedToken::WithRefresh(rotated);
         if self.resource_indicators {
             assert_stored_resource(store, &rotated, resource).await?;
