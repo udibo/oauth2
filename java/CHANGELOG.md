@@ -7,6 +7,12 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.11.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.11.1) (2026-12-27)
+
+### Bug fixes
+
+- use a fixed mixed password budget in Java (#1905) (d2c9f28d)
+
 ## [0.11.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.11.0) (2026-12-27)
 
 ### Features
