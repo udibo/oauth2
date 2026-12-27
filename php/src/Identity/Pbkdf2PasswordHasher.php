@@ -49,7 +49,7 @@ final readonly class Pbkdf2PasswordHasher implements PasswordHasherInterface
     public function verify(#[\SensitiveParameter] Secret $password, #[\SensitiveParameter] PasswordCredential $credential): bool
     {
         $params = $credential->params;
-        if ($params !== null && $params->algorithm !== self::ALGORITHM) {
+        if ($params !== null && ($params->algorithm !== self::ALGORITHM || $params->settings !== null || $params->iterations < 1 || $params->iterations > 10000000)) {
             $this->spendRemainingWork($password, 0);
             return false;
         }

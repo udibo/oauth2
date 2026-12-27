@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Udibo\OAuth2\Identity\{AccountLockoutInterface,DefaultRateLimiter,IdentityError,IdentityErrorCode,IdentityService,LockoutFailureResult,LockoutStatus,PasswordCredential,PasswordHashParams,PasswordPolicy,Pbkdf2PasswordHasher};
+use Udibo\OAuth2\Identity\MixedPasswordHasher;
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore,MemoryRateLimitStore};
 use Udibo\OAuth2\Testing\ManualClock;
@@ -18,6 +19,36 @@ final class IdentityRuntimeTest extends TestCase
     {
         return new MemoryIdentityUserStore(new MemoryIdentitySessionService(new ManualClock(new DateTimeImmutable())));
     }
+    public function testExistingSodiumHashesAreNativeWithoutRehashing(): void
+    {
+        $password = new Secret('synthetic owl');
+        $phc = \Udibo\OAuth2\Crypto\Password::hash($password);
+        $stored = \Udibo\OAuth2\Identity\Argon2idPasswordHasher::fromSodium($phc);
+        $reader = new MixedPasswordHasher(writeArgon2id: true);
+        self::assertTrue($reader->verify($password, $stored));
+        self::assertFalse($reader->needsRehash($stored));
+    }
+
+    public function testRollingBackWritesDoesNotReverseTheUpgrade(): void
+    {
+        $store = $this->accounts();
+        $reader = new MixedPasswordHasher();
+        $old = new IdentityService($store, $reader);
+        $password = new Secret('example-owl-123');
+        $user = $old->signUp(['login' => 'owl@example.test'], $password);
+        $forward = new IdentityService($store, new MixedPasswordHasher(writeArgon2id: true));
+        self::assertNotNull($forward->signIn('owl@example.test', $password));
+        $argon = $store->getCredential($user->id());
+        self::assertSame('argon2id', $argon?->params?->algorithm);
+        self::assertNotNull($old->signIn('owl@example.test', $password));
+        self::assertTrue($argon->matches($store->getCredential($user->id())));
+        $reverse = new IdentityService($store, new MixedPasswordHasher(migrateFromArgon2id: true));
+        self::assertNull($reverse->signIn('owl@example.test', new Secret('wrong')));
+        self::assertTrue($argon->matches($store->getCredential($user->id())));
+        self::assertNotNull($reverse->signIn('owl@example.test', $password));
+        self::assertSame('pbkdf2-sha256', $store->getCredential($user->id())?->params?->algorithm);
+    }
+
     public function testRealSleepAndMonotonicTimer(): void
     {
         $service = new IdentityService($this->accounts(), new Pbkdf2PasswordHasher(1));
