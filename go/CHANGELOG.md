@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.29.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.29.0) (2026-12-27)
+
+### Features
+
+- stage Argon2id and PBKDF2 password migration in Go (#1891) (87542173)
+
 ## [v0.28.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.28.0) (2026-12-27)
 
 ### Breaking changes
