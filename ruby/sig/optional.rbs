@@ -5,6 +5,9 @@ module BCrypt
   end
 end
 module Argon2
+  class Engine
+    def self.hash_argon2id: (String, String, Integer, Integer, Integer, Integer) -> String
+  end
   class Password
     def self.verify_password: (String, String) -> bool
   end

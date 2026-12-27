@@ -5,6 +5,30 @@ require_relative "test_helper"
 class IdentityCryptoTest < Minitest::Test
   Secret = Udibo::OAuth2::Secret
   Identity = Udibo::OAuth2::Identity
+
+  def test_native_password_migration
+    password = Secret.new("example owl")
+    reader = Identity::MixedPasswordHasher.new
+    forward = Identity::MixedPasswordHasher.new(write_argon2id: true)
+    reverse = Identity::MixedPasswordHasher.new(migrate_from_argon2id: true)
+    original = reader.create(password)
+
+    assert forward.verify?(password, original)
+    assert forward.needs_rehash?(original)
+    argon = forward.create(password)
+
+    refute reader.verify?(Secret.new("wrong"), argon)
+    assert reader.verify?(password, argon)
+    refute reader.needs_rehash?(argon)
+    refute forward.needs_rehash?(argon)
+    assert reverse.needs_rehash?(argon)
+    assert Identity::PasswordHasher.new.verify?(password, reverse.create(password))
+    malformed = Identity::PasswordCredential.new(salt: argon.salt, digest: argon.digest, algorithm: "argon2id",
+                                                 iterations: 2, settings: "v=19,m=99999999,p=1")
+
+    refute reader.verify?(password, malformed)
+  end
+
   def test_password_value_and_parameter_errors
     assert_raises(ArgumentError) { Identity::PasswordHasher.new(iterations: 0) }
     assert_raises(ArgumentError) { Identity::PasswordCredential.new(salt: "", digest: Secret.new("")) }
