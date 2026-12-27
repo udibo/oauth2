@@ -158,6 +158,26 @@ describe("PasswordIdentityService", () => {
 });
 
 describe("mixed native credentials", () => {
+  it("limits untrusted iteration counts before dispatch", async () => {
+    const pb = new PasswordIdentityService({ iterations: 2 });
+    const row = await pb.hash("example");
+    using derive = vi
+      .spyOn(crypto.subtle, "deriveBits")
+      .mockResolvedValue(new ArrayBuffer(32));
+    for (const iterations of [10_000_000, 10_000_001]) {
+      derive.mockClear();
+      expect(
+        await pb.verify("example", {
+          ...row,
+          hash: "0".repeat(64),
+          params: { algorithm: PBKDF2_SHA256, iterations },
+        }),
+      ).toBe(iterations === 10_000_000);
+      expect((derive.mock.calls[0]![0] as Pbkdf2Params).iterations).toBe(
+        iterations === 10_000_000 ? iterations : 2,
+      );
+    }
+  });
   it("bounds stored cost before deriving and refuses conflicting policies", async () => {
     expect(() =>
       PasswordIdentityService.mixed({
@@ -169,7 +189,36 @@ describe("mixed native credentials", () => {
       expect(() => PasswordIdentityService.argon2id()).toThrow("Node 24.7");
       return;
     }
+    expect(() =>
+      PasswordIdentityService.mixed({ iterations: 10_000_001 }),
+    ).toThrow(RangeError);
     const reader = PasswordIdentityService.mixed({ iterations: 1 });
+    const forward = PasswordIdentityService.mixed({
+      write: "argon2id",
+      iterations: 1,
+    });
+    for (const [memory, hash] of [
+      [
+        19456,
+        "794a6a97cb4276bbc583b3350b5e828d58b9422cf60d919f65960c202a162250",
+      ],
+      [
+        65536,
+        "2164bd90a0b24e5c4d0aa30035d9e48fb19f49707afd8c6809ac023674b55b0e",
+      ],
+    ] as const) {
+      const row = {
+        hash,
+        salt: "00112233445566778899aabbccddeeff",
+        params: {
+          algorithm: "argon2id",
+          iterations: 2,
+          settings: `v=19,m=${memory},p=1`,
+        },
+      };
+      expect(await forward.verify("forest owl", row)).toBe(true);
+      expect(forward.needsRehash(row)).toBe(memory === 19456);
+    }
     const password = "forest owl";
     const c = await reader.hash(password);
     expect(
@@ -187,6 +236,13 @@ describe("mixed native credentials", () => {
     }
     const argon = PasswordIdentityService.argon2id();
     const row = await argon.hash(password);
+    expect(await argon.verify(password, { ...row, hash: "abc" })).toBe(false);
+    expect(
+      await argon.verify(password, {
+        ...row,
+        params: { algorithm: "argon2id", iterations: 2 },
+      }),
+    ).toBe(false);
     for (const settings of [
       "v=19,m=99999999,p=1",
       "v=16,m=32768,p=1",

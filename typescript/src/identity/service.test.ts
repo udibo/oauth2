@@ -2033,6 +2033,54 @@ describe("IdentityService password rehash on sign-in", () => {
     return { user, credential };
   }
 
+  it("spends identical mixed work for every native refusal under either writer", async () => {
+    const provider = process.getBuiltinModule("node:crypto");
+    if (typeof provider.argon2 !== "function") return;
+    const { store, creds } = makeStore();
+    const pb = await new PasswordIdentityService({ iterations: 8 }).hash(
+      "valid",
+    );
+    const argon = await PasswordIdentityService.argon2id().hash("valid");
+    const { id } = await store.create({ email: "owl@example.test" }, pb);
+    using derive = vi.spyOn(crypto.subtle, "deriveBits");
+    using memory = vi.spyOn(provider, "argon2");
+    for (const write of [PBKDF2_SHA256, "argon2id"] as const) {
+      const passwords = PasswordIdentityService.mixed({ write, iterations: 8 });
+      const service = serviceWithoutSignInFloor({ users: store, passwords });
+      for (const row of [
+        "unknown",
+        undefined,
+        pb,
+        argon,
+        { ...argon, salt: "bad" },
+        { ...pb, params: { algorithm: "unreadable", iterations: 8 } },
+      ] as const) {
+        if (row && row !== "unknown") creds.set(id, row);
+        else creds.delete(id);
+        derive.mockClear();
+        memory.mockClear();
+        expect(
+          await service.signIn({
+            identifier:
+              row === "unknown" ? "absent@example.test" : "owl@example.test",
+            password: "incorrect",
+          }),
+        ).toBeNull();
+        expect(
+          derive.mock.calls.map(([p]) => (p as Pbkdf2Params).iterations),
+        ).toEqual([8, 1]);
+        expect(
+          memory.mock.calls.map(([algorithm, p]) => [
+            algorithm,
+            p.memory,
+            p.passes,
+            p.parallelism,
+          ]),
+        ).toEqual([19456, 32768, 65536].map((m) => ["argon2id", m, 2, 1]));
+      }
+    }
+  });
+
   it("upgrades only on success, survives a reader rollback and reverses only by request", async () => {
     const { store, creds } = makeStore();
     const { user, credential } = await seedLegacyUser(store);
