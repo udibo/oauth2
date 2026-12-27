@@ -29,6 +29,7 @@ const (
 type PasswordParams struct {
 	Algorithm  string `json:"algorithm"`
 	Iterations int    `json:"iterations"`
+	Settings   string `json:"settings,omitempty"`
 }
 
 // PasswordCredential is a stored password hash, its salt and its parameters,
@@ -145,7 +146,7 @@ func (h PBKDF2PasswordHasher) Verify(ctx context.Context, password string, c Pas
 	}
 	n := LegacyPasswordIterations
 	if c.Params != nil {
-		if c.Params.Algorithm != PBKDF2SHA256 {
+		if c.Params.Algorithm != PBKDF2SHA256 || c.Params.Settings != "" {
 			return false, spendRemainingPasswordWork(ctx, password, current, 0)
 		}
 		n = c.Params.Iterations
