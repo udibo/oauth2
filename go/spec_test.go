@@ -58,7 +58,7 @@ func specServer(t *testing.T, c specConditions) *oauth2.AuthorizationServer {
 	t.Helper()
 	ctx := t.Context()
 	secret := "secret"
-	d, err := oauthtest.NewDirectory(ctx, nil, []oauthtest.ClientFixture{{Registration: oauth2.RegisteredClient{Client: registeredClient("app"), GrantTypes: []oauth2.GrantType{oauth2.ClientCredentialsGrantType, oauth2.DeviceCodeGrantType}}, Secret: secret}}, identity.PasswordHasher{Iterations: 2})
+	d, err := oauthtest.NewDirectory(ctx, nil, []oauthtest.ClientFixture{{Registration: oauth2.RegisteredClient{Client: registeredClient("app"), GrantTypes: []oauth2.GrantType{oauth2.ClientCredentialsGrantType, oauth2.DeviceCodeGrantType}}, Secret: secret}}, identity.PBKDF2PasswordHasher{Iterations: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

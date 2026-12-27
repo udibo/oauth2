@@ -372,12 +372,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `hashPassword` | oauthcrypto.PasswordHash (raw digest) | Available |
 | `LEGACY_PBKDF2_ITERATIONS` | identity.LegacyPasswordIterations | Available |
 | `PasswordCredential` | identity.PasswordCredential | Available |
-| `PasswordHasher` | identity.CredentialHasher | Available |
+| `PasswordHasher` | identity.PasswordHasher | Available |
 | `PasswordHashParams` | identity.PasswordParams | Available |
-| `PasswordIdentityService` | identity.PasswordHasher | Available |
-| `PasswordIdentityServiceOptions` | identity.PasswordHasher fields | Available |
+| `PasswordIdentityService` | identity.PBKDF2PasswordHasher | Available |
+| `PasswordIdentityServiceOptions` | identity.PBKDF2PasswordHasher fields | Available |
 | `PBKDF2_SHA256` | identity.PBKDF2SHA256 | Available |
-| `verifyPassword` | identity.PasswordHasher.Verify with credential parameters | Available |
+| `verifyPassword` | identity.PBKDF2PasswordHasher.Verify with credential parameters | Available |
 | `classifyIdentifier` | identity.ClassifyIdentifier | Available |
 | `createIdentifierResolver` | identity.IdentifierLookups.Resolve | Available |
 | `IdentifierKind` | identity.IdentifierKind | Available |
@@ -432,9 +432,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `RequestOtpOptions` | arguments to identity.EmailOTP.Request and RequestForSubject | Available |
 | `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify and VerifyForSubject | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
-| `DefaultAccountLockout` | identity.AccountLockout | Available |
-| `AccountLockout` | identity.AccountLockoutPolicy | Available |
-| `AccountLockoutOptions` | identity.AccountLockout | Available |
+| `DefaultAccountLockout` | identity.DefaultAccountLockout | Available |
+| `AccountLockout` | identity.AccountLockout | Available |
+| `AccountLockoutOptions` | identity.DefaultAccountLockout | Available |
 | `LockoutFailureResult` | identity.LockoutStatus | Available |
 | `LockoutRecord` | identity.LockoutRecord | Available |
 | `LockoutStatus` | identity.LockoutStatus | Available |
@@ -452,9 +452,9 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `identityErrorStatus` | identity.AccountError.HTTPStatus | Available |
 | `isIdentityError` | errors.As with *identity.AccountError | Available |
 | `MemoryRateLimitStore` | identity.MemoryRateLimitStore | Available |
-| `DefaultRateLimiter` | identity.RateLimiter | Available |
-| `RateLimiter` | identity.AttemptLimiter | Available |
-| `RateLimiterOptions` | identity.RateLimiter | Available |
+| `DefaultRateLimiter` | identity.DefaultRateLimiter | Available |
+| `RateLimiter` | identity.RateLimiter | Available |
+| `RateLimiterOptions` | identity.DefaultRateLimiter | Available |
 | `RateLimitResult` | identity.RateLimitResult | Available |
 | `RateLimitStore` | identity.RateLimitStore | Available |
 | `CaptchaOutcome` | identity.CaptchaOutcome | Available |
@@ -673,11 +673,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | TypeScript export | Go API | Status |
 | --- | --- | --- |
 | `CreateTestSessionOptions` | bff.Session | Available |
-| `createTestSession` | bff.TestSessions.Create | Available |
-| `CreateAuthenticatedTestSessionOptions` | bff.AuthenticatedSessionOptions | Available |
-| `createAuthenticatedTestSession` | bff.TestSessions.CreateAuthenticated | Available |
-| `forceTokenExpiry` | bff.TestSessions.ForceTokenExpiry | Available |
-| `readTestSession` | bff.TestSessions.Read | Available |
+| `createTestSession` | bfftest.TestSessions.Create | Available |
+| `CreateAuthenticatedTestSessionOptions` | bfftest.AuthenticatedSessionOptions | Available |
+| `createAuthenticatedTestSession` | bfftest.TestSessions.CreateAuthenticated | Available |
+| `forceTokenExpiry` | bfftest.TestSessions.ForceTokenExpiry | Available |
+| `readTestSession` | bfftest.TestSessions.Read | Available |
 | `SessionStoreContractOptions` | factory returning contracttest.SessionFixture | Available |
 | `runSessionStoreContractTests` | contracttest.BFFSessions | Available |
 

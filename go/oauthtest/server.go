@@ -23,7 +23,7 @@ type ServerOptions struct {
 	Users       []UserFixture
 	Clients     []ClientFixture
 	Grants      []oauth2.GrantType
-	Hasher      identity.PasswordHasher
+	Hasher      identity.PBKDF2PasswordHasher
 	Scopes      []string
 	SigningKeys *oauth2.SigningKeys
 	Policy      oauth2.TokenPolicy

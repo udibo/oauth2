@@ -12,6 +12,7 @@ import (
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/bff"
+	"github.com/udibo/oauth2/go/bff/bfftest"
 )
 
 func TestCallbackRejectsInvalidIDTokenBeforeResolvingUser(t *testing.T) {
@@ -90,7 +91,7 @@ func TestSharedLoginKeepsTheApplicationsCookie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixture := bff.TestSessions{Handler: h}
+	fixture := bfftest.TestSessions{Handler: h}
 	cookie, err := fixture.Create(t.Context(), bff.Session{User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}})
 	if err != nil {
 		t.Fatal(err)

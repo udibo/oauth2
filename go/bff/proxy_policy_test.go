@@ -10,6 +10,7 @@ import (
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/bff"
+	"github.com/udibo/oauth2/go/bff/bfftest"
 )
 
 func TestProxyPolicy(t *testing.T) {
@@ -33,7 +34,7 @@ func TestProxyPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.Proxy.ForwardHeaders[0] = "Changed"
-	cookie, err := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("from-session"), TokenType: "Bearer"}})
+	cookie, err := (bfftest.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("from-session"), TokenType: "Bearer"}})
 	if err != nil {
 		t.Fatal(err)
 	}
