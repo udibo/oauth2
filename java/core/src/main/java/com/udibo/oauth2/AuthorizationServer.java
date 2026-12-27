@@ -37,12 +37,12 @@ import org.jspecify.annotations.Nullable;
  * <p>Endpoints answer every failure as an RFC 6749 error response and never throw one, except that
  * an {@link InterruptedException} propagates as cancellation.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the services the server and its grants use
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TServices> the services the server and its grants use
  */
 public final class AuthorizationServer<
-    C extends Client, U extends User, S extends GrantServices<C, U>> {
+    TClient extends Client, TUser extends User, TServices extends GrantServices<TClient, TUser>> {
   /** The default {@code maxBodyBytes}: {@code max_request_body_bytes} in spec/defaults.yaml. */
   public static final int DEFAULT_MAX_BODY_BYTES = 65536;
 
@@ -80,8 +80,8 @@ public final class AuthorizationServer<
           "nonce");
   private static final System.Logger LOG = System.getLogger("com.udibo.oauth2");
 
-  private final ContextResolver<S> resolver;
-  private final Map<String, Grant<C, U, ? super S>> grants;
+  private final ContextResolver<TServices> resolver;
+  private final Map<String, Grant<TClient, TUser, ? super TServices>> grants;
   private final Clock clock;
   private final String realm;
   private final String rawRealm;
@@ -91,21 +91,21 @@ public final class AuthorizationServer<
   private final int maxBodyBytes;
   private final List<String> promptValuesSupported;
   private final RedirectUris.@Nullable IsPublicSuffix isPublicSuffix;
-  private final @Nullable RotatedOutRevocationHook<C, U> onRotatedOutRevocation;
-  private final @Nullable IntrospectionPolicy<C, U> canIntrospectToken;
-  private final @Nullable IntrospectionClaims<C, U> introspectionClaims;
+  private final @Nullable RotatedOutRevocationHook<TClient, TUser> onRotatedOutRevocation;
+  private final @Nullable IntrospectionPolicy<TClient, TUser> canIntrospectToken;
+  private final @Nullable IntrospectionClaims<TClient, TUser> introspectionClaims;
   private final @Nullable SigningKeyProvider signingKeys;
   private final int maxIdTokenBytes;
-  private final @Nullable UserClaims<C, U> userClaims;
+  private final @Nullable UserClaims<TClient, TUser> userClaims;
   private final @Nullable List<String> acrValuesSupported;
-  private final @Nullable EndSessionHandler<C> endSession;
+  private final @Nullable EndSessionHandler<TClient> endSession;
   private final @Nullable DpopVerifier dpop;
 
-  private AuthorizationServer(Builder<C, U, S> b) {
+  private AuthorizationServer(Builder<TClient, TUser, TServices> b) {
     this.resolver = b.resolver;
-    List<Grant<C, U, ? super S>> ordered = new ArrayList<>(b.grants);
+    List<Grant<TClient, TUser, ? super TServices>> ordered = new ArrayList<>(b.grants);
     ordered.sort(Comparator.comparingInt(g -> grantTypeOrder(g.grantType())));
-    Map<String, Grant<C, U, ? super S>> byType = new LinkedHashMap<>();
+    Map<String, Grant<TClient, TUser, ? super TServices>> byType = new LinkedHashMap<>();
     ordered.forEach(g -> byType.put(g.grantType(), g));
     this.grants = Collections.unmodifiableMap(byType);
     this.clock = b.clock;
@@ -132,15 +132,18 @@ public final class AuthorizationServer<
    * Starts a server whose every request uses one context.
    *
    * @param context the context
-   * @param <C> the application's client type
-   * @param <U> the application's user type
-   * @param <S> the services type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
+   * @param <TServices> the services type
    * @return the builder
    */
-  public static <C extends Client, U extends User, S extends GrantServices<C, U>>
-      Builder<C, U, S> builder(AuthorizationServerContext<S> context) {
+  public static <
+          TClient extends Client,
+          TUser extends User,
+          TServices extends GrantServices<TClient, TUser>>
+      Builder<TClient, TUser, TServices> builder(AuthorizationServerContext<TServices> context) {
     Objects.requireNonNull(context, "context");
-    Builder<C, U, S> builder = new Builder<>(request -> context);
+    Builder<TClient, TUser, TServices> builder = new Builder<>(request -> context);
     builder.fixedServices = context.services();
     return builder;
   }
@@ -149,13 +152,16 @@ public final class AuthorizationServer<
    * Starts a server that resolves a context for each request.
    *
    * @param resolver resolves the request's context
-   * @param <C> the application's client type
-   * @param <U> the application's user type
-   * @param <S> the services type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
+   * @param <TServices> the services type
    * @return the builder
    */
-  public static <C extends Client, U extends User, S extends GrantServices<C, U>>
-      Builder<C, U, S> builder(ContextResolver<S> resolver) {
+  public static <
+          TClient extends Client,
+          TUser extends User,
+          TServices extends GrantServices<TClient, TUser>>
+      Builder<TClient, TUser, TServices> builder(ContextResolver<TServices> resolver) {
     return new Builder<>(Objects.requireNonNull(resolver, "resolver"));
   }
 
@@ -174,7 +180,7 @@ public final class AuthorizationServer<
    *
    * @return the grants
    */
-  public List<Grant<C, U, ? super S>> grants() {
+  public List<Grant<TClient, TUser, ? super TServices>> grants() {
     return List.copyOf(grants.values());
   }
 
@@ -184,7 +190,7 @@ public final class AuthorizationServer<
    * @param grantType the grant type
    * @return the grant, or empty
    */
-  public Optional<Grant<C, U, ? super S>> grant(String grantType) {
+  public Optional<Grant<TClient, TUser, ? super TServices>> grant(String grantType) {
     return Optional.ofNullable(grants.get(grantType));
   }
 
@@ -207,8 +213,9 @@ public final class AuthorizationServer<
    *     implement a grant's {@link Grant#servicesType()}
    * @throws Exception when resolving fails
    */
-  public AuthorizationServerContext<S> authorizationContext(HttpRequest request) throws Exception {
-    AuthorizationServerContext<S> context =
+  public AuthorizationServerContext<TServices> authorizationContext(HttpRequest request)
+      throws Exception {
+    AuthorizationServerContext<TServices> context =
         Objects.requireNonNull(resolver.resolve(request), "the resolver returned null");
     String missing = missingGrantService(grants.values(), context.services());
     if (missing != null) {
@@ -288,7 +295,7 @@ public final class AuthorizationServer<
    * @return the response members, in order
    */
   public Map<String, Object> tokenResponse(
-      IssuedToken<C, U> issued, @Nullable String issuedTokenType) {
+      IssuedToken<TClient, TUser> issued, @Nullable String issuedTokenType) {
     return tokenResponse(issued, issuedTokenType, null);
   }
 
@@ -302,8 +309,10 @@ public final class AuthorizationServer<
    * @return the response members, in order
    */
   public Map<String, Object> tokenResponse(
-      IssuedToken<C, U> issued, @Nullable String issuedTokenType, @Nullable String idToken) {
-    Token<C, U> token = issued.token();
+      IssuedToken<TClient, TUser> issued,
+      @Nullable String issuedTokenType,
+      @Nullable String idToken) {
+    Token<TClient, TUser> token = issued.token();
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("token_type", token.confirmation() != null ? "DPoP" : "Bearer");
     body.put("access_token", token.accessToken().expose());
@@ -312,7 +321,7 @@ public final class AuthorizationServer<
       long millis = Duration.between(clock.instant(), expiresAt).toMillis();
       body.put("expires_in", Math.round(millis / 1000.0));
     }
-    if (issued instanceof IssuedToken.WithRefresh<C, U> withRefresh
+    if (issued instanceof IssuedToken.WithRefresh<TClient, TUser> withRefresh
         && !withRefresh.refresh().refreshToken().isEmpty()) {
       body.put("refresh_token", withRefresh.refresh().refreshToken().expose());
     }
@@ -354,8 +363,8 @@ public final class AuthorizationServer<
    *     Builder#maxIdTokenBytes}, or the client's algorithm has no current key
    * @throws Exception any failure of the signing keys or the user claims
    */
-  public @Nullable String idToken(Token<C, U> token, AuthorizationServerContext<S> context)
-      throws Exception {
+  public @Nullable String idToken(
+      Token<TClient, TUser> token, AuthorizationServerContext<TServices> context) throws Exception {
     SignedIdToken signed = signIdToken(token, context);
     if (signed == null) {
       return null;
@@ -372,7 +381,7 @@ public final class AuthorizationServer<
   }
 
   private @Nullable String refreshedIdToken(
-      Token<C, U> token, AuthorizationServerContext<S> context) throws Exception {
+      Token<TClient, TUser> token, AuthorizationServerContext<TServices> context) throws Exception {
     SignedIdToken signed = signIdToken(token, context);
     if (signed == null) {
       return null;
@@ -397,9 +406,9 @@ public final class AuthorizationServer<
   private record SignedIdToken(String idToken, SigningAlgorithm alg) {}
 
   private @Nullable SignedIdToken signIdToken(
-      Token<C, U> token, AuthorizationServerContext<S> context) throws Exception {
+      Token<TClient, TUser> token, AuthorizationServerContext<TServices> context) throws Exception {
     SigningKeyProvider keys = signingKeys;
-    U user = token.user();
+    TUser user = token.user();
     String issuer = context.issuer();
     Scope scope = token.scope();
     if (keys == null || user == null || issuer == null || scope == null) {
@@ -408,14 +417,14 @@ public final class AuthorizationServer<
     if (!scope.contains("openid")) {
       return null;
     }
-    C client = token.client();
+    TClient client = token.client();
     SigningKey key =
         SigningKeyProvider.clientSigningKey(
             keys, client.id(), client.idTokenSignedResponseAlg(), "ID tokens");
     long now = Expiry.epochSeconds(clock);
     Map<String, @Nullable Object> claims = new LinkedHashMap<>();
     AuthenticationContext event = token.authenticationContext();
-    UserClaims<C, U> extra = userClaims;
+    UserClaims<TClient, TUser> extra = userClaims;
     if (extra != null) {
       extra
           .claims(user, scope, client, event)
@@ -471,24 +480,25 @@ public final class AuthorizationServer<
       Form body = readForm(request);
       assertSingletonParameters(body, List.of("client_id", "client_secret", "grant_type"));
       String grantType = body.first("grant_type");
-      Grant<C, U, ? super S> grant = grantType == null ? null : grants.get(grantType);
+      Grant<TClient, TUser, ? super TServices> grant =
+          grantType == null ? null : grants.get(grantType);
       if (grant != null) {
         assertSingletonParameters(body, grant.singletonParameters());
       }
 
-      AuthorizationServerContext<S> context = authorizationContext(request);
+      AuthorizationServerContext<TServices> context = authorizationContext(request);
       if (grantType == null) {
         throw invalidRequest("grant_type parameter required");
       }
       if (grant == null) {
         throw OAuth2Exception.of(ErrorCode.Standard.UNSUPPORTED_GRANT_TYPE, "invalid grant_type");
       }
-      S services = context.services();
+      TServices services = context.services();
       // The grant prepares the ID token before it saves anything, so a failure there leaves the
       // code, device code or refresh token usable; the prepared token is used only when the saved
       // token still has the same basis.
       AtomicReference<@Nullable PreparedIdToken> prepared = new AtomicReference<>();
-      Grant<C, U, ? super S> issuing = grant;
+      Grant<TClient, TUser, ? super TServices> issuing = grant;
       TokenRequest tokenRequest =
           new TokenRequest(
               request,
@@ -497,13 +507,13 @@ public final class AuthorizationServer<
                   ? token -> {
                     prepared.set(null);
                     @SuppressWarnings("unchecked")
-                    Token<C, U> typed = (Token<C, U>) token;
+                    Token<TClient, TUser> typed = (Token<TClient, TUser>) token;
                     prepared.set(
                         new PreparedIdToken(
                             idTokenBasis(typed), responseIdToken(issuing, typed, context)));
                   }
                   : null);
-      AuthenticatedClient<C> client = grant.authenticateClient(tokenRequest, services);
+      AuthenticatedClient<TClient> client = grant.authenticateClient(tokenRequest, services);
       if (!client.client().grants().contains(GrantType.parse(grant.grantType()))) {
         throw OAuth2Exception.of(
             ErrorCode.Standard.UNAUTHORIZED_CLIENT,
@@ -511,7 +521,7 @@ public final class AuthorizationServer<
       }
       assertScopeSupported(Grants.parseScope(body.first("scope")), context);
       TokenRequestBinding binding = tokenRequestBinding(request, client.client(), context);
-      IssuedToken<C, U> issued = grant.token(tokenRequest, services, client, binding);
+      IssuedToken<TClient, TUser> issued = grant.token(tokenRequest, services, client, binding);
       assertBound(issued, client.client(), binding, services, grant.grantType());
       String idToken = null;
       if (grant.issuesIdToken()) {
@@ -553,7 +563,9 @@ public final class AuthorizationServer<
   }
 
   private @Nullable String responseIdToken(
-      Grant<C, U, ? super S> grant, Token<C, U> token, AuthorizationServerContext<S> context)
+      Grant<TClient, TUser, ? super TServices> grant,
+      Token<TClient, TUser> token,
+      AuthorizationServerContext<TServices> context)
       throws Exception {
     return grant.grantType().equals(GrantType.Standard.REFRESH_TOKEN.value())
         ? refreshedIdToken(token, context)
@@ -649,8 +661,8 @@ public final class AuthorizationServer<
    */
   public HttpResponse handleAuthorizeRequest(
       HttpRequest request,
-      UserAuthenticator<C, U> authenticateUser,
-      @Nullable ConsentHandler<C, U> handleConsent)
+      UserAuthenticator<TClient, TUser> authenticateUser,
+      @Nullable ConsentHandler<TClient, TUser> handleConsent)
       throws InterruptedException {
     RedirectTarget target = new RedirectTarget();
     try {
@@ -714,8 +726,8 @@ public final class AuthorizationServer<
   private HttpResponse authorize(
       HttpRequest request,
       RedirectTarget target,
-      UserAuthenticator<C, U> authenticateUser,
-      @Nullable ConsentHandler<C, U> handleConsent)
+      UserAuthenticator<TClient, TUser> authenticateUser,
+      @Nullable ConsentHandler<TClient, TUser> handleConsent)
       throws Exception {
     Form params = queryOf(request.uri());
     for (String parameter : SINGLE_VALUED_AUTHORIZE_PARAMETERS) {
@@ -723,19 +735,20 @@ public final class AuthorizationServer<
         throw invalidRequest(parameter + " parameter must not be repeated");
       }
     }
-    AuthorizationCodeGrant<C, U> grant = (AuthorizationCodeGrant<C, U>) authorizationCodeGrant();
+    AuthorizationCodeGrant<TClient, TUser> grant =
+        (AuthorizationCodeGrant<TClient, TUser>) authorizationCodeGrant();
     if (grant == null) {
       throw OAuth2Exception.of(ErrorCode.Standard.SERVER_ERROR, "missing authorization code grant");
     }
-    AuthorizationServerContext<S> context = authorizationContext(request);
-    AuthorizationCodeGrantServices<C, U> services =
-        (AuthorizationCodeGrantServices<C, U>) context.services();
+    AuthorizationServerContext<TServices> context = authorizationContext(request);
+    AuthorizationCodeGrantServices<TClient, TUser> services =
+        (AuthorizationCodeGrantServices<TClient, TUser>) context.services();
 
     String clientId = params.first("client_id");
     if (clientId == null || clientId.isEmpty()) {
       throw invalidRequest("client_id parameter required");
     }
-    C client = grant.getClient(clientId, services.clientService());
+    TClient client = grant.getClient(clientId, services.clientService());
     if (!client.grants().contains(GrantType.Standard.AUTHORIZATION_CODE)) {
       throw OAuth2Exception.of(
           ErrorCode.Standard.UNAUTHORIZED_CLIENT,
@@ -780,26 +793,26 @@ public final class AuthorizationServer<
             || !dpopJkt.matches("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]"))) {
       throw invalidRequest("invalid dpop_jkt");
     }
-    ResourcePolicy<C, U> resourcePolicy = grant.resourcePolicy();
+    ResourcePolicy<TClient, TUser> resourcePolicy = grant.resourcePolicy();
     String resource = resourcePolicy == null ? null : Grants.resourceIndicatorOf(params);
     AuthenticationRequest requested =
         AuthenticationRequest.parse(params, promptValuesSupported).withResource(resource);
-    AuthorizeAuthenticationRequest<C> authentication =
+    AuthorizeAuthenticationRequest<TClient> authentication =
         new AuthorizeAuthenticationRequest<>(requested, client, requestedScope, redirectUri);
     boolean silent = requested.prompts("none");
 
-    UserAuthentication<U> outcome = authenticateUser.authenticate(request, authentication);
-    UserAuthentication.SignedIn<U> signedIn;
+    UserAuthentication<TUser> outcome = authenticateUser.authenticate(request, authentication);
+    UserAuthentication.SignedIn<TUser> signedIn;
     switch (outcome) {
-      case UserAuthentication.Reply<U> reply -> {
+      case UserAuthentication.Reply<TUser> reply -> {
         if (!silent) {
           return reply.response();
         }
         throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, "the user must sign in");
       }
-      case UserAuthentication.Denied<U> denied ->
+      case UserAuthentication.Denied<TUser> denied ->
           throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "authentication required");
-      case UserAuthentication.SignedIn<U> user -> signedIn = user;
+      case UserAuthentication.SignedIn<TUser> user -> signedIn = user;
     }
     String shortfall =
         requested.shortfall(
@@ -807,7 +820,7 @@ public final class AuthorizationServer<
     if (shortfall != null) {
       throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, shortfall);
     }
-    U user = signedIn.user();
+    TUser user = signedIn.user();
     ActorClaim actor = signedIn.actor();
 
     Scope scope = Grants.acceptScope(client, user, requestedScope, services.tokenPolicy());
@@ -850,7 +863,7 @@ public final class AuthorizationServer<
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_TARGET, "invalid resource");
     }
 
-    AuthorizationCode<C, U> code =
+    AuthorizationCode<TClient, TUser> code =
         grant.generateAuthorizationCode(
             GenerateAuthorizationCodeRequest.builder(client, user)
                 .scope(scope)
@@ -875,7 +888,7 @@ public final class AuthorizationServer<
     return value == null || value.isEmpty() ? null : value;
   }
 
-  private String resolveRedirectUri(C client, @Nullable String redirectUri) {
+  private String resolveRedirectUri(TClient client, @Nullable String redirectUri) {
     List<String> registered = client.redirectUris();
     if (registered.isEmpty()) {
       throw OAuth2Exception.of(
@@ -946,16 +959,16 @@ public final class AuthorizationServer<
    */
   public HttpResponse handleRevocationRequest(HttpRequest request) throws InterruptedException {
     try {
-      ClientRequest<C, S> begun = beginClientRequest(request);
-      C client = begun.client().client();
+      ClientRequest<TClient, TServices> begun = beginClientRequest(request);
+      TClient client = begun.client().client();
       String token = begun.body().first("token");
       if (token == null) {
         throw invalidRequest("token parameter required");
       }
       String hint = begun.body().first("token_type_hint");
-      TokenStore<C, U> tokenService = begun.context().services().tokenService();
+      TokenStore<TClient, TUser> tokenService = begun.context().services().tokenService();
       FixedAnswer.run(() -> {
-        ResolvedToken<C, U> resolved = resolveToken(tokenService, token, hint);
+        ResolvedToken<TClient, TUser> resolved = resolveToken(tokenService, token, hint);
         if (resolved == null) {
           revokeRotatedOutFamily(tokenService, token, client);
         } else if (resolved.token().client().id().equals(client.id())) {
@@ -992,7 +1005,7 @@ public final class AuthorizationServer<
    */
   public HttpResponse handleIntrospectionRequest(HttpRequest request) throws InterruptedException {
     try {
-      ClientRequest<C, S> begun = beginClientRequest(request);
+      ClientRequest<TClient, TServices> begun = beginClientRequest(request);
       if (!begun.client().method().authenticated()) {
         throw OAuth2Exception.of(
             ErrorCode.Standard.INVALID_CLIENT, "a public client cannot introspect tokens");
@@ -1015,18 +1028,22 @@ public final class AuthorizationServer<
   }
 
   private Map<String, Object> introspect(
-      C client, String value, @Nullable String hint, AuthorizationServerContext<S> context)
+      TClient client,
+      String value,
+      @Nullable String hint,
+      AuthorizationServerContext<TServices> context)
       throws Exception {
-    ResolvedToken<C, U> resolved = resolveToken(context.services().tokenService(), value, hint);
+    ResolvedToken<TClient, TUser> resolved =
+        resolveToken(context.services().tokenService(), value, hint);
     if (resolved == null) {
       return Map.of("active", false);
     }
-    Token<C, U> token = resolved.token();
+    Token<TClient, TUser> token = resolved.token();
     Instant expiresAt =
         resolved.refresh() != null
             ? resolved.refresh().refreshTokenExpiresAt()
             : token.accessTokenExpiresAt();
-    IntrospectionPolicy<C, U> policy = canIntrospectToken;
+    IntrospectionPolicy<TClient, TUser> policy = canIntrospectToken;
     if (Expiry.isStoredExpired(expiresAt, clock.instant(), Duration.ZERO)
         || (policy != null && !policy.canIntrospect(client, token, resolved.type()))) {
       return Map.of("active", false);
@@ -1057,14 +1074,14 @@ public final class AuthorizationServer<
     if (context.issuer() != null) {
       response.put("iss", context.issuer());
     }
-    U user = token.user();
+    TUser user = token.user();
     if (user != null) {
       response.put("sub", user.id());
       user.username()
           .filter(name -> !name.isEmpty())
           .ifPresent(name -> response.put("username", name));
     }
-    IntrospectionClaims<C, U> claims = introspectionClaims;
+    IntrospectionClaims<TClient, TUser> claims = introspectionClaims;
     if (claims == null) {
       return response;
     }
@@ -1091,40 +1108,44 @@ public final class AuthorizationServer<
    * @param refresh the refresh token, when the value was one
    * @param type which kind it was
    */
-  private record ResolvedToken<C extends Client, U extends User>(
-      Token<C, U> token, @Nullable RefreshToken<C, U> refresh, TokenTypeHint type) {}
+  private record ResolvedToken<TClient extends Client, TUser extends User>(
+      Token<TClient, TUser> token,
+      @Nullable RefreshToken<TClient, TUser> refresh,
+      TokenTypeHint type) {}
 
-  private static <C extends Client, U extends User> @Nullable ResolvedToken<C, U> resolveToken(
-      TokenStore<C, U> tokenService, String value, @Nullable String hint) throws Exception {
+  private static <TClient extends Client, TUser extends User>
+      @Nullable ResolvedToken<TClient, TUser> resolveToken(
+          TokenStore<TClient, TUser> tokenService, String value, @Nullable String hint)
+          throws Exception {
     if (Secret.isPlaceholder(value)) {
       return null;
     }
     boolean refreshFirst = "refresh_token".equals(hint);
     if (refreshFirst) {
-      RefreshToken<C, U> refresh = tokenService.getRefreshToken(value);
+      RefreshToken<TClient, TUser> refresh = tokenService.getRefreshToken(value);
       if (refresh != null) {
         return new ResolvedToken<>(refresh.token(), refresh, TokenTypeHint.REFRESH_TOKEN);
       }
     }
-    Token<C, U> token = tokenService.getToken(value);
+    Token<TClient, TUser> token = tokenService.getToken(value);
     if (token != null) {
       return new ResolvedToken<>(token, null, TokenTypeHint.ACCESS_TOKEN);
     }
     if (refreshFirst) {
       return null;
     }
-    RefreshToken<C, U> refresh = tokenService.getRefreshToken(value);
+    RefreshToken<TClient, TUser> refresh = tokenService.getRefreshToken(value);
     return refresh == null
         ? null
         : new ResolvedToken<>(refresh.token(), refresh, TokenTypeHint.REFRESH_TOKEN);
   }
 
-  private void revokeRotatedOutFamily(TokenStore<C, U> tokenService, String value, C client)
-      throws Exception {
+  private void revokeRotatedOutFamily(
+      TokenStore<TClient, TUser> tokenService, String value, TClient client) throws Exception {
     if (Secret.isPlaceholder(value)) {
       return;
     }
-    RefreshToken<C, U> rotatedOut = tokenService.getRevokedRefreshToken(value);
+    RefreshToken<TClient, TUser> rotatedOut = tokenService.getRevokedRefreshToken(value);
     if (rotatedOut == null
         || rotatedOut.rotatedAt() == null
         || rotatedOut.familyId() == null
@@ -1133,7 +1154,7 @@ public final class AuthorizationServer<
     }
     String familyId = Objects.requireNonNull(rotatedOut.familyId());
     boolean familyRevoked = tokenService.revokeFamily(familyId);
-    RotatedOutRevocationHook<C, U> hook = onRotatedOutRevocation;
+    RotatedOutRevocationHook<TClient, TUser> hook = onRotatedOutRevocation;
     if (hook == null) {
       return;
     }
@@ -1172,15 +1193,16 @@ public final class AuthorizationServer<
   public HttpResponse handleDeviceAuthorizationRequest(HttpRequest request)
       throws InterruptedException {
     try {
-      ClientRequest<C, S> begun =
+      ClientRequest<TClient, TServices> begun =
           beginClientRequest(request, List.of("scope"), GrantType.Standard.DEVICE_CODE.value());
       if (!(grants.get(GrantType.Standard.DEVICE_CODE.value())
           instanceof DeviceAuthorizationGrant<?, ?> registered)) {
         throw OAuth2Exception.of(
             ErrorCode.Standard.SERVER_ERROR, "device authorization grant not configured");
       }
-      DeviceAuthorizationGrant<C, U> grant = (DeviceAuthorizationGrant<C, U>) registered;
-      AuthorizationServerContext<S> context = begun.context();
+      DeviceAuthorizationGrant<TClient, TUser> grant =
+          (DeviceAuthorizationGrant<TClient, TUser>) registered;
+      AuthorizationServerContext<TServices> context = begun.context();
       Scope scope = Grants.parseScope(begun.body().first("scope"));
       assertScopeSupported(scope, context);
       String verificationUri = context.verificationUri();
@@ -1189,9 +1211,9 @@ public final class AuthorizationServer<
             ErrorCode.Standard.SERVER_ERROR,
             "verificationUri must be configured for the device authorization endpoint (RFC 8628)");
       }
-      DeviceAuthorizationGrantServices<C, U> services =
-          (DeviceAuthorizationGrantServices<C, U>) context.services();
-      DeviceAuthorization<C, U> authorization =
+      DeviceAuthorizationGrantServices<TClient, TUser> services =
+          (DeviceAuthorizationGrantServices<TClient, TUser>) context.services();
+      DeviceAuthorization<TClient, TUser> authorization =
           grant.initiateDeviceAuthorization(
               begun.client().client(), services.deviceAuthorizationService(), scope);
       Map<String, Object> response = new LinkedHashMap<>();
@@ -1218,8 +1240,10 @@ public final class AuthorizationServer<
    * @param body the form body
    * @param client the authenticated client
    */
-  private record ClientRequest<C extends Client, S>(
-      AuthorizationServerContext<S> context, Form body, AuthenticatedClient<C> client) {}
+  private record ClientRequest<TClient extends Client, TServices>(
+      AuthorizationServerContext<TServices> context,
+      Form body,
+      AuthenticatedClient<TClient> client) {}
 
   private Form readForm(HttpRequest request) {
     if (!request.method().equals("POST")) {
@@ -1232,18 +1256,19 @@ public final class AuthorizationServer<
     return Form.parse(request.body());
   }
 
-  private ClientRequest<C, S> beginClientRequest(HttpRequest request) throws Exception {
+  private ClientRequest<TClient, TServices> beginClientRequest(HttpRequest request)
+      throws Exception {
     return beginClientRequest(request, List.of("token", "token_type_hint"), null);
   }
 
-  private ClientRequest<C, S> beginClientRequest(
+  private ClientRequest<TClient, TServices> beginClientRequest(
       HttpRequest request, List<String> singletons, @Nullable String requiredGrantType)
       throws Exception {
     Form body = readForm(request);
     assertSingletonParameters(body, List.of("client_id", "client_secret"));
     assertSingletonParameters(body, singletons);
-    AuthorizationServerContext<S> context = authorizationContext(request);
-    AuthenticatedClient<C> client =
+    AuthorizationServerContext<TServices> context = authorizationContext(request);
+    AuthenticatedClient<TClient> client =
         ClientAuthentication.authenticateRequest(request, body, context.services().clientService());
     if (requiredGrantType != null
         && !client.client().grants().contains(GrantType.parse(requiredGrantType))) {
@@ -1255,7 +1280,8 @@ public final class AuthorizationServer<
   }
 
   private TokenRequestBinding tokenRequestBinding(
-      HttpRequest request, C client, AuthorizationServerContext<S> context) throws Exception {
+      HttpRequest request, TClient client, AuthorizationServerContext<TServices> context)
+      throws Exception {
     DpopVerifier verifier = dpop;
     if (verifier == null) {
       if (client.dpopBoundAccessTokens()) {
@@ -1287,9 +1313,13 @@ public final class AuthorizationServer<
   }
 
   private void assertBound(
-      IssuedToken<C, U> issued, C client, TokenRequestBinding binding, S services, String grantType)
+      IssuedToken<TClient, TUser> issued,
+      TClient client,
+      TokenRequestBinding binding,
+      TServices services,
+      String grantType)
       throws Exception {
-    Token<C, U> token = issued.token();
+    Token<TClient, TUser> token = issued.token();
     TokenConfirmation requested = binding.confirmation();
     String jkt = requested == null ? null : requested.jkt();
     TokenConfirmation confirmation = token.confirmation();
@@ -1301,12 +1331,12 @@ public final class AuthorizationServer<
       throw OAuth2Exception.of(
           ErrorCode.Standard.SERVER_ERROR, "grant did not bind the token to the DPoP key");
     }
-    Token<C, U> stored = services.tokenService().getToken(token.accessToken().expose());
+    Token<TClient, TUser> stored = services.tokenService().getToken(token.accessToken().expose());
     boolean missing = stored == null;
     boolean refreshChanged = false;
-    if (issued instanceof IssuedToken.WithRefresh<C, U> withRefresh
+    if (issued instanceof IssuedToken.WithRefresh<TClient, TUser> withRefresh
         && !withRefresh.refresh().refreshToken().isEmpty()) {
-      RefreshToken<C, U> storedRefresh =
+      RefreshToken<TClient, TUser> storedRefresh =
           services.tokenService().getRefreshToken(withRefresh.refresh().refreshToken().expose());
       TokenConfirmation refreshConfirmation =
           storedRefresh == null ? null : storedRefresh.token().confirmation();
@@ -1339,7 +1369,8 @@ public final class AuthorizationServer<
     }
   }
 
-  private void revokeUnbound(Token<C, U> token, S services) throws InterruptedException {
+  private void revokeUnbound(Token<TClient, TUser> token, TServices services)
+      throws InterruptedException {
     try {
       services.tokenService().revoke(token.accessToken().expose(), TokenTypeHint.ACCESS_TOKEN);
     } catch (InterruptedException e) {
@@ -1352,7 +1383,8 @@ public final class AuthorizationServer<
     }
   }
 
-  private void assertScopeSupported(@Nullable Scope scope, AuthorizationServerContext<S> context) {
+  private void assertScopeSupported(
+      @Nullable Scope scope, AuthorizationServerContext<TServices> context) {
     List<String> supported =
         context.scopesSupported() != null ? context.scopesSupported() : scopesSupported;
     if (scope == null || supported == null) {
@@ -1396,7 +1428,7 @@ public final class AuthorizationServer<
    * @return the metadata members, in order
    * @throws OAuth2Exception {@code server_error} when the context has no issuer
    */
-  public Map<String, Object> metadata(AuthorizationServerContext<S> context) {
+  public Map<String, Object> metadata(AuthorizationServerContext<TServices> context) {
     String issuer = context.issuer();
     if (issuer == null) {
       throw OAuth2Exception.of(
@@ -1563,10 +1595,10 @@ public final class AuthorizationServer<
    */
   public HttpResponse handleUserInfoRequest(HttpRequest request) throws InterruptedException {
     try {
-      AuthorizationServerContext<S> context = authorizationContext(request);
-      S services = context.services();
-      ResourceServer.Builder<C, U> rsBuilder =
-          ResourceServer.<C, U>builder(token -> services.tokenService().getToken(token))
+      AuthorizationServerContext<TServices> context = authorizationContext(request);
+      TServices services = context.services();
+      ResourceServer.Builder<TClient, TUser> rsBuilder =
+          ResourceServer.<TClient, TUser>builder(token -> services.tokenService().getToken(token))
               .realm(rawRealm)
               .clock(clock);
       DpopVerifier verifier = dpop;
@@ -1581,9 +1613,9 @@ public final class AuthorizationServer<
               return userinfoUrl;
             });
       }
-      ResourceServer<C, U> resourceServer = rsBuilder.build();
-      Token<C, U> token = resourceServer.authenticate(request, Scope.of("openid"));
-      U user = token.user();
+      ResourceServer<TClient, TUser> resourceServer = rsBuilder.build();
+      Token<TClient, TUser> token = resourceServer.authenticate(request, Scope.of("openid"));
+      TUser user = token.user();
       if (user == null) {
         throw OAuth2Exception.builder(ErrorCode.Standard.INVALID_TOKEN)
             .description("access token has no resource owner")
@@ -1594,7 +1626,7 @@ public final class AuthorizationServer<
             .build();
       }
       Map<String, @Nullable Object> claims = new LinkedHashMap<>();
-      UserClaims<C, U> extra = userClaims;
+      UserClaims<TClient, TUser> extra = userClaims;
       if (extra != null) {
         extra
             .claims(user, token.scope(), token.client(), token.authenticationContext())
@@ -1646,7 +1678,7 @@ public final class AuthorizationServer<
    * @throws InterruptedException when the thread is interrupted
    */
   public HttpResponse handleEndSessionRequest(HttpRequest request) throws InterruptedException {
-    EndSessionHandler<C> handler = endSession;
+    EndSessionHandler<TClient> handler = endSession;
     if (handler == null) {
       return HttpResponse.of(404, HttpHeaders.EMPTY, new byte[0]);
     }
@@ -1658,11 +1690,11 @@ public final class AuthorizationServer<
       } else {
         params = queryOf(request.uri());
       }
-      java.util.concurrent.atomic.AtomicReference<AuthorizationServerContext<S>> context =
+      java.util.concurrent.atomic.AtomicReference<AuthorizationServerContext<TServices>> context =
           new java.util.concurrent.atomic.AtomicReference<>();
-      ContextSupplier<S> resolveContext =
+      ContextSupplier<TServices> resolveContext =
           () -> {
-            AuthorizationServerContext<S> resolved = context.get();
+            AuthorizationServerContext<TServices> resolved = context.get();
             if (resolved == null) {
               resolved = authorizationContext(request);
               context.set(resolved);
@@ -1685,9 +1717,9 @@ public final class AuthorizationServer<
       if (clientId == null && hint != null && !hint.audiences().isEmpty()) {
         clientId = hint.audiences().get(0);
       }
-      C client = null;
+      TClient client = null;
       if (clientId != null && !clientId.isEmpty()) {
-        S services = resolveContext.get().services();
+        TServices services = resolveContext.get().services();
         try {
           client = services.clientService().get(clientId);
         } catch (InterruptedException e) {
@@ -1731,14 +1763,14 @@ public final class AuthorizationServer<
   }
 
   @FunctionalInterface
-  private interface ContextSupplier<S> {
-    AuthorizationServerContext<S> get() throws Exception;
+  private interface ContextSupplier<TServices> {
+    AuthorizationServerContext<TServices> get() throws Exception;
   }
 
   private record IdTokenHint(@Nullable String subject, List<String> audiences) {}
 
-  private @Nullable IdTokenHint readIdTokenHint(String idTokenHint, ContextSupplier<S> context)
-      throws Exception {
+  private @Nullable IdTokenHint readIdTokenHint(
+      String idTokenHint, ContextSupplier<TServices> context) throws Exception {
     SigningKeyProvider keys = signingKeys;
     if (keys == null) {
       return null;
@@ -1860,28 +1892,28 @@ public final class AuthorizationServer<
   /**
    * Told when revoking a rotated-out refresh token revokes its family.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface RotatedOutRevocationHook<C extends Client, U extends User> {
+  public interface RotatedOutRevocationHook<TClient extends Client, TUser extends User> {
     /**
      * Receives the event.
      *
      * @param event what was revoked
      * @throws Exception on failure; it is logged and never changes the answer
      */
-    void onRevocation(RotatedOutRevocationEvent<C, U> event) throws Exception;
+    void onRevocation(RotatedOutRevocationEvent<TClient, TUser> event) throws Exception;
   }
 
   /**
    * Decides whether a client may introspect a token.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface IntrospectionPolicy<C extends Client, U extends User> {
+  public interface IntrospectionPolicy<TClient extends Client, TUser extends User> {
     /**
      * Whether {@code client} may introspect {@code token}.
      *
@@ -1891,17 +1923,18 @@ public final class AuthorizationServer<
      * @return whether it may
      * @throws Exception on failure, which fails the request closed
      */
-    boolean canIntrospect(C client, Token<C, U> token, TokenTypeHint tokenType) throws Exception;
+    boolean canIntrospect(TClient client, Token<TClient, TUser> token, TokenTypeHint tokenType)
+        throws Exception;
   }
 
   /**
    * Adds members to an active introspection response.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
   @FunctionalInterface
-  public interface IntrospectionClaims<C extends Client, U extends User> {
+  public interface IntrospectionClaims<TClient extends Client, TUser extends User> {
     /**
      * The extra members for {@code token}; {@code null} values are left out.
      *
@@ -1909,16 +1942,16 @@ public final class AuthorizationServer<
      * @return the members
      * @throws Exception on failure
      */
-    Map<String, ? extends @Nullable Object> claims(Token<C, U> token) throws Exception;
+    Map<String, ? extends @Nullable Object> claims(Token<TClient, TUser> token) throws Exception;
   }
 
   /**
    * Resolves the context of each request.
    *
-   * @param <S> the services type
+   * @param <TServices> the services type
    */
   @FunctionalInterface
-  public interface ContextResolver<S> {
+  public interface ContextResolver<TServices> {
     /**
      * Resolves the request's context.
      *
@@ -1927,20 +1960,20 @@ public final class AuthorizationServer<
      * @throws Exception when resolving fails; the endpoint answers {@code server_error} unless it
      *     is an {@link OAuth2Exception}
      */
-    AuthorizationServerContext<S> resolve(HttpRequest request) throws Exception;
+    AuthorizationServerContext<TServices> resolve(HttpRequest request) throws Exception;
   }
 
   /**
    * Builds an {@link AuthorizationServer}. A builder is not thread-safe.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
-   * @param <S> the services type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
+   * @param <TServices> the services type
    */
   public static final class Builder<
-      C extends Client, U extends User, S extends GrantServices<C, U>> {
-    private final ContextResolver<S> resolver;
-    private final List<Grant<C, U, ? super S>> grants = new ArrayList<>();
+      TClient extends Client, TUser extends User, TServices extends GrantServices<TClient, TUser>> {
+    private final ContextResolver<TServices> resolver;
+    private final List<Grant<TClient, TUser, ? super TServices>> grants = new ArrayList<>();
     private @Nullable Object fixedServices;
     private Clock clock = Clock.systemUTC();
     private String realm = ResourceServer.DEFAULT_REALM;
@@ -1950,18 +1983,18 @@ public final class AuthorizationServer<
     private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
     private List<String> promptValuesSupported = DEFAULT_PROMPT_VALUES_SUPPORTED;
     private RedirectUris.@Nullable IsPublicSuffix isPublicSuffix;
-    private @Nullable RotatedOutRevocationHook<C, U> onRotatedOutRevocation;
-    private @Nullable IntrospectionPolicy<C, U> canIntrospectToken;
-    private @Nullable IntrospectionClaims<C, U> introspectionClaims;
+    private @Nullable RotatedOutRevocationHook<TClient, TUser> onRotatedOutRevocation;
+    private @Nullable IntrospectionPolicy<TClient, TUser> canIntrospectToken;
+    private @Nullable IntrospectionClaims<TClient, TUser> introspectionClaims;
     private @Nullable SigningKeyProvider signingKeys;
     private int maxIdTokenBytes = DEFAULT_MAX_ID_TOKEN_BYTES;
     private boolean requireOidc;
-    private @Nullable UserClaims<C, U> userClaims;
+    private @Nullable UserClaims<TClient, TUser> userClaims;
     private @Nullable List<String> acrValuesSupported;
-    private @Nullable EndSessionHandler<C> endSession;
+    private @Nullable EndSessionHandler<TClient> endSession;
     private @Nullable DpopVerifier dpop;
 
-    private Builder(ContextResolver<S> resolver) {
+    private Builder(ContextResolver<TServices> resolver) {
       this.resolver = resolver;
     }
 
@@ -1973,7 +2006,8 @@ public final class AuthorizationServer<
      * @throws IllegalArgumentException when the grant type is not visible ASCII or another
      *     registered grant uses it
      */
-    public Builder<C, U, S> grant(Grant<C, U, ? super S> grant) {
+    public Builder<TClient, TUser, TServices> grant(
+        Grant<TClient, TUser, ? super TServices> grant) {
       Objects.requireNonNull(grant, "grant");
       String grantType = grant.grantType();
       if (!GrantType.isValid(grantType)) {
@@ -1982,7 +2016,7 @@ public final class AuthorizationServer<
                 + Json.write(grantType)
                 + " is not a non-empty string of visible ASCII");
       }
-      for (Grant<C, U, ? super S> other : grants) {
+      for (Grant<TClient, TUser, ? super TServices> other : grants) {
         if (other.grantType().equals(grantType)) {
           throw new IllegalArgumentException("two grants use the grant type " + grantType);
         }
@@ -1997,7 +2031,7 @@ public final class AuthorizationServer<
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U, S> clock(Clock value) {
+    public Builder<TClient, TUser, TServices> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -2008,7 +2042,7 @@ public final class AuthorizationServer<
      * @param value printable ASCII
      * @return this builder
      */
-    public Builder<C, U, S> realm(String value) {
+    public Builder<TClient, TUser, TServices> realm(String value) {
       this.realm = Objects.requireNonNull(value, "realm");
       return this;
     }
@@ -2020,7 +2054,7 @@ public final class AuthorizationServer<
      * @param value the scopes
      * @return this builder
      */
-    public Builder<C, U, S> scopesSupported(List<String> value) {
+    public Builder<TClient, TUser, TServices> scopesSupported(List<String> value) {
       this.scopesSupported = List.copyOf(value);
       return this;
     }
@@ -2032,7 +2066,7 @@ public final class AuthorizationServer<
      * @param value the claim names
      * @return this builder
      */
-    public Builder<C, U, S> claimsSupported(List<String> value) {
+    public Builder<TClient, TUser, TServices> claimsSupported(List<String> value) {
       this.claimsSupported = List.copyOf(value);
       return this;
     }
@@ -2044,7 +2078,7 @@ public final class AuthorizationServer<
      * @param value the header value
      * @return this builder
      */
-    public Builder<C, U, S> discoveryCacheControl(String value) {
+    public Builder<TClient, TUser, TServices> discoveryCacheControl(String value) {
       this.discoveryCacheControl = Objects.requireNonNull(value, "discoveryCacheControl");
       return this;
     }
@@ -2055,7 +2089,7 @@ public final class AuthorizationServer<
      * @param value the limit in bytes
      * @return this builder
      */
-    public Builder<C, U, S> maxBodyBytes(int value) {
+    public Builder<TClient, TUser, TServices> maxBodyBytes(int value) {
       this.maxBodyBytes = value;
       return this;
     }
@@ -2067,7 +2101,7 @@ public final class AuthorizationServer<
      * @param value the prompt values
      * @return this builder
      */
-    public Builder<C, U, S> promptValuesSupported(List<String> value) {
+    public Builder<TClient, TUser, TServices> promptValuesSupported(List<String> value) {
       this.promptValuesSupported = List.copyOf(value);
       return this;
     }
@@ -2079,7 +2113,7 @@ public final class AuthorizationServer<
      * @param value the check
      * @return this builder
      */
-    public Builder<C, U, S> isPublicSuffix(RedirectUris.IsPublicSuffix value) {
+    public Builder<TClient, TUser, TServices> isPublicSuffix(RedirectUris.IsPublicSuffix value) {
       this.isPublicSuffix = Objects.requireNonNull(value, "isPublicSuffix");
       return this;
     }
@@ -2091,7 +2125,8 @@ public final class AuthorizationServer<
      * @param value the hook
      * @return this builder
      */
-    public Builder<C, U, S> onRotatedOutRevocation(RotatedOutRevocationHook<C, U> value) {
+    public Builder<TClient, TUser, TServices> onRotatedOutRevocation(
+        RotatedOutRevocationHook<TClient, TUser> value) {
       this.onRotatedOutRevocation = Objects.requireNonNull(value, "onRotatedOutRevocation");
       return this;
     }
@@ -2104,7 +2139,8 @@ public final class AuthorizationServer<
      * @param value the policy
      * @return this builder
      */
-    public Builder<C, U, S> canIntrospectToken(IntrospectionPolicy<C, U> value) {
+    public Builder<TClient, TUser, TServices> canIntrospectToken(
+        IntrospectionPolicy<TClient, TUser> value) {
       this.canIntrospectToken = Objects.requireNonNull(value, "canIntrospectToken");
       return this;
     }
@@ -2117,7 +2153,8 @@ public final class AuthorizationServer<
      * @param value the claims source
      * @return this builder
      */
-    public Builder<C, U, S> introspectionClaims(IntrospectionClaims<C, U> value) {
+    public Builder<TClient, TUser, TServices> introspectionClaims(
+        IntrospectionClaims<TClient, TUser> value) {
       this.introspectionClaims = Objects.requireNonNull(value, "introspectionClaims");
       return this;
     }
@@ -2131,7 +2168,7 @@ public final class AuthorizationServer<
      * @param value the signing keys
      * @return this builder
      */
-    public Builder<C, U, S> signingKeys(SigningKeyProvider value) {
+    public Builder<TClient, TUser, TServices> signingKeys(SigningKeyProvider value) {
       this.signingKeys = Objects.requireNonNull(value, "signingKeys");
       return this;
     }
@@ -2146,7 +2183,7 @@ public final class AuthorizationServer<
      * @return this builder
      * @throws IllegalArgumentException when it is not positive
      */
-    public Builder<C, U, S> maxIdTokenBytes(int value) {
+    public Builder<TClient, TUser, TServices> maxIdTokenBytes(int value) {
       this.maxIdTokenBytes = TokenBudget.check(value, "maxIdTokenBytes");
       return this;
     }
@@ -2156,7 +2193,7 @@ public final class AuthorizationServer<
      *
      * @return this builder
      */
-    public Builder<C, U, S> noMaxIdTokenBytes() {
+    public Builder<TClient, TUser, TServices> noMaxIdTokenBytes() {
       this.maxIdTokenBytes = 0;
       return this;
     }
@@ -2169,7 +2206,7 @@ public final class AuthorizationServer<
      * @param value whether OIDC is required
      * @return this builder
      */
-    public Builder<C, U, S> requireOidc(boolean value) {
+    public Builder<TClient, TUser, TServices> requireOidc(boolean value) {
       this.requireOidc = value;
       return this;
     }
@@ -2182,7 +2219,7 @@ public final class AuthorizationServer<
      * @param value the claims source
      * @return this builder
      */
-    public Builder<C, U, S> userClaims(UserClaims<C, U> value) {
+    public Builder<TClient, TUser, TServices> userClaims(UserClaims<TClient, TUser> value) {
       this.userClaims = Objects.requireNonNull(value, "userClaims");
       return this;
     }
@@ -2194,7 +2231,7 @@ public final class AuthorizationServer<
      * @param value the ACR values
      * @return this builder
      */
-    public Builder<C, U, S> acrValuesSupported(List<String> value) {
+    public Builder<TClient, TUser, TServices> acrValuesSupported(List<String> value) {
       this.acrValuesSupported = List.copyOf(value);
       return this;
     }
@@ -2207,7 +2244,7 @@ public final class AuthorizationServer<
      * @param value the handler
      * @return this builder
      */
-    public Builder<C, U, S> endSession(EndSessionHandler<C> value) {
+    public Builder<TClient, TUser, TServices> endSession(EndSessionHandler<TClient> value) {
       this.endSession = Objects.requireNonNull(value, "endSession");
       return this;
     }
@@ -2224,7 +2261,7 @@ public final class AuthorizationServer<
      * @param value the verifier, with its replay store and nonce policy
      * @return this builder
      */
-    public Builder<C, U, S> dpop(DpopVerifier value) {
+    public Builder<TClient, TUser, TServices> dpop(DpopVerifier value) {
       this.dpop = Objects.requireNonNull(value, "dpop");
       return this;
     }
@@ -2238,7 +2275,7 @@ public final class AuthorizationServer<
      *     {@code requireOidc} is set without signing keys, or the fixed context's services do not
      *     implement a grant's {@link Grant#servicesType()}
      */
-    public AuthorizationServer<C, U, S> build() {
+    public AuthorizationServer<TClient, TUser, TServices> build() {
       if (realm.chars().anyMatch(c -> c < 0x20 || c > 0x7e)) {
         throw new IllegalArgumentException("the realm must be printable ASCII");
       }

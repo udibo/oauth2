@@ -7,10 +7,10 @@ import java.util.UUID;
  * random opaque tokens. Whether a refresh token is issued at all is the grant's setting, not the
  * generator's.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface TokenGenerator<C extends Client, U extends User> {
+public interface TokenGenerator<TClient extends Client, TUser extends User> {
   /**
    * Mints an access token for {@code request}.
    *
@@ -18,7 +18,7 @@ public interface TokenGenerator<C extends Client, U extends User> {
    * @return the token value
    * @throws Exception when it cannot be minted
    */
-  Secret generateAccessToken(AccessTokenRequest<C, U> request) throws Exception;
+  Secret generateAccessToken(AccessTokenRequest<TClient, TUser> request) throws Exception;
 
   /**
    * Mints a refresh token for {@code request}.
@@ -27,25 +27,25 @@ public interface TokenGenerator<C extends Client, U extends User> {
    * @return the token value
    * @throws Exception when it cannot be minted
    */
-  Secret generateRefreshToken(RefreshTokenRequest<C, U> request) throws Exception;
+  Secret generateRefreshToken(RefreshTokenRequest<TClient, TUser> request) throws Exception;
 
   /**
    * A generator that mints random opaque tokens (random UUIDs) for both access and refresh tokens.
    * A resource server validates them by looking them up in the token store.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the generator
    */
-  static <C extends Client, U extends User> TokenGenerator<C, U> opaque() {
+  static <TClient extends Client, TUser extends User> TokenGenerator<TClient, TUser> opaque() {
     return new TokenGenerator<>() {
       @Override
-      public Secret generateAccessToken(AccessTokenRequest<C, U> request) {
+      public Secret generateAccessToken(AccessTokenRequest<TClient, TUser> request) {
         return Secret.of(UUID.randomUUID().toString());
       }
 
       @Override
-      public Secret generateRefreshToken(RefreshTokenRequest<C, U> request) {
+      public Secret generateRefreshToken(RefreshTokenRequest<TClient, TUser> request) {
         return Secret.of(UUID.randomUUID().toString());
       }
     };

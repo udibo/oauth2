@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 
 import pytest
 
@@ -103,7 +104,9 @@ async def test_holds_the_call_to_the_timeout() -> None:
             raise AssertionError("not reached")
 
     with pytest.raises(TransportTimeoutError):
-        await Slow(test.server).send(get_request(METADATA_URL), HttpLimits(timeout=0.01))
+        await Slow(test.server).send(
+            get_request(METADATA_URL), HttpLimits(timeout=timedelta(seconds=0.01))
+        )
 
 
 async def test_lets_a_direct_client_discover_and_get_a_token_in_process() -> None:

@@ -94,7 +94,7 @@ func corpIdentityProvider(ctx context.Context, clock oauth2.Clock, callback stri
 		panic(err)
 	}
 	server, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{
-		Clock: clock, Hasher: identity.PasswordHasher{Iterations: 1000}, SigningKeys: keys,
+		Clock: clock, Hasher: identity.PBKDF2PasswordHasher{Iterations: 1000}, SigningKeys: keys,
 		Scopes: []string{"openid", "email", "profile"},
 		Users:  []oauthtest.UserFixture{{User: person("alex")}},
 		Clients: []oauthtest.ClientFixture{{Secret: "app-secret", Registration: oauth2.RegisteredClient{

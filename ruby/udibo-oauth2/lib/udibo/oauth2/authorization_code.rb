@@ -131,12 +131,13 @@ module Udibo
     class AuthorizationCodeService
       # Configure the authorization-code lifetime in seconds.
       # @example
-      #   Udibo::OAuth2::AuthorizationCodeService.new(lifetime: 300)
-      def initialize(clock: Clock.new, lifetime: 600)
-        raise ArgumentError, "invalid lifetime" unless lifetime.is_a?(Integer) && lifetime.positive?
+      #   Udibo::OAuth2::AuthorizationCodeService.new(lifetime_seconds: 300)
+      def initialize(clock: Clock.new, lifetime_seconds: 600, **removed)
+        raise ArgumentError, "unknown keyword. Use lifetime_seconds:" unless removed.empty?
+        raise ArgumentError, "invalid lifetime" unless lifetime_seconds.is_a?(Integer) && lifetime_seconds.positive?
 
         @clock = clock
-        @lifetime = lifetime
+        @lifetime = lifetime_seconds
       end
 
       # Implement the full store signature so applications can override either policy.

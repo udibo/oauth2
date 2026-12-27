@@ -27,16 +27,16 @@ import org.junit.jupiter.api.Test;
  * values, not real passwords: the suite checks persistence, lookup and conditional writes, not
  * hashing. Concurrent cases can expose read-then-write races but cannot prove every interleaving.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public interface IdentityUserStoreContract<U extends IdentityUser> {
+public interface IdentityUserStoreContract<TUser extends IdentityUser> {
   /**
    * A fresh fixture for one test.
    *
    * @return the fixture
    * @throws Exception when it cannot be built
    */
-  IdentityUserStoreFixture<U> newFixture() throws Exception;
+  IdentityUserStoreFixture<TUser> newFixture() throws Exception;
 
   /**
    * Whether to seed imported hashes through {@link IdentityUserStoreFixture#setLegacyCredential}
@@ -81,8 +81,8 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
     assertTrue(expected.sameAs(actual.get()), message + ": credential differs");
   }
 
-  private static <U extends IdentityUser> U create(
-      IdentityUserStoreFixture<U> fixture, int sequence) throws Exception {
+  private static <TUser extends IdentityUser> TUser create(
+      IdentityUserStoreFixture<TUser> fixture, int sequence) throws Exception {
     return fixture.store().create(fixture.profile(sequence).profile(), original());
   }
 
@@ -100,9 +100,9 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Returns undefined for unknown lookup keys and credentials"
           + " [contract:identity-user-store/returns-undefined-unknown-lookup-keys]")
   default void returnsUndefinedUnknownLookupKeys() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
+      IdentityUserStore<TUser> store = fixture.store();
       assertTrue(store.findByIdentifier("missing-identity-contract@example.invalid").isEmpty());
       assertTrue(store.findByEmail("missing-identity-contract@example.invalid").isEmpty());
       assertTrue(store.getCredential(fixture.unknownUserId()).isEmpty());
@@ -121,15 +121,15 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Creates distinct users and resolves each profile's lookup keys"
           + " [contract:identity-user-store/creates-distinct-users-resolves-each]")
   default void createsDistinctUsersResolvesEach() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U first = create(fixture, 1);
-      U second = create(fixture, 2);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser first = create(fixture, 1);
+      TUser second = create(fixture, 2);
       assertFalse(first.id().isEmpty());
       assertFalse(second.id().isEmpty());
       assertNotEquals(first.id(), second.id(), "distinct users must have distinct ids");
-      List<U> users = List.of(first, second);
+      List<TUser> users = List.of(first, second);
       for (int sequence = 1; sequence <= 2; sequence++) {
         IdentityUserContractProfile profile = fixture.profile(sequence);
         String id = users.get(sequence - 1).id();
@@ -152,11 +152,11 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Replaces every credential field without changing another user"
           + " [contract:identity-user-store/replaces-every-credential-field-without]")
   default void replacesEveryCredentialFieldWithout() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U first = create(fixture, 1);
-      U second = create(fixture, 2);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser first = create(fixture, 1);
+      TUser second = create(fixture, 2);
       store.setCredential(first.id(), replacement());
       assertCredential(replacement(), store.getCredential(first.id()), "the replaced credential");
       assertCredential(original(), store.getCredential(second.id()), "another user's credential");
@@ -178,10 +178,10 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Compares credential values, including every parameter and absent params"
           + " [contract:identity-user-store/compares-credential-values-including-every]")
   default void comparesCredentialValuesIncludingEvery() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U user = create(fixture, 1);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser user = create(fixture, 1);
       PasswordHashParams params = new PasswordHashParams("pbkdf2-sha256", 600_000);
       List<PasswordCredential> mismatches =
           List.of(
@@ -223,10 +223,10 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Upgrades an absent credential only once"
           + " [contract:identity-user-store/upgrades-absent-credential-only-once]")
   default void upgradesAbsentCredentialOnlyOnce() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U user = create(fixture, 1);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser user = create(fixture, 1);
       fixture.removeCredential(user.id());
       assertTrue(store.getCredential(user.id()).isEmpty());
       List<Boolean> results =
@@ -252,11 +252,11 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Allows exactly one concurrent replacement of the same credential"
           + " [contract:identity-user-store/allows-exactly-concurrent-replacement-same]")
   default void allowsExactlyConcurrentReplacementSame() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U user = create(fixture, 1);
-      U other = create(fixture, 2);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser user = create(fixture, 1);
+      TUser other = create(fixture, 2);
       List<PasswordCredential> candidates = new ArrayList<>();
       for (int i = 0; i < 8; i++) {
         candidates.add(
@@ -292,10 +292,10 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Resets the credential and revokes every session of the user, and only that user"
           + " [contract:identity-user-store/resets-credential-revokes-every-session]")
   default void resetsCredentialRevokesEverySession() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      IdentityUserResetSetup<U> setup =
+      IdentityUserStore<TUser> store = fixture.store();
+      IdentityUserResetSetup<TUser> setup =
           IdentityUserResetSetup.of(fixture, original(), legacyCredentials());
       assertEquals(
           2,
@@ -342,10 +342,10 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
                 IdentityUserStoreFixture.ResetStep.CREDENTIAL,
                 IdentityUserStoreFixture.ResetStep.SESSIONS);
     for (IdentityUserStoreFixture.ResetStep step : steps) {
-      IdentityUserStoreFixture<U> fixture = newFixture();
+      IdentityUserStoreFixture<TUser> fixture = newFixture();
       try {
-        IdentityUserStore<U> store = fixture.store();
-        IdentityUserResetSetup<U> setup =
+        IdentityUserStore<TUser> store = fixture.store();
+        IdentityUserResetSetup<TUser> setup =
             IdentityUserResetSetup.of(fixture, original(), legacyCredentials());
         fixture.failNextReset(step);
         assertThrows(
@@ -382,11 +382,11 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
       "Verifies only the issued-for email and is idempotent"
           + " [contract:identity-user-store/verifies-only-issued-email-idempotent]")
   default void verifiesOnlyIssuedEmailIdempotent() throws Exception {
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U user = create(fixture, 1);
-      U other = create(fixture, 2);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser user = create(fixture, 1);
+      TUser other = create(fixture, 2);
       String originalEmail = fixture.profile(1).email();
       String changedEmail = "changed-identity-contract@example.invalid";
       assertFalse(fixture.isEmailVerified(user.id()));
@@ -416,10 +416,10 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
           + " [contract:identity-user-store/upgrades-imported-credential-only-imported]")
   default void upgradesImportedCredentialOnlyImported() throws Exception {
     assumeTrue(legacyCredentials(), "the store does not import passwords");
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U user = create(fixture, 1);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser user = create(fixture, 1);
       fixture.removeCredential(user.id());
       fixture.setLegacyCredential(user.id(), Secret.of("imported-hash-one"));
       assertFalse(
@@ -463,11 +463,11 @@ public interface IdentityUserStoreContract<U extends IdentityUser> {
           + " [contract:identity-user-store/clears-selected-imported-credential-idempotent]")
   default void clearsSelectedImportedCredentialIdempotent() throws Exception {
     assumeTrue(legacyCredentials(), "the store does not import passwords");
-    IdentityUserStoreFixture<U> fixture = newFixture();
+    IdentityUserStoreFixture<TUser> fixture = newFixture();
     try {
-      IdentityUserStore<U> store = fixture.store();
-      U user = create(fixture, 1);
-      U other = create(fixture, 2);
+      IdentityUserStore<TUser> store = fixture.store();
+      TUser user = create(fixture, 1);
+      TUser other = create(fixture, 2);
       assertTrue(store.getLegacyCredential(user.id()).isEmpty());
       fixture.setLegacyCredential(user.id(), Secret.of("imported-hash-one"));
       fixture.setLegacyCredential(other.id(), Secret.of("imported-hash-two"));

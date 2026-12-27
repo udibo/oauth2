@@ -322,7 +322,9 @@ async def _create_state(
     services = AuthorizationServerServices(
         client_service=clients,
         token_service=tokens,
-        token_policy=default_token_policy(access_token_lifetime=config.access_token_lifetime),
+        token_policy=default_token_policy(
+            access_token_lifetime=timedelta(seconds=config.access_token_lifetime)
+        ),
         token_generator=cast(
             "Any",
             _DevIdpTokenGenerator(

@@ -15,11 +15,11 @@ import org.jspecify.annotations.Nullable;
  *     for another scope, so show the granted scope from the consent handler
  * @param redirectUri where the response will be sent: the request's matched {@code redirect_uri},
  *     or the client's only registration when the request omitted it and that one is a literal
- * @param <C> the application's client type
+ * @param <TClient> the application's client type
  */
-public record AuthorizeAuthenticationRequest<C extends Client>(
+public record AuthorizeAuthenticationRequest<TClient extends Client>(
     AuthenticationRequest authentication,
-    C client,
+    TClient client,
     @Nullable Scope requestedScope,
     String redirectUri) {
   /** Checks the required fields. */

@@ -26,10 +26,10 @@ import org.junit.jupiter.api.Test;
  * {@link #newService()} returns a fresh, empty service and whose {@link #client()} and {@link
  * #user()} build the records the codes are issued for.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface AuthorizationCodeServiceContract<C extends Client, U extends User> {
+public interface AuthorizationCodeServiceContract<TClient extends Client, TUser extends User> {
   /** Concurrent callers in the race case. */
   int CONCURRENT_CALLERS = 16;
 
@@ -39,21 +39,21 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
    * @return the service under test
    * @throws Exception when it cannot be built
    */
-  AuthorizationCodeService<C, U> newService() throws Exception;
+  AuthorizationCodeService<TClient, TUser> newService() throws Exception;
 
   /**
    * The client codes are issued to.
    *
    * @return the client
    */
-  C client();
+  TClient client();
 
   /**
    * The user codes are issued for.
    *
    * @return the user
    */
-  U user();
+  TUser user();
 
   /**
    * The clock the service reads. The system clock by default.
@@ -102,16 +102,16 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
   default void preservesDpopJkt() throws Exception {
     assumeTrue(supportsDpopJkt(), "the store declares no DPoP key support");
     String jkt = "A".repeat(43);
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> saved = service.save(code(service).dpopJkt(jkt).build());
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> saved = service.save(code(service).dpopJkt(jkt).build());
     assertEquals(jkt, saved.dpopJkt());
-    AuthorizationCode<C, U> fetched = service.get(saved.code().expose());
+    AuthorizationCode<TClient, TUser> fetched = service.get(saved.code().expose());
     assertNotNull(fetched);
     assertEquals(jkt, fetched.dpopJkt());
   }
 
-  private AuthorizationCode.Builder<C, U> code(AuthorizationCodeService<C, U> service)
-      throws Exception {
+  private AuthorizationCode.Builder<TClient, TUser> code(
+      AuthorizationCodeService<TClient, TUser> service) throws Exception {
     return AuthorizationCode.builder(
         Secret.of(service.generateCode(client(), user(), null)),
         service.expiresAt(client(), user(), null),
@@ -129,7 +129,7 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
       "generateCode returns unique strings"
           + " [contract:authorization-code-service/generatecode-returns-unique-strings]")
   default void generateCodeReturnsUniqueStrings() throws Exception {
-    AuthorizationCodeService<C, U> service = newService();
+    AuthorizationCodeService<TClient, TUser> service = newService();
     assertNotEquals(
         service.generateCode(client(), user(), null), service.generateCode(client(), user(), null));
   }
@@ -157,8 +157,8 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
       "save + get round-trips an authorization code"
           + " [contract:authorization-code-service/save-get-round-trips-authorization]")
   default void saveAndGetRoundTrip() throws Exception {
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> code =
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> code =
         code(service)
             .redirectUri("http://app/cb")
             .challenge("abc")
@@ -166,7 +166,7 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
             .nonce("nonce-1")
             .build();
     service.save(code);
-    AuthorizationCode<C, U> fetched = service.get(code.code().expose());
+    AuthorizationCode<TClient, TUser> fetched = service.get(code.code().expose());
     assertNotNull(fetched);
     assertEquals(code.code().expose(), fetched.code().expose());
     assertEquals(client().id(), fetched.client().id());
@@ -187,10 +187,11 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
   default void preservesTheExactResource() throws Exception {
     String resource = supportedResource();
     assumeTrue(resource != null, "the store declares no supported resource");
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> saved = service.save(code(service).resource(resource).build());
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> saved =
+        service.save(code(service).resource(resource).build());
     assertEquals(resource, saved.resource());
-    AuthorizationCode<C, U> fetched = service.get(saved.code().expose());
+    AuthorizationCode<TClient, TUser> fetched = service.get(saved.code().expose());
     assertNotNull(fetched);
     assertEquals(
         resource,
@@ -212,10 +213,10 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
     ActorClaim actor =
         new ActorClaim(
             "support-7", "support-console", new ActorClaim("agent", "agent-client", null));
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> saved = service.save(code(service).actor(actor).build());
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> saved = service.save(code(service).actor(actor).build());
     assertEquals(actor, saved.actor());
-    AuthorizationCode<C, U> fetched = service.get(saved.code().expose());
+    AuthorizationCode<TClient, TUser> fetched = service.get(saved.code().expose());
     assertNotNull(fetched);
     assertEquals(
         actor,
@@ -246,7 +247,7 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
       "Get finds nothing for the placeholder a secret prints, with a code saved"
           + " [contract:authorization-code-service/get-finds-nothing-by-placeholder-code]")
   default void getFindsNothingByThePlaceholder() throws Exception {
-    AuthorizationCodeService<C, U> service = newService();
+    AuthorizationCodeService<TClient, TUser> service = newService();
     service.save(code(service).build());
     assertNull(
         service.get(Secret.PLACEHOLDER),
@@ -263,8 +264,8 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
       "Revoke deletes the code by string"
           + " [contract:authorization-code-service/revoke-deletes-code-string]")
   default void revokeDeletesTheCode() throws Exception {
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> code = service.save(code(service).build());
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> code = service.save(code(service).build());
     assertTrue(service.revoke(code.code().expose()));
     assertNull(service.get(code.code().expose()));
   }
@@ -292,9 +293,9 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
       "Revoke answers false for a code it already revoked"
           + " [contract:authorization-code-service/revoke-answers-false-code-already]")
   default void revokeAnswersFalseTheSecondTime() throws Exception {
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> code = service.save(code(service).build());
-    AuthorizationCode<C, U> saved = service.get(code.code().expose());
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> code = service.save(code(service).build());
+    AuthorizationCode<TClient, TUser> saved = service.get(code.code().expose());
     assertNotNull(saved);
     assertTrue(service.revoke(saved.code().expose()));
     assertFalse(
@@ -313,8 +314,8 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
       "Revoke claims a saved code for exactly one of several concurrent callers"
           + " [contract:authorization-code-service/revoke-claims-saved-code-exactly]")
   default void revokeClaimsACodeForExactlyOneCaller() throws Exception {
-    AuthorizationCodeService<C, U> service = newService();
-    AuthorizationCode<C, U> code = service.save(code(service).build());
+    AuthorizationCodeService<TClient, TUser> service = newService();
+    AuthorizationCode<TClient, TUser> code = service.save(code(service).build());
     String value = code.code().expose();
     List<Boolean> claims = AuthRequestFixtures.race(CONCURRENT_CALLERS, i -> service.revoke(value));
     assertEquals(

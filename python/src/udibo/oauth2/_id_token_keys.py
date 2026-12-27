@@ -231,7 +231,9 @@ class IdTokenKeySet:
         url = await source.resolve()
         timeout = source.timeout()
         what = f"{self._label}'s JWKS endpoint"
-        limits = HttpLimits(timeout=timeout, max_response_bytes=DEFAULT_MAX_KEY_SET_BYTES)
+        limits = HttpLimits(
+            timeout=timedelta(seconds=timeout), max_response_bytes=DEFAULT_MAX_KEY_SET_BYTES
+        )
         request = Request(method="GET", url=url, headers=(("accept", "application/json"),))
         try:
             async with asyncio.timeout(timeout):

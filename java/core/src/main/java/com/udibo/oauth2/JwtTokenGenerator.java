@@ -23,11 +23,11 @@ import org.jspecify.annotations.Nullable;
  *
  * {@snippet class="com.udibo.oauth2.snippets.KeySnippets" region="jwt"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class JwtTokenGenerator<C extends Client, U extends User>
-    implements TokenGenerator<C, U> {
+public final class JwtTokenGenerator<TClient extends Client, TUser extends User>
+    implements TokenGenerator<TClient, TUser> {
   /**
    * The default largest JWT access token, in bytes. Common proxies cap one request header at 8 KB,
    * and the token travels in the {@code Authorization} header. Every algorithm fits with typical
@@ -47,9 +47,9 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
   private final Duration lifetime;
   private final int maxTokenBytes;
   private final Clock clock;
-  private final @Nullable UserClaims<C, U> userClaims;
+  private final @Nullable UserClaims<TClient, TUser> userClaims;
 
-  private JwtTokenGenerator(Builder<C, U> b) {
+  private JwtTokenGenerator(Builder<TClient, TUser> b) {
     this.signingKeys = b.signingKeys;
     this.issuer = b.issuer;
     this.audience = b.audience;
@@ -66,11 +66,11 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
    *
    * @param signingKeys the keys tokens are signed with
    * @param issuer the {@code iss} claim
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
       SigningKeyProvider signingKeys, String issuer) {
     return new Builder<>(signingKeys, issuer);
   }
@@ -83,8 +83,8 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
    * @throws Exception any failure of the signing keys or the user claims
    */
   @Override
-  public Secret generateAccessToken(AccessTokenRequest<C, U> request) throws Exception {
-    C client = request.client();
+  public Secret generateAccessToken(AccessTokenRequest<TClient, TUser> request) throws Exception {
+    TClient client = request.client();
     if (client.accessTokenFormat() == AccessTokenFormat.OPAQUE) {
       return Secret.of(Crypto.randomToken());
     }
@@ -92,7 +92,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
         SigningKeyProvider.clientSigningKey(
             signingKeys, client.id(), client.accessTokenSignedResponseAlg(), "access tokens");
     long now = Expiry.epochSeconds(clock);
-    U user = request.user();
+    TUser user = request.user();
     Map<String, @Nullable Object> payload = new LinkedHashMap<>();
     if (user != null && userClaims != null) {
       Map<String, ? extends @Nullable Object> extra =
@@ -148,24 +148,24 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
 
   /** Mints an opaque refresh token: 32 random bytes as base64url. */
   @Override
-  public Secret generateRefreshToken(RefreshTokenRequest<C, U> request) {
+  public Secret generateRefreshToken(RefreshTokenRequest<TClient, TUser> request) {
     return Secret.of(Crypto.randomToken());
   }
 
   /**
    * Builds a {@link JwtTokenGenerator}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private final SigningKeyProvider signingKeys;
     private final String issuer;
     private @Nullable String audience;
     private Duration lifetime = DEFAULT_LIFETIME;
     private int maxTokenBytes = DEFAULT_MAX_ACCESS_TOKEN_BYTES;
     private Clock clock = Clock.systemUTC();
-    private @Nullable UserClaims<C, U> userClaims;
+    private @Nullable UserClaims<TClient, TUser> userClaims;
 
     private Builder(SigningKeyProvider signingKeys, String issuer) {
       this.signingKeys = Objects.requireNonNull(signingKeys, "signingKeys");
@@ -180,7 +180,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      * @param value the audience
      * @return this builder
      */
-    public Builder<C, U> audience(String value) {
+    public Builder<TClient, TUser> audience(String value) {
       this.audience = Objects.requireNonNull(value, "audience");
       return this;
     }
@@ -194,7 +194,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      * @return this builder
      * @throws IllegalArgumentException when it is not positive
      */
-    public Builder<C, U> lifetime(Duration value) {
+    public Builder<TClient, TUser> lifetime(Duration value) {
       if (value.isNegative() || value.isZero()) {
         throw new IllegalArgumentException("lifetime must be positive");
       }
@@ -211,7 +211,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      * @return this builder
      * @throws IllegalArgumentException when it is not positive
      */
-    public Builder<C, U> maxTokenBytes(int value) {
+    public Builder<TClient, TUser> maxTokenBytes(int value) {
       this.maxTokenBytes = TokenBudget.check(value, "maxTokenBytes");
       return this;
     }
@@ -221,7 +221,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      *
      * @return this builder
      */
-    public Builder<C, U> noMaxTokenBytes() {
+    public Builder<TClient, TUser> noMaxTokenBytes() {
       this.maxTokenBytes = 0;
       return this;
     }
@@ -232,7 +232,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -247,7 +247,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      * @param value the claims source
      * @return this builder
      */
-    public Builder<C, U> userClaims(UserClaims<C, U> value) {
+    public Builder<TClient, TUser> userClaims(UserClaims<TClient, TUser> value) {
       this.userClaims = Objects.requireNonNull(value, "userClaims");
       return this;
     }
@@ -257,7 +257,7 @@ public final class JwtTokenGenerator<C extends Client, U extends User>
      *
      * @return the generator
      */
-    public JwtTokenGenerator<C, U> build() {
+    public JwtTokenGenerator<TClient, TUser> build() {
       return new JwtTokenGenerator<>(this);
     }
   }

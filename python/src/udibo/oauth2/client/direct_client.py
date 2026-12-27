@@ -45,6 +45,7 @@ from ada_url import URLSearchParams
 from udibo.oauth2 import _json
 from udibo.oauth2._challenge import reports_challenge_error
 from udibo.oauth2._crypto.encoding import decode_base64url
+from udibo.oauth2._duration import check_duration
 from udibo.oauth2._id_token_claims import OriginalClaims, id_token_claims_problem
 from udibo.oauth2._id_token_keys import (
     DEFAULT_ID_TOKEN_ALGORITHMS,
@@ -467,7 +468,9 @@ class DirectClient:
             )
         self._posts_client_secret = _client_secret_posted(token_endpoint_auth_method, secret)
         self._timeout = (
-            DEFAULT_HTTP_TIMEOUT if timeout is None else _check_timeout(timeout, "timeout")
+            DEFAULT_HTTP_TIMEOUT.total_seconds()
+            if timeout is None
+            else _check_timeout(timeout, "timeout")
         )
         if auth_request_ttl is not None and auth_request_ttl <= timedelta(0):
             raise ValueError("auth_request_ttl must be positive, or None for no limit")
@@ -1183,7 +1186,7 @@ class DirectClient:
         device_code: str,
         /,
         *,
-        interval: int | None = None,
+        interval: timedelta | None = None,
         expires_at: datetime | None = None,
         sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
     ) -> TokenBundle:
@@ -1193,7 +1196,8 @@ class DirectClient:
 
         Args:
             device_code: The ``device_code`` from :meth:`start_device_authorization`.
-            interval: Seconds between polls (at least 1); 5 by default, and
+            interval: Use ``timedelta(seconds=response.get("interval", 5))``.
+                At least one second between polls, five by default, and
                 5 more after each ``slow_down``.
             expires_at: When to give up; 30 minutes from now by default.
             sleep: Waits between polls; :func:`asyncio.sleep` by default.
@@ -1205,9 +1209,11 @@ class DirectClient:
 
         """
         self._require_refresh_token_storage()
+        if interval is not None:
+            check_duration("interval", interval)
         self._session_version += 1
         version = self._session_version
-        wait = max(1, interval if interval is not None else 5)
+        wait = max(1, interval.total_seconds() if interval is not None else 5)
         deadline = expires_at or self._clock.now() + _DEFAULT_DEVICE_POLL_LIFETIME
         while True:
             if self._clock.now() >= deadline:
@@ -1586,7 +1592,7 @@ class DirectClient:
         self, request: Request, limits: HttpLimits | None, tokens: TokenBundle | None
     ) -> Response:
         self._assert_network_allowed(request.url)
-        chosen = limits or HttpLimits(timeout=self._timeout)
+        chosen = limits or HttpLimits(timeout=timedelta(seconds=self._timeout))
         what = "resource server"
 
         async def send(target: Request) -> Response:
@@ -1594,7 +1600,7 @@ class DirectClient:
                 self._http(),
                 target,
                 what,
-                timeout=chosen.timeout,
+                timeout=chosen.timeout.total_seconds(),
                 max_response_bytes=chosen.max_response_bytes,
             )
 

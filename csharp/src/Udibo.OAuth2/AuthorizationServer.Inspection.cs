@@ -127,6 +127,33 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         var inactive = new JsonObject { ["active"] = false };
         if (result == null) return inactive;
+        if (result is IssuedToken<TClient, TUser>.WithRefresh rotation && rotation.Refresh.RefreshScope is { } permissions)
+        {
+            var source = rotation.Token;
+            var view = new Token<TClient, TUser>(source.AccessToken, source.Client, source.User)
+            {
+                Scope = permissions,
+                Resource = source.Resource,
+                Claims = source.Claims,
+                Code = source.Code,
+                AccessTokenExpiresAt = source.AccessTokenExpiresAt,
+                CodeVerifierHash = source.CodeVerifierHash,
+                Nonce = source.Nonce,
+                AuthenticationContext = source.AuthenticationContext,
+                Actor = source.Actor,
+                ExchangedFrom = source.ExchangedFrom,
+                Confirmation = source.Confirmation
+            };
+            var prior = rotation.Refresh;
+            result = new IssuedToken<TClient, TUser>.WithRefresh(new(view, prior.Credential)
+            {
+                RefreshScope = permissions,
+                FamilyId = prior.FamilyId,
+                FamilyCreatedAt = prior.FamilyCreatedAt,
+                RefreshTokenExpiresAt = prior.RefreshTokenExpiresAt,
+                RotatedAt = prior.RotatedAt
+            });
+        }
         var token = result.Token;
         var expires = result is IssuedToken<TClient, TUser>.WithRefresh pair ? pair.Refresh.RefreshTokenExpiresAt : token.AccessTokenExpiresAt;
         if (Expiry.IsExpired(options.Clock, expires)) return inactive;

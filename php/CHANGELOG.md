@@ -1,5 +1,11 @@
 # Changes
 
+## [0.5.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.5.0) (2026-12-27)
+
+### Breaking changes
+
+- keep the ID token key memo inside the client (#1831) (d36cefef)
+
 ## [0.4.3](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.3) (2026-12-26)
 
 ### Bug fixes

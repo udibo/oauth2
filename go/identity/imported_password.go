@@ -17,7 +17,7 @@ import (
 var ErrPasswordFormat = errors.New("unsupported imported password hash")
 
 // VerifyImportedPassword checks PBKDF2, bcrypt, Argon2 or scrypt during migration.
-// On success, applications can replace it with a fresh PasswordHasher credential.
+// On success, applications can replace it with a fresh PBKDF2PasswordHasher credential.
 // It refuses bcrypt costs above 14 and bounds scrypt to 64 MiB of ROMix memory
 // and 2^20 block operations per verification.
 func VerifyImportedPassword(ctx context.Context, password, encoded string) (bool, error) {
@@ -73,7 +73,7 @@ func verifyScrypt(password, encoded string) bool {
 }
 
 // ImportedHashVerifier adapts a built-in migration hash format to Service's
-// ordered LegacyVerifiers. New native credentials always use PasswordHasher.
+// ordered LegacyVerifiers. New native credentials always use PBKDF2PasswordHasher.
 type ImportedHashVerifier string
 
 const (

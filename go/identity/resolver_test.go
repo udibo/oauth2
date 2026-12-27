@@ -16,13 +16,13 @@ func TestResolvedAccountUnderLockoutIsRefusedWithOnlyTheLockedEvent(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	lockout := &identity.AccountLockout{Store: store, Clock: clock.Now, MaxAttempts: 1, Duration: time.Minute}
+	lockout := &identity.DefaultAccountLockout{Store: store, Clock: clock.Now, MaxAttempts: 1, Duration: time.Minute}
 	if res, err := lockout.ReserveAttempt(t.Context(), "1"); err != nil || !res.Locked {
 		t.Fatal(res, err)
 	}
 	clock.Set(at(lockNow + 1))
 	users := newMemUsers()
-	hasher := identity.PasswordHasher{Iterations: 10}
+	hasher := identity.PBKDF2PasswordHasher{Iterations: 10}
 	var events []identity.IdentityEvent
 	s, err := identity.NewService(identity.ServiceOptions[memProfile, memUser]{
 		Users: users, Clock: clock.Now, Passwords: hasher, Lockout: lockout,

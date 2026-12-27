@@ -33,7 +33,7 @@ func TestAccountLockout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := identity.AccountLockout{Store: store, Clock: clock, MaxAttempts: 3, Duration: time.Hour}
+	l := identity.DefaultAccountLockout{Store: store, Clock: clock, MaxAttempts: 3, Duration: time.Hour}
 	var checks atomic.Int32
 	var wg sync.WaitGroup
 	start := make(chan struct{})
@@ -75,7 +75,7 @@ func TestAccountLockout(t *testing.T) {
 func TestRateLimiter(t *testing.T) {
 	now := time.Unix(1000, 0)
 	s := identity.NewMemoryRateLimitStore()
-	l := identity.RateLimiter{Clock: func() time.Time { return now }, Store: s, Limit: 2, Window: time.Minute}
+	l := identity.DefaultRateLimiter{Clock: func() time.Time { return now }, Store: s, Limit: 2, Window: time.Minute}
 	ctx := t.Context()
 	for i := range 2 {
 		r, err := l.Check(ctx, "key")
@@ -101,7 +101,7 @@ func TestRateLimiter(t *testing.T) {
 
 func TestRateLimitedPasswordRoute(t *testing.T) {
 	const origin = "https://id.example"
-	l := identity.RateLimiter{Clock: func() time.Time { return time.Unix(1000, 0) }, Window: 2 * time.Second, Limit: 1, Store: identity.NewMemoryRateLimitStore()}
+	l := identity.DefaultRateLimiter{Clock: func() time.Time { return time.Unix(1000, 0) }, Window: 2 * time.Second, Limit: 1, Store: identity.NewMemoryRateLimitStore()}
 	accounts := &passwordAccounts{}
 	h, err := identity.NewHandler(accounts, identity.HandlerOptions{Origin: origin, RateLimit: func(ctx context.Context, r *http.Request) error { return l.Require(ctx, r.URL.Path) }})
 	if err != nil {

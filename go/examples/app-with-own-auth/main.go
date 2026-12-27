@@ -172,7 +172,7 @@ func newApp(ctx context.Context, origin string, webSecret, workerSecret oauth2.S
 		return nil, errors.New("origin must be a scheme and host")
 	}
 	local := loopbackHTTP(origin)
-	hasher := identity.PasswordHasher{}
+	hasher := identity.PBKDF2PasswordHasher{}
 	seeded, err := newUsers(ctx, hasher, map[*account]string{
 		{ID: "user-admin", Username: "admin", Admin: true}: "password",
 		{ID: "user-user", Username: "user"}:                "password",
@@ -182,7 +182,7 @@ func newApp(ctx context.Context, origin string, webSecret, workerSecret oauth2.S
 	}
 	accounts, err := identity.NewService(identity.ServiceOptions[signUp, *account]{
 		Users: seeded, Clock: time.Now, Passwords: hasher,
-		SignInLimiter: &identity.RateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: time.Now},
+		SignInLimiter: &identity.DefaultRateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: time.Now},
 	})
 	if err != nil {
 		return nil, err

@@ -14,11 +14,11 @@ import org.jspecify.annotations.Nullable;
  * <p>Enabling resource indicators requires a token store that persists {@link Token#resource()}.
  * The device authorization and password grants do not support resource indicators.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
 @FunctionalInterface
-public interface ResourcePolicy<C extends Client, U extends User> {
+public interface ResourcePolicy<TClient extends Client, TUser extends User> {
   /**
    * Answers {@code true} to bind {@code resource} (or no resource, when {@code null}) to the token;
    * {@code false} refuses with {@code invalid_target}. Called after client authentication and scope
@@ -34,8 +34,8 @@ public interface ResourcePolicy<C extends Client, U extends User> {
    * @throws Exception when the decision cannot be made
    */
   boolean acceptedResource(
-      C client,
-      @Nullable U user,
+      TClient client,
+      @Nullable TUser user,
       @Nullable String resource,
       @Nullable Scope scope,
       ResourcePolicyContext context)

@@ -1138,7 +1138,13 @@ where
         refresh_first: bool,
         context: &R::Context,
     ) -> Result<Option<serde_json::Value>, OAuth2Error> {
-        match resolve_token(context.token_store(), value, refresh_first).await? {
+        let mut result = resolve_token(context.token_store(), value, refresh_first).await?;
+        if let Some(Resolved::Refresh(pair)) = &mut result
+            && pair.refresh_scope.is_some()
+        {
+            pair.token.scope.clone_from(&pair.refresh_scope);
+        }
+        match result {
             Some(resolved) if self.is_active(client, &resolved, context).await? => {
                 Ok(Some(self.introspection(&resolved, context).await?))
             }
@@ -1998,6 +2004,10 @@ where
                 "prepare_response was given a token of another type",
             ));
         };
+        if self.refresh {
+            self.server
+                .assert_scope_supported(token.scope.as_ref(), self.context)?;
+        }
         self.id_token
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

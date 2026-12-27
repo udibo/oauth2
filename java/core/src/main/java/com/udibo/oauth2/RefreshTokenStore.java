@@ -6,10 +6,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * A {@link TokenStore} the refresh token grant can rotate through.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface RefreshTokenStore<C extends Client, U extends User> extends TokenStore<C, U> {
+public interface RefreshTokenStore<TClient extends Client, TUser extends User>
+    extends TokenStore<TClient, TUser> {
   /**
    * Claims {@code current} and saves {@code next} as one step, stamping the rotated-out tombstone
    * with its rotation time and making it visible no later than the claim. When the save fails after
@@ -21,8 +22,8 @@ public interface RefreshTokenStore<C extends Client, U extends User> extends Tok
    *     live or either token's family was revoked
    * @throws Exception when the store fails
    */
-  @Nullable RefreshToken<C, U> rotate(RefreshToken<C, U> current, RefreshToken<C, U> next)
-      throws Exception;
+  @Nullable RefreshToken<TClient, TUser> rotate(
+      RefreshToken<TClient, TUser> current, RefreshToken<TClient, TUser> next) throws Exception;
 
   /**
    * Whether the family has a live refresh token that has not expired.
@@ -42,5 +43,6 @@ public interface RefreshTokenStore<C extends Client, U extends User> extends Tok
    * @return whether it is inside the grace; {@code false} for a token never rotated out
    * @throws Exception when the store fails
    */
-  boolean isWithinReplayGrace(RefreshToken<C, U> tombstone, Duration grace) throws Exception;
+  boolean isWithinReplayGrace(RefreshToken<TClient, TUser> tombstone, Duration grace)
+      throws Exception;
 }

@@ -862,7 +862,7 @@ async def test_polls_through_pending_and_slow_down() -> None:
 
     client = make_client(server)
     events = record(client)
-    tokens = await client.poll_device_token("device-1", interval=5, sleep=sleep)
+    tokens = await client.poll_device_token("device-1", interval=timedelta(seconds=5), sleep=sleep)
     assert tokens.access_token.expose()
     assert waits == [10, 10, 10]
     assert isinstance(events[0], AuthenticatedEvent)
@@ -881,7 +881,7 @@ async def test_poll_interval_floor_is_one_second() -> None:
     async def sleep(seconds: float) -> None:
         waits.append(seconds)
 
-    await make_client(server).poll_device_token("d", interval=0, sleep=sleep)
+    await make_client(server).poll_device_token("d", interval=timedelta(seconds=0), sleep=sleep)
     assert waits == [1]
 
 
@@ -1016,9 +1016,11 @@ async def test_fetch_passes_limits_to_the_transport() -> None:
     server = Recording()
     client = make_client(server, timeout=timedelta(seconds=3))
     await client.fetch(api_request())
-    await client.fetch(api_request(), limits=HttpLimits(timeout=1, max_response_bytes=10))
-    assert seen[0].timeout == 3
-    assert seen[1] == HttpLimits(timeout=1, max_response_bytes=10)
+    await client.fetch(
+        api_request(), limits=HttpLimits(timeout=timedelta(seconds=1), max_response_bytes=10)
+    )
+    assert seen[0].timeout == timedelta(seconds=3)
+    assert seen[1] == HttpLimits(timeout=timedelta(seconds=1), max_response_bytes=10)
 
 
 # Session state -------------------------------------------------------------------

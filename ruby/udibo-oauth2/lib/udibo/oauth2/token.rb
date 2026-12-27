@@ -155,6 +155,13 @@ module Udibo
       #   Udibo::OAuth2::RefreshToken.new(client: app, access_token: value, refresh_token: value).family_created_at
       attr_reader :family_created_at
 
+      # Original refresh permissions, or nil when the access scope applies.
+      # @example
+      #   value = Udibo::OAuth2::Secret.new("example")
+      #   app = Data.define(:id).new("app")
+      #   Udibo::OAuth2::RefreshToken.new(client: app, access_token: value, refresh_token: value).refresh_scope
+      attr_reader :refresh_scope
+
       # Time the predecessor was rotated out.
       # @example
       #   value = Udibo::OAuth2::Secret.new("example")
@@ -168,9 +175,12 @@ module Udibo
       #   app = Data.define(:id).new("app")
       #   Udibo::OAuth2::RefreshToken.new(client: app, access_token: value, refresh_token: value)
       def initialize(refresh_token:, refresh_token_expires_at: nil, family_id: nil, family_created_at: nil, rotated_at: nil,
-                     **)
+                     refresh_scope: nil, **)
         raise ArgumentError, "invalid refresh credential" unless refresh_token.is_a?(Secret)
 
+        raise ArgumentError, "invalid refresh scope" unless refresh_scope.nil? || refresh_scope.is_a?(Scope)
+
+        @refresh_scope = refresh_scope
         @refresh_token = refresh_token
         @refresh_token_expires_at = refresh_token_expires_at&.getutc&.freeze
         @family_id = family_id&.dup&.freeze

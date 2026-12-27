@@ -99,7 +99,8 @@ def breached_password_validator(
         try:
             async with asyncio.timeout(seconds):
                 response = await sender.send(
-                    request, HttpLimits(timeout=seconds, max_response_bytes=limit)
+                    request,
+                    HttpLimits(timeout=timedelta(seconds=seconds), max_response_bytes=limit),
                 )
         except ResponseTooLargeError as error:
             raise _RangeUnavailableError(f"range API response exceeded {limit} bytes") from error

@@ -331,7 +331,7 @@ const implemented: Record<string, string> = {
   DeviceAuthorization: "DeviceAuthorization (record; deviceCode and userCode are Secrets, interval a Duration; builder and toBuilder)",
   DeviceAuthorizationKey: "DeviceAuthorizationKey (sealed: DeviceCode(Secret) | UserCode(Secret))",
   deviceAuthorizationKey: "DeviceAuthorizationKey.of(DeviceAuthorization)",
-  DeviceAuthorizationService: "DeviceAuthorizationService (interface; lifetime, interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults)",
+  DeviceAuthorizationService: "DeviceAuthorizationService (interface; lifetime is required; interval, clock, generateDeviceCode, generateUserCode and expiresAt have defaults)",
   MemoryDeviceAuthorizationService: "udibo-oauth2-testing: testing.MemoryDeviceAuthorizationService",
   MemoryDeviceAuthorizationServiceOptions: "MemoryDeviceAuthorizationService.create(Clock, Duration lifetime, Duration interval)",
   runDeviceAuthorizationServiceContractTests: "udibo-oauth2-testing: implement testing.contract.DeviceAuthorizationServiceContract (JUnit test interface)",
@@ -716,8 +716,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
     return ["Browser API", "TypeScript"];
   }
   if (specifier === "@udibo/oauth2/express/bff") {
-    if (name === "ExpressRequestLike") return ["jakarta.servlet.http.HttpServletRequest", "Language-specific"];
-    if (name === "ExpressResponseLike") return ["jakarta.servlet.http.HttpServletResponse", "Language-specific"];
+    if (name === "ExpressRequest") return ["jakarta.servlet.http.HttpServletRequest", "Language-specific"];
+    if (name === "ExpressResponse") return ["jakarta.servlet.http.HttpServletResponse", "Language-specific"];
     if (name === "ExpressMiddleware") return ["jakarta.servlet.Filter (servlet.BffProtectFilter)", "Language-specific"];
   }
   if (specifier.includes("/hono/bff")) return ["Pending", issue(748)];

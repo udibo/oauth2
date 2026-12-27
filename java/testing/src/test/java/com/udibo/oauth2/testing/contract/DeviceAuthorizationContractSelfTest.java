@@ -18,6 +18,11 @@ import org.junit.jupiter.api.Test;
 class DeviceAuthorizationContractSelfTest {
   /** Approves and denies whatever it finds, decided or expired. */
   private static final class Overwriting implements DeviceAuthorizationService<App, Person> {
+    @Override
+    public Duration lifetime() {
+      return Duration.ofMinutes(30);
+    }
+
     private final Map<String, DeviceAuthorization<App, Person>> records = new ConcurrentHashMap<>();
     private final boolean dropsTheUser;
 

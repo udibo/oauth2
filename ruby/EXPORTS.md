@@ -612,8 +612,8 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | `Udibo::OAuth2::Bff#protect` (Local ResourceServer or AuthorizationServer) |
 | `@udibo/oauth2/express/bff` | `ExpressBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/express/bff` | `ExpressBff` | `Udibo::OAuth2::Bff` |
-| `@udibo/oauth2/express/bff` | `ExpressRequestLike` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/express/bff` | `ExpressResponseLike` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/bff` | `ExpressRequest` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/bff` | `ExpressResponse` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/bff` | `ExpressMiddleware` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/bff` | `ExpressBffCookieOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/express/bff` | `ExpressBffPaths` | `Udibo::OAuth2::Bff#paths` (Full local paths mounted directly by Rack) |
@@ -647,8 +647,8 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `ExpressNextFunction` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/express/resource-server` | `ExpressRequestLike` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/express/resource-server` | `ExpressResponseLike` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/resource-server` | `ExpressRequest` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/resource-server` | `ExpressResponse` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `OAUTH2_CONTEXT_KEY` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Login callable) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
@@ -658,8 +658,8 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | `Udibo::OAuth2::Rack::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressNextFunction` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/express/authorization-server` | `ExpressRequestLike` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/express/authorization-server` | `ExpressResponseLike` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/authorization-server` | `ExpressRequest` | Framework-specific JS request plumbing |
+| `@udibo/oauth2/express/authorization-server` | `ExpressResponse` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/react` | `OAuth2Context` | Browser only |
 | `@udibo/oauth2/react` | `OAuth2ContextValue` | Browser only |
 | `@udibo/oauth2/react` | `OAuth2State` | Browser only |

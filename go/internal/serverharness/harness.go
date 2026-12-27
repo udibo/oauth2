@@ -180,7 +180,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		reg := oauth2.RegisteredClient{Client: clientID(c.ID), Owner: owner, PostLogoutRedirectURIs: c.LogoutURIs, RedirectURIs: c.RedirectURIs, AccessTokenFormat: c.AccessFormat, AccessTokenAlgorithm: c.AccessAlg, IDTokenAlgorithm: c.IDAlg, Public: c.Secret == "", RequireDPoP: c.RequireDPoP, GrantTypes: c.Grants}
 		clientFixtures = append(clientFixtures, oauthtest.ClientFixture{Registration: reg, Secret: c.Secret})
 	}
-	clients, err := oauthtest.NewDirectory(ctx, userFixtures, clientFixtures, identity.PasswordHasher{Iterations: 1000})
+	clients, err := oauthtest.NewDirectory(ctx, userFixtures, clientFixtures, identity.PBKDF2PasswordHasher{Iterations: 1000})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -297,7 +297,11 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		Services: oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: harnessClients{clients, faults["client_lookup"]}, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
 	}
 	if granted[oauth2.DeviceCodeGrantType] {
-		options.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second}
+		lifetime := 30 * time.Minute
+		if s.Options.DeviceLifetime != 0 {
+			lifetime = time.Duration(s.Options.DeviceLifetime) * time.Second
+		}
+		options.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: lifetime}
 	}
 	if granted[oauth2.AuthorizationCodeGrantType] {
 		options.AuthorizationCode = &oauth2.AuthorizationCodeGrant{Approve: approve, PKCEOptional: s.Options.RequirePKCE != nil && !*s.Options.RequirePKCE}

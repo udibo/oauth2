@@ -11,11 +11,11 @@ import org.jspecify.annotations.Nullable;
  * <p>Keep it free of side effects: the token endpoint calls it before the token is saved, so it can
  * run for a request that is then refused, such as a code another request redeemed first.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
 @FunctionalInterface
-public interface UserClaims<C extends Client, U extends User> {
+public interface UserClaims<TClient extends Client, TUser extends User> {
   /**
    * The claims for {@code user}'s token issued to {@code client} with {@code scope}. {@code
    * authenticationContext} is the credential's recorded authentication event: return its fields to
@@ -29,9 +29,9 @@ public interface UserClaims<C extends Client, U extends User> {
    * @throws Exception any failure, which fails the token request
    */
   Map<String, ? extends @Nullable Object> claims(
-      U user,
+      TUser user,
       @Nullable Scope scope,
-      C client,
+      TClient client,
       @Nullable AuthenticationContext authenticationContext)
       throws Exception;
 }

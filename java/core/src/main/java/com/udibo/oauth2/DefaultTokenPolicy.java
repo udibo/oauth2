@@ -18,11 +18,11 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Wrap it to decide scope or lifetimes per client.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class DefaultTokenPolicy<C extends Client, U extends User>
-    implements TokenPolicy<C, U> {
+public final class DefaultTokenPolicy<TClient extends Client, TUser extends User>
+    implements TokenPolicy<TClient, TUser> {
   /** The default access token lifetime: 1 hour. */
   public static final Duration DEFAULT_ACCESS_TOKEN_LIFETIME = Duration.ofHours(1);
 
@@ -34,7 +34,7 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
   private final @Nullable Duration refreshTokenMaxLifetime;
   private final Clock clock;
 
-  private DefaultTokenPolicy(Builder<C, U> b) {
+  private DefaultTokenPolicy(Builder<TClient, TUser> b) {
     this.accessTokenLifetime = b.accessTokenLifetime;
     this.refreshTokenLifetime = b.refreshTokenLifetime;
     this.refreshTokenMaxLifetime = b.refreshTokenMaxLifetime;
@@ -44,43 +44,44 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
   /**
    * A policy with the default lifetimes and no family cap.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the policy
    */
-  public static <C extends Client, U extends User> DefaultTokenPolicy<C, U> create() {
-    return DefaultTokenPolicy.<C, U>builder().build();
+  public static <TClient extends Client, TUser extends User>
+      DefaultTokenPolicy<TClient, TUser> create() {
+    return DefaultTokenPolicy.<TClient, TUser>builder().build();
   }
 
   /**
    * A builder starting from the defaults.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
   @Override
-  public ScopeDecision acceptedScope(C client, @Nullable U user, @Nullable Scope scope) {
+  public ScopeDecision acceptedScope(TClient client, @Nullable TUser user, @Nullable Scope scope) {
     return ScopeDecision.accept();
   }
 
   @Override
-  public Instant accessTokenExpiresAt(C client, @Nullable U user, @Nullable Scope scope) {
+  public Instant accessTokenExpiresAt(TClient client, @Nullable TUser user, @Nullable Scope scope) {
     return clock.instant().plus(accessTokenLifetime);
   }
 
   @Override
-  public Instant refreshTokenExpiresAt(C client, U user, @Nullable Scope scope) {
+  public Instant refreshTokenExpiresAt(TClient client, TUser user, @Nullable Scope scope) {
     return clock.instant().plus(refreshTokenLifetime);
   }
 
   @Override
   public @Nullable Instant refreshTokenFamilyExpiresAt(
-      C client, @Nullable U user, Instant familyCreatedAt, @Nullable Scope scope) {
+      TClient client, @Nullable TUser user, Instant familyCreatedAt, @Nullable Scope scope) {
     Duration max = refreshTokenMaxLifetime;
     return max == null ? null : familyCreatedAt.plus(max);
   }
@@ -88,10 +89,10 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
   /**
    * Builds a {@link DefaultTokenPolicy}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private Duration accessTokenLifetime = DEFAULT_ACCESS_TOKEN_LIFETIME;
     private Duration refreshTokenLifetime = DEFAULT_REFRESH_TOKEN_LIFETIME;
     private @Nullable Duration refreshTokenMaxLifetime;
@@ -105,7 +106,7 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
      * @param value a positive duration
      * @return this builder
      */
-    public Builder<C, U> accessTokenLifetime(Duration value) {
+    public Builder<TClient, TUser> accessTokenLifetime(Duration value) {
       this.accessTokenLifetime = positive(value, "accessTokenLifetime");
       return this;
     }
@@ -116,7 +117,7 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
      * @param value a positive duration
      * @return this builder
      */
-    public Builder<C, U> refreshTokenLifetime(Duration value) {
+    public Builder<TClient, TUser> refreshTokenLifetime(Duration value) {
       this.refreshTokenLifetime = positive(value, "refreshTokenLifetime");
       return this;
     }
@@ -129,7 +130,7 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
      * @param value a positive duration, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> refreshTokenMaxLifetime(@Nullable Duration value) {
+    public Builder<TClient, TUser> refreshTokenMaxLifetime(@Nullable Duration value) {
       this.refreshTokenMaxLifetime =
           value == null ? null : positive(value, "refreshTokenMaxLifetime");
       return this;
@@ -141,7 +142,7 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -153,7 +154,7 @@ public final class DefaultTokenPolicy<C extends Client, U extends User>
      * @throws IllegalArgumentException when the refresh token lifetime exceeds the family cap,
      *     which would truncate every issued refresh token
      */
-    public DefaultTokenPolicy<C, U> build() {
+    public DefaultTokenPolicy<TClient, TUser> build() {
       Duration max = refreshTokenMaxLifetime;
       if (max != null && refreshTokenLifetime.compareTo(max) > 0) {
         throw new IllegalArgumentException(

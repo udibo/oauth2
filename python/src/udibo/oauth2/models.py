@@ -21,12 +21,13 @@ from __future__ import annotations
 import enum
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Generic, Literal, NotRequired, Required, TypedDict, cast
 
 from typing_extensions import TypeVar
 
 from udibo.oauth2._crypto.jose import SigningAlgorithm
+from udibo.oauth2._duration import check_duration
 from udibo.oauth2.grant_types import GrantType
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import Secret
@@ -381,8 +382,8 @@ class DeviceAuthorization(Generic[_ClientT_co, _UserT_co]):
     """When the codes expire."""
     client: _ClientT_co
     """The client that initiated the request."""
-    interval: int
-    """The minimum polling interval in seconds."""
+    interval: timedelta
+    """The minimum polling interval as a whole-second duration."""
     scope: Scope | None = None
     """The scope requested by the client."""
     authorized: bool = False
@@ -393,6 +394,10 @@ class DeviceAuthorization(Generic[_ClientT_co, _UserT_co]):
     """Whether the request was denied."""
     last_polled: datetime | None = None
     """The last time the client polled for this code."""
+
+    def __post_init__(self) -> None:
+        """Reject an interval without an explicit duration."""
+        check_duration("interval", self.interval)
 
 
 class TokenResponse(TypedDict):
@@ -537,4 +542,4 @@ class DeviceAuthorizationResponse(TypedDict):
     verification_uri_complete: NotRequired[str]
     """Verification URI with user_code embedded (optional convenience)."""
     interval: NotRequired[int]
-    """Minimum polling interval in seconds."""
+    """Minimum polling interval in seconds on the wire."""

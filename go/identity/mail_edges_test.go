@@ -122,7 +122,7 @@ func TestServiceIdentifierNormalisationAndUncheckedLegacyPasswords(t *testing.T)
 		LegacyVerifiers: []identity.LegacyPasswordVerifier{legacyVerifier{recognize: func(string) bool { return true }, check: func(context.Context, string, string) (bool, error) {
 			return false, identity.ErrPasswordNotChecked
 		}}},
-		Lockout: identity.AccountLockout{Store: lockStore, Clock: clock, MaxAttempts: 1},
+		Lockout: identity.DefaultAccountLockout{Store: lockStore, Clock: clock, MaxAttempts: 1},
 		OnEvent: func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) },
 	})
 	if err != nil {

@@ -118,7 +118,7 @@ class FailingPollWrite(MemoryDeviceAuthorizationService[Client, User]):
         self.failure = RuntimeError("poll-time write failed")
 
     async def update_last_polled(
-        self, key: DeviceAuthorizationKey, interval: int, /
+        self, key: DeviceAuthorizationKey, interval: timedelta, /
     ) -> DeviceAuthorization[Client, User]:
         if self.consumed_by_concurrent_poll:
             await super().revoke(key)
@@ -135,7 +135,7 @@ class UnreachableStore(MemoryDeviceAuthorizationService[Client, User]):
         self.reads = 0
 
     async def update_last_polled(
-        self, key: DeviceAuthorizationKey, interval: int, /
+        self, key: DeviceAuthorizationKey, interval: timedelta, /
     ) -> DeviceAuthorization[Client, User]:
         raise self.write_failure
 
@@ -156,7 +156,7 @@ class PollWriteCounting(MemoryDeviceAuthorizationService[Client, User]):
         self.poll_writes = 0
 
     async def update_last_polled(
-        self, key: DeviceAuthorizationKey, interval: int, /
+        self, key: DeviceAuthorizationKey, interval: timedelta, /
     ) -> DeviceAuthorization[Client, User]:
         self.poll_writes += 1
         return await super().update_last_polled(key, interval)
@@ -186,7 +186,7 @@ class GrantSetup:
 
     async def save(self, device_code: str, client: Client = TEST_CLIENT, **fields: Any) -> None:
         fields.setdefault("expires_at", self.clock.now() + LIVE)
-        fields.setdefault("interval", 5)
+        fields.setdefault("interval", timedelta(seconds=5))
         fields.setdefault("user_code", Secret("ABCD-1234"))
         await self.devices.save(
             DeviceAuthorization(device_code=Secret(device_code), client=client, **fields)
@@ -245,7 +245,7 @@ async def create_approved_grant(
     await setup.save(
         "scoped-code",
         user_code=Secret("SCOP-1234"),
-        interval=interval,
+        interval=timedelta(seconds=interval),
         authorized=True,
         user=TEST_USER,
         scope=Scope(scope) if scope else None,
@@ -258,7 +258,7 @@ async def create_exchanging_grant() -> GrantSetup:
     await setup.save(
         "exchanged-code",
         user_code=Secret("EXCH-1234"),
-        interval=0,
+        interval=timedelta(0),
         authorized=True,
         user=TEST_USER,
     )
@@ -431,7 +431,7 @@ class TestInitiateDeviceAuthorization:
         assert isinstance(authorization.user_code.expose(), str)
         assert authorization.client.id == TEST_CLIENT.id
         assert authorization.expires_at > setup.clock.now()
-        assert authorization.interval == 5
+        assert authorization.interval == timedelta(seconds=5)
 
     async def test_includes_the_scope(self) -> None:
         setup = await create_test_grant()
@@ -510,7 +510,7 @@ class TestPolling:
             await setup.poll("fast-poll-code")
         updated = await setup.stored("fast-poll-code")
         assert updated is not None
-        assert updated.interval == 10
+        assert updated.interval == timedelta(seconds=10)
 
     @pytest.mark.parametrize("throttled", [False, True], ids=["pending", "throttled"])
     async def test_refuses_with_invalid_grant_when_a_concurrent_poll_consumes_the_code(
