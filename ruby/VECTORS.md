@@ -15,6 +15,7 @@ The file inventory is checked against the repository. Coverage runs must read ev
 - Replayed `conformance/vectors/legacy-password-hashes.json`
 - Replayed `conformance/vectors/passkey-authenticator-data.json`
 - Replayed `conformance/vectors/passkey-ceremonies.json`
+- Replayed `conformance/vectors/password-credentials.json`
 - Replayed `conformance/vectors/pbkdf2.json`
 - Replayed `conformance/vectors/phc.json`
 - Replayed `conformance/vectors/pkce.json`

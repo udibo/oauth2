@@ -13,6 +13,22 @@ require_once __DIR__ . '/VectorRows.php';
 
 final class PasswordTest extends TestCase
 {
+    public static function nativeRows(): iterable
+    {
+        foreach (VectorRows::load('password-credentials', 'cases') as $id => [$row]) {
+            yield $id => [$row];
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nativeRows')]
+    public function testNativeCredentials(stdClass $row): void
+    {
+        $c = $row->credential;
+        $p = $c->params;
+        $credential = new \Udibo\OAuth2\Identity\PasswordCredential(new Secret($c->hash), $c->salt, new \Udibo\OAuth2\Identity\PasswordHashParams($p->algorithm, $p->iterations, $p->settings ?? null));
+        self::assertTrue((new \Udibo\OAuth2\Identity\MixedPasswordHasher())->verify(new Secret($row->password), $credential));
+    }
+
     public static function pbkdf2Rows(): iterable
     {
         foreach (VectorRows::load('pbkdf2', 'cases') as $id => [$row]) {

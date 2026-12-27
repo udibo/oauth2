@@ -1711,10 +1711,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
             let (credential, legacy, verified) = state.users.peek(&a.id);
             Ok(json!({
                 "has_credential": credential.is_some(),
-                "credential_params": credential.and_then(|c| c.params).map(|p| json!({
-                    "algorithm": p.algorithm,
-                    "iterations": p.iterations,
-                })),
+                "credential_params": credential.and_then(|c| c.params),
                 "legacy": legacy,
                 "verified": verified,
             }))

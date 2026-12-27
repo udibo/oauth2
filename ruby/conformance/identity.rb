@@ -348,7 +348,10 @@ class IdentityHarness < ServerHarness
   def account_info(user)
     row = @users.snapshot(user)
     credential = row[:credential]
-    params = { algorithm: "pbkdf2-sha256", iterations: credential.iterations } if credential
+    if credential
+      params = { algorithm: credential.algorithm, iterations: credential.iterations }
+      params[:settings] = credential.settings if credential.settings
+    end
     { has_credential: !credential.nil?, credential_params: params, legacy: !row[:legacy].nil?, verified: row[:verified] }
   end
 

@@ -29,6 +29,7 @@ PHPUnit replays the shared vectors. SpecTest checks defaults, response headers, 
 - `passkey-authenticator-data.json` (2 rows)
 - `passkey-ceremonies.json` (38 rows)
 - `passkeys.yaml`
+- `password-credentials.json` (16 rows)
 - `pbkdf2.json` (4 rows)
 - `phc.json` (8 rows)
 - `pkce.json` (13 rows)

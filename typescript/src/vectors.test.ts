@@ -45,7 +45,12 @@ import {
 } from "./adapters/hono/bff/session-store.ts";
 import { storedAuthRequestRecord } from "./client/storage.ts";
 import { generateTotpCode, verifyTotpCode } from "./identity/mfa/totp.ts";
-import { hashPassword, verifyPassword } from "./identity/password.ts";
+import {
+  hashPassword,
+  verifyPassword,
+  PasswordIdentityService,
+  type PasswordCredential,
+} from "./identity/password.ts";
 import { Scope, ScopeSyntaxError } from "./models/scope.ts";
 import { parseAuthenticationRequest } from "./server/authentication-request.ts";
 import { JwksTokenReader } from "./server/jwks-token-reader.ts";
@@ -244,6 +249,33 @@ describe("jws.json", () => {
       });
       const token = await reader.getToken(c.token).catch(() => undefined);
       expect(token !== undefined).toBe(c.accepted);
+    });
+  }
+});
+
+describe("password-credentials.json", () => {
+  const file = vectors<{
+    cases: {
+      writer: string;
+      password: string;
+      credential: PasswordCredential;
+    }[];
+  }>("password-credentials.json");
+  for (const { writer, password, credential } of file.cases) {
+    it(`${writer} ${credential.params?.algorithm}`, async () => {
+      if (typeof (await import("node:crypto")).argon2 !== "function") {
+        if (credential.params?.algorithm === "argon2id") {
+          expect(() => PasswordIdentityService.mixed()).toThrow("Node 24.7");
+        } else {
+          expect(
+            await new PasswordIdentityService().verify(password, credential),
+          ).toBe(true);
+        }
+        return;
+      }
+      expect(
+        await PasswordIdentityService.mixed().verify(password, credential),
+      ).toBe(true);
     });
   }
 });

@@ -28,6 +28,7 @@
 | `../conformance/vectors/legacy-password-hashes.json` | MigrationVectors.LegacyHashCases |
 | `../conformance/vectors/passkey-authenticator-data.json` | PasskeyVectors.AuthenticatorBytes |
 | `../conformance/vectors/passkey-ceremonies.json` | PasskeyVectors.Ceremonies |
+| `../conformance/vectors/password-credentials.json` | CryptoVectors.NativePasswordVectors |
 | `../conformance/vectors/pbkdf2.json` | CryptoVectors.Passwords |
 | `../conformance/vectors/phc.json` | MigrationVectors.PhcCases |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |

@@ -375,7 +375,7 @@ final class ScenarioUsers extends MemoryIdentityUserStore
     public function info(string $id): array
     {
         $credential = parent::getCredential($id);
-        return ['has_credential' => $credential !== null,'credential_params' => $credential?->params,'legacy' => parent::getLegacyCredential($id) !== null,'verified' => $this->account($id)?->emailVerified];
+        return ['has_credential' => $credential !== null,'credential_params' => $credential?->params === null ? null : array_filter((array) $credential->params, static fn(mixed $value): bool => $value !== null),'legacy' => parent::getLegacyCredential($id) !== null,'verified' => $this->account($id)?->emailVerified];
     }
     public function __serialize(): array
     {

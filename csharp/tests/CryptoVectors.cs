@@ -51,6 +51,30 @@ public sealed class CryptoVectors
     }
 
     [Fact]
+    public async Task NativePasswordVectors()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reader = PasswordIdentityService.Mixed();
+        var rows = Load("password-credentials.json").GetProperty("cases").EnumerateArray();
+        Assert.NotEmpty(rows);
+        foreach (var row in rows)
+        {
+            var stored = row.GetProperty("credential");
+            var settings = stored.GetProperty("params");
+            var credential = new PasswordCredential
+            {
+                Hash = new Secret(stored.GetProperty("hash").GetString()!),
+                Salt = stored.GetProperty("salt").GetString()!,
+                Parameters = new(settings.GetProperty("algorithm").GetString()!, settings.GetProperty("iterations").GetInt32())
+                {
+                    Settings = settings.TryGetProperty("settings", out var value) ? value.GetString() : null
+                }
+            };
+            Assert.True(await reader.VerifyAsync(new Secret(row.GetProperty("password").GetString()!), credential, ct));
+        }
+    }
+
+    [Fact]
     public async Task PasswordFormats()
     {
         var ct = TestContext.Current.CancellationToken;
