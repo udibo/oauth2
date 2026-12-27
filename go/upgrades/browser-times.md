@@ -1,4 +1,4 @@
-# Use time.time for browser records and retain stored milliseconds
+# Use time.Time for browser records and retain stored milliseconds
 
 Use `time.Time` for creation, update and expiry times in pending requests, BFF
 sessions, token bundles and external sign-in records. Replace `CreatedAt:
