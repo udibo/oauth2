@@ -242,9 +242,7 @@ class Pbkdf2PasswordHasher:
 _ARGON_SETTINGS: Final = "v=19,m=32768,p=1"
 
 
-class Argon2idPasswordHasher:
-    """Argon2id v19 with two concurrent checks. Requires the identity extra."""
-
+class _ArgonWork:
     def __init__(self) -> None:
         try:
             from argon2.low_level import Type, hash_secret_raw  # noqa: PLC0415 - optional extra
@@ -254,17 +252,24 @@ class Argon2idPasswordHasher:
         self._variant = Type.ID
         self._slots = BoundedSemaphore(2)
 
-    def _hash(self, password: str, salt: str, memory: int) -> str:
+    def derive(self, password: str, salt: str, memory: int) -> str:
         with self._slots:
             return self._derive(
                 utf8_encode(password), bytes.fromhex(salt), 2, memory, 1, 32, self._variant, 19
             ).hex()
 
+
+class Argon2idPasswordHasher:
+    """Argon2id v19 with two concurrent checks. Requires the identity extra."""
+
+    def __init__(self) -> None:
+        self._argon = _ArgonWork()
+
     async def hash(self, password: str, /) -> PasswordCredential:
         """Create a 32 MiB credential with a fresh 16-byte salt."""
         salt = generate_salt()
         return PasswordCredential(
-            hash=await asyncio.to_thread(self._hash, password, salt, 32768),
+            hash=await asyncio.to_thread(self._argon.derive, password, salt, 32768),
             salt=salt,
             params=PasswordHashParams(algorithm="argon2id", iterations=2, settings=_ARGON_SETTINGS),
         )
@@ -288,7 +293,7 @@ class Argon2idPasswordHasher:
         ):
             await self.hash(password)
             return False
-        digest = await asyncio.to_thread(self._hash, password, credential.salt, memory)
+        digest = await asyncio.to_thread(self._argon.derive, password, credential.salt, memory)
         return hmac.compare_digest(digest, credential.hash)
 
     def needs_rehash(self, credential: PasswordCredential, /) -> bool:
@@ -310,25 +315,69 @@ class MixedPasswordHasher:
             raise TypeError("Password migration options must be boolean")
         if write_argon2id and migrate_from_argon2id:
             raise ValueError("Conflicting migration directions")
-        self._argon = Argon2idPasswordHasher()
+        if type(iterations) is int and iterations > 10_000_000:
+            raise ValueError("Mixed PBKDF2 budget exceeds 10,000,000 iterations")
+        self._argon = _ArgonWork()
         self._pb = Pbkdf2PasswordHasher(iterations=iterations)
         self._write_argon = write_argon2id
         self._reverse = migrate_from_argon2id
 
+    def _work(
+        self, password: str, row: PasswordCredential | None
+    ) -> tuple[PasswordCredential, bool]:
+        # A dummy hash and a real check execute the same derivations, in the same order.
+        p = row.params if row else None
+        cost = p.iterations if p else LEGACY_PBKDF2_ITERATIONS
+        pb = (
+            row is not None
+            and (p is None or (p.algorithm == PBKDF2_SHA256 and p.settings is None))
+            and type(cost) is int
+            and 1 <= cost <= self._pb.iterations
+        )
+        argon = (
+            row is not None
+            and p is not None
+            and p.algorithm == "argon2id"
+            and type(p.iterations) is int
+            and p.iterations == 2
+            and re.fullmatch("[0-9a-f]{32}", row.salt) is not None
+            and re.fullmatch("[0-9a-f]{64}", row.hash) is not None
+        )
+        salt = row.salt if row and (pb or argon) else generate_salt()
+        expected = row.hash if row else "0" * 64
+        n = cost if pb else self._pb.iterations
+        digest = hash_password(password, salt, n)
+        hash_password(password, _PBKDF2_EQUALIZATION_SALT, self._pb.iterations - n + 1)
+        matched = hmac.compare_digest(utf8_encode(digest), utf8_encode(expected)) and pb
+        params = PasswordHashParams(algorithm=PBKDF2_SHA256, iterations=self._pb.iterations)
+        for memory in (19456, 32768, 65536):
+            value = self._argon.derive(
+                password, salt if argon or not pb else _PBKDF2_EQUALIZATION_SALT, memory
+            )
+            same = hmac.compare_digest(utf8_encode(value), utf8_encode(expected))
+            if argon and p and p.settings == f"v=19,m={memory},p=1":
+                matched = same
+            if self._write_argon and memory == 32768:
+                digest = value
+                params = PasswordHashParams(
+                    algorithm="argon2id", iterations=2, settings=_ARGON_SETTINGS
+                )
+        return PasswordCredential(hash=digest, salt=salt, params=params), matched
+
     async def hash(self, password: str, /) -> PasswordCredential:
-        """Create a native credential with the chosen writer."""
-        return await (self._argon if self._write_argon else self._pb).hash(password)
+        """Create the selected credential with the full verification budget."""
+        return (await asyncio.to_thread(self._work, password, None))[0]
 
     async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
-        """Select one reader using the stored algorithm."""
-        if credential.params and credential.params.algorithm == "argon2id":
-            return await self._argon.verify(password, credential)
-        return await self._pb.verify(password, credential)
+        """Authenticate only the matching profile after spending the full budget."""
+        return (await asyncio.to_thread(self._work, password, credential))[1]
 
     def needs_rehash(self, credential: PasswordCredential, /) -> bool:
         """Request a conditional replacement only in the configured direction."""
         if credential.params and credential.params.algorithm == "argon2id":
-            return self._reverse or (self._write_argon and self._argon.needs_rehash(credential))
+            return self._reverse or (
+                self._write_argon and credential.params.settings == "v=19,m=19456,p=1"
+            )
         return (credential.params is None or credential.params.algorithm == PBKDF2_SHA256) and (
             self._write_argon or self._pb.needs_rehash(credential)
         )
