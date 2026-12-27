@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import pytest
@@ -58,7 +58,12 @@ from udibo.oauth2.server.services import (
     ResourcePolicyContext,
     ScopeDecision,
 )
-from udibo.oauth2.testing import MemoryClientService, MemoryTokenStore, MemoryUserService
+from udibo.oauth2.testing import (
+    ManualClock,
+    MemoryClientService,
+    MemoryTokenStore,
+    MemoryUserService,
+)
 
 from ._server_fixtures import (
     DelegatingPolicy,
@@ -69,6 +74,7 @@ from ._server_fixtures import (
     returning,
     token_request,
 )
+from ._shared import vector
 
 USER = User(id="user-1", username="ada")
 SUPPORT = User(id="support-1", username="grace")
@@ -676,6 +682,28 @@ class TestTarget:
 
 
 class TestSignedSubjectTokens:
+    @pytest.mark.parametrize(
+        "case", vector("subject-expiry.json")["cases"], ids=lambda case: case["name"]
+    )
+    async def test_checks_signed_expiry_even_when_the_store_returns_claims(
+        self, case: dict[str, Any]
+    ) -> None:
+        key = generate_signing_key()
+        setup = await create_setup(
+            signing_keys=StaticSigningKeyProvider([key]),
+            allow_missing_subject_expiry_for_issuer=case.get("allow"),
+            clock=ManualClock(datetime.fromtimestamp(1000, UTC)),
+        )
+        signed = sign_jwt(key, case["claims"])
+        await setup.token_service.save(Token(access_token=Secret(signed), client=APP, user=USER))
+        setup.token_service.claims_by_token[signed] = {"exp": 4102444800}
+        if case["accepted"]:
+            issued = await setup.exchange({"subject_token": signed})
+            assert issued.actor is not None
+        else:
+            with pytest.raises(InvalidRequestError, match="invalid token exchange"):
+                await setup.exchange({"subject_token": signed})
+
     async def test_enforces_may_act_from_a_signed_subject_token_stored_without_claims(
         self,
     ) -> None:

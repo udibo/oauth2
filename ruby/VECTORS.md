@@ -24,6 +24,7 @@ The file inventory is checked against the repository. Coverage runs must read ev
 - Replayed `conformance/vectors/resource-indicator.json`
 - Replayed `conformance/vectors/scope.json`
 - Replayed `conformance/vectors/seal.json`
+- Replayed `conformance/vectors/subject-expiry.json`
 - Replayed `conformance/vectors/text.json`
 - Replayed `conformance/vectors/totp.json`
 - Replayed `spec/bff.yaml`

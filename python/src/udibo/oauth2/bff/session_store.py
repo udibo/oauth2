@@ -54,7 +54,7 @@ from udibo.oauth2.client.storage import (
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.crypto import seal_json, unseal_json
 from udibo.oauth2.errors import InvalidGrantError
-from udibo.oauth2.secret import Secret, same_secret
+from udibo.oauth2.secret import Secret, is_secret_placeholder, same_secret
 
 __all__ = [
     "DEFAULT_SESSION_MAX_AGE",
@@ -117,18 +117,22 @@ class SessionData:
     created_at: datetime
     updated_at: datetime
     refresh_token: Secret | None = None
-    user: UserInfoClaims | None = field(default=None, hash=False)
-    sid: str | None = None
+    user: UserInfoClaims | None = field(default=None, hash=False, repr=False)
+    sid: Secret | None = None
     sub: str | None = None
     iss: str | None = None
 
     def __post_init__(self) -> None:
-        """Refuse times without a UTC offset.
+        """Check the OP session id and require times with a UTC offset.
 
         Raises:
+            TypeError: When ``sid`` is set without a ``Secret``.
             ValueError: When ``created_at`` or ``updated_at`` is naive.
 
         """
+        sid = cast("object", self.sid)
+        if sid is not None and not isinstance(sid, Secret):
+            raise TypeError("SessionData.sid must be a Secret")
         if self.created_at.utcoffset() is None or self.updated_at.utcoffset() is None:
             raise ValueError("SessionData times must be timezone-aware")
 
@@ -196,9 +200,12 @@ def matches_logout(data: SessionData, /, *, sub: str | None = None, sid: str | N
     stored before that field existed. A :class:`BackchannelLogoutStore` that
     filters in its own query applies the same rule.
     """
-    if sid is not None and data.sid == sid:
-        return True
-    if sub is None or (sid is not None and data.sid is not None):
+    if sid is not None:
+        if not sid or is_secret_placeholder(sid):
+            return False
+        if data.sid is not None:
+            return data.sid.equals(sid)
+    if sub is None:
         return False
     subject = data.sub
     if subject is None and data.user is not None:
@@ -536,7 +543,7 @@ def stored_session_data(data: SessionData) -> StoredSessionData:
     if data.user is not None:
         stored["user"] = data.user
     if data.sid is not None:
-        stored["sid"] = data.sid
+        stored["sid"] = data.sid.expose()
     if data.sub is not None:
         stored["sub"] = data.sub
     if data.iss is not None:
@@ -583,6 +590,7 @@ def restore_session_data(stored: StoredSessionData) -> SessionData:
     if user is not None and not isinstance(user, dict):
         raise ValueError("stored session user is not an object")
     refresh_token = _stored_text(data, "refresh_token")
+    sid = _stored_text(data, "sid")
     try:
         return SessionData(
             tokens=restore_token_bundle(cast("StoredTokenBundle", data.get("tokens"))),
@@ -590,7 +598,7 @@ def restore_session_data(stored: StoredSessionData) -> SessionData:
             updated_at=_stored_time(data, "updated_at"),
             refresh_token=None if refresh_token is None else Secret(refresh_token),
             user=cast("dict[str, Any] | None", user),
-            sid=_stored_text(data, "sid"),
+            sid=None if sid is None else Secret(sid),
             sub=_stored_text(data, "sub"),
             iss=_stored_text(data, "iss"),
         )

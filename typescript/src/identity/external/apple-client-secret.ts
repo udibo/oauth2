@@ -224,16 +224,17 @@ export function createAppleClientSecretFactory(
   const ttl =
     options.expiresInSeconds ?? DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS;
   const renewBefore = options.renewBeforeSeconds ?? 60 * 60;
-  let cached: { secret: string; expiresAtMs: number } | null = null;
+  let cached: { secret: Secret; expiresAtSeconds: number } | null = null;
 
   const clock = options.clock ?? systemClock;
+  const settings = { ...options, privateKey: Secret.from(options.privateKey) };
   return async () => {
     const now = epochSeconds(clock);
-    if (cached && now < cached.expiresAtMs - renewBefore) {
-      return cached.secret;
+    if (cached && now < cached.expiresAtSeconds - renewBefore) {
+      return cached.secret.expose();
     }
-    const secret = await generateAppleClientSecret(options);
-    cached = { secret, expiresAtMs: now + ttl };
+    const secret = await generateAppleClientSecret(settings);
+    cached = { secret: new Secret(secret), expiresAtSeconds: now + ttl };
     return secret;
   };
 }

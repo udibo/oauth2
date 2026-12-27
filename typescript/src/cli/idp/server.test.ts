@@ -89,7 +89,7 @@ async function rawExchange(
 
 function adminInit(idp: DevIdentityProvider, body?: unknown): RequestInit {
   const headers: Record<string, string> = {
-    [ADMIN_TOKEN_HEADER]: idp.adminToken,
+    [ADMIN_TOKEN_HEADER]: idp.adminToken.expose(),
   };
   if (body === undefined) return { headers };
   return {
@@ -1244,7 +1244,7 @@ describe("dev identity provider admin authentication", () => {
         const response = await fetch(`${idp.url}/__admin/tokens`, {
           method: "POST",
           headers: {
-            [ADMIN_TOKEN_HEADER]: idp.adminToken,
+            [ADMIN_TOKEN_HEADER]: idp.adminToken.expose(),
             "content-type": contentType,
           },
           body: JSON.stringify({
@@ -1262,7 +1262,7 @@ describe("dev identity provider admin authentication", () => {
   it("accepts a caller-supplied admin token so CI can hold it up front", async () => {
     const adminToken = "ci-token-value-0123";
     await withIdp({ adminToken }, async (idp) => {
-      expect(idp.adminToken).toStrictEqual(adminToken);
+      expect(idp.adminToken.expose()).toStrictEqual(adminToken);
       const response = await fetch(`${idp.url}/__admin/state`, {
         headers: { [ADMIN_TOKEN_HEADER]: adminToken },
       });
@@ -1784,7 +1784,7 @@ describe("dev identity provider request body limit", () => {
         const response = await fetch(`${idp.url}/__admin/session`, {
           method: "POST",
           headers: {
-            [ADMIN_TOKEN_HEADER]: idp.adminToken,
+            [ADMIN_TOKEN_HEADER]: idp.adminToken.expose(),
             "content-type": "application/json",
           },
           ...bodyInit(
@@ -2506,7 +2506,7 @@ describe("dev identity provider CORS", () => {
               origin: APP_ORIGIN,
               "access-control-request-method": "POST",
               "access-control-request-headers": `${ADMIN_TOKEN_HEADER},content-type`,
-              [ADMIN_TOKEN_HEADER]: idp.adminToken,
+              [ADMIN_TOKEN_HEADER]: idp.adminToken.expose(),
               "content-type": "application/json",
             },
           });

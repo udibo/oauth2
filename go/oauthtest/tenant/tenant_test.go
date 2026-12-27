@@ -62,7 +62,7 @@ func TestTenantResources(t *testing.T) {
 	}
 	check := func(want bool) {
 		t.Helper()
-		o := oauth2.PermissionCheck{Endpoint: issuer + "/api/check", AccessToken: access, Permissions: []string{"global", "project.read", "org.read"}, Resource: &project, HTTPClient: native}
+		o := oauth2.PermissionCheck{Endpoint: issuer + "/api/check", AccessToken: oauth2.MustSecret(access), Permissions: []string{"global", "project.read", "org.read"}, Resource: &project, HTTPClient: native}
 		result, err := oauth2.CheckPermissions(ctx, o)
 		must(err)
 		if result.Subject != "user" || !result.Results["global"] || result.Results["project.read"] != want || result.Results["org.read"] {

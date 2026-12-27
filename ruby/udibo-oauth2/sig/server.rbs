@@ -92,6 +92,8 @@ module Udibo::OAuth2
     def authorize_device: (_RegisteredClient, parameters) -> Response
     def poll_device: (_RegisteredClient, parameters) -> DeviceAuthorization
     def issue_exchange: (_RegisteredClient, parameters, String?, Scope?) -> Response
+    def check_actor_restriction: (parameters?, parameters) -> void
+    def verified_subject_claims: (String) -> parameters
     def check_delegation: (Token, parameters) -> void
     def save_exchange: (Token) -> void
     def read_subject: (String, String?) -> Token
@@ -116,6 +118,7 @@ module Udibo::OAuth2
     def accept_scope: (client: _Client, scope: Scope?, ?user: _User?) -> Scope?
     @base_path: String
     @issuer: String
+    @allow_missing_subject_expiry_for_issuer: String?
     @clock: Jwt::_Clock
     @realm: String
     @grants: Array[String]
@@ -142,7 +145,7 @@ module Udibo::OAuth2
     @access_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?
     @dpop: DpopVerifier?
     @pkce: bool
-    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?consent: consent?, ?on_token_reuse: (^(family_event) -> void)?, ?on_rotated_out_revocation: (^(family_event) -> void)?, ?on_code_reuse: (^(code_event) -> void)?, ?replay_grace_seconds: Integer | Float, ?login: (^(_RegisteredClient, parameters) -> (parameters | Response | nil))?, ?logout: (^() -> void)?, ?end_session: end_session_handler?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: exchange_decision?, ?resource_policy: resource_decision?, ?impersonation: exchange_decision?, ?on_exchange: (^(Hash[Symbol, untyped]) -> void)?, ?max_actor_depth: Integer, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?require_oidc: bool, ?max_id_token_bytes: Integer | Float, ?max_body_bytes: Integer, ?max_token_body_bytes: Integer, ?logger: _Logger?, ?claims: (^(_User, Scope, parameters?) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
+    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?consent: consent?, ?on_token_reuse: (^(family_event) -> void)?, ?on_rotated_out_revocation: (^(family_event) -> void)?, ?on_code_reuse: (^(code_event) -> void)?, ?replay_grace_seconds: Integer | Float, ?login: (^(_RegisteredClient, parameters) -> (parameters | Response | nil))?, ?logout: (^() -> void)?, ?end_session: end_session_handler?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: exchange_decision?, ?allow_missing_subject_expiry_for_issuer: String?, ?resource_policy: resource_decision?, ?impersonation: exchange_decision?, ?on_exchange: (^(Hash[Symbol, untyped]) -> void)?, ?max_actor_depth: Integer, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?require_oidc: bool, ?max_id_token_bytes: Integer | Float, ?max_body_bytes: Integer, ?max_token_body_bytes: Integer, ?logger: _Logger?, ?claims: (^(_User, Scope, parameters?) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
     def protect: (Request, ?required_scope: Scope?) { (Token) -> Response } -> Response
     def call: (Request) -> Response
     private

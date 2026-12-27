@@ -16,6 +16,16 @@ export function isJwtExpired(
   return !Number.isFinite(deadline) || Math.floor(nowMs / 1000) >= deadline;
 }
 
+/** Signed exchange subjects require exp unless a single verified issuer is exempt. */
+export function isSubjectExpired(
+  claims: Record<string, unknown>,
+  nowMs: number,
+  allowedIssuer?: string,
+): boolean {
+  const exempt = !!allowedIssuer?.trim() && claims.iss === allowedIssuer;
+  return isJwtExpired(claims.exp, nowMs, 0, !exempt);
+}
+
 /**
  * Whether a stored expiry time has passed at `nowMs`, by `spec/expiry.yaml`:
  * expired when `now >= expiresAt + skew`; an invalid time counts as passed.

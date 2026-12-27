@@ -7,6 +7,7 @@ no loader.
 
 | File | Covers |
 | --- | --- |
+| `subject-expiry.json` | Signed token-exchange subject expiry. Check at Unix second 1000. Only a verified `iss` matching a nonblank `allow` exactly may omit `exp`. Ports that reject blank configuration must reject the `blank` case at setup. |
 | `pkce.json` | PKCE `S256` challenges, including RFC 7636 appendix B, and code verifier validation. |
 | `jwk-thumbprint.json` | RFC 7638 thumbprints for RSA, EC and OKP keys, including the RFC's own examples. |
 | `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf`, `typ`, missing RFC 9068 claims and ID-token-only claims. |

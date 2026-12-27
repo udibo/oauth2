@@ -107,7 +107,8 @@ type AuthorizationInput struct {
 
 // ProfileInput is what a provider needs to exchange the callback code.
 type ProfileInput struct {
-	Code, RedirectURI, CodeVerifier, Nonce string
+	Code, CodeVerifier oauth2.Secret
+	RedirectURI, Nonce string
 	// Issuer is the RFC 9207 response parameter, or nil when omitted.
 	Issuer *string
 }
@@ -283,10 +284,11 @@ func (f *Flow) Finish(ctx context.Context, q url.Values, tr Transient) (*Profile
 	if q.Has("error") {
 		return nil, &Error{id, ProviderError, "provider declined the authorization request"}
 	}
-	if q.Get("code") == "" {
+	code, err := oauth2.NewSecret(q.Get("code"))
+	if err != nil || code.IsEmpty() {
 		return nil, &Error{id, InvalidCallback, "callback has no authorization code"}
 	}
-	input := ProfileInput{Code: q.Get("code"), RedirectURI: tr.RedirectURI, CodeVerifier: tr.CodeVerifier.Expose(), Nonce: tr.Nonce}
+	input := ProfileInput{Code: code, RedirectURI: tr.RedirectURI, CodeVerifier: tr.CodeVerifier, Nonce: tr.Nonce}
 	if q.Has("iss") {
 		iss := q.Get("iss")
 		if iss == "" {

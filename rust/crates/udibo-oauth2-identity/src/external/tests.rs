@@ -30,6 +30,24 @@ fn json_of_size(size: usize, fields: Value) -> String {
     body
 }
 
+#[test]
+fn debug_omits_external_provider_credentials() {
+    let profile = ExternalProfileInput {
+        code: "presented-code",
+        code_verifier: Some("presented-verifier"),
+        ..input()
+    };
+    let request = ExternalAuthorizationUrlInput {
+        redirect_uri: REDIRECT_URI,
+        state: "presented-state",
+        code_verifier: profile.code_verifier,
+        nonce: Some("presented-nonce"),
+        scopes: &[],
+        prompt: None,
+    };
+    assert!(!format!("{profile:?} {request:?}").contains("presented-"));
+}
+
 fn input() -> ExternalProfileInput<'static> {
     ExternalProfileInput {
         code: "code",

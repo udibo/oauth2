@@ -21,6 +21,7 @@ from udibo.oauth2.identity.external._shared import (
     send_to_provider,
 )
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
+from udibo.oauth2.secret import Secret, is_secret_placeholder
 from udibo.oauth2.text import utf8_decode, utf8_encode
 from udibo.oauth2.transport import HttpTransport
 
@@ -29,7 +30,7 @@ from udibo.oauth2.transport import HttpTransport
 class TokenExchangeResult:
     """A token response that passed every step of :func:`run_token_exchange`."""
 
-    value: str = field(repr=False)
+    value: Secret
     raw: dict[str, object] = field(repr=False)
 
 
@@ -159,7 +160,12 @@ async def run_token_exchange(
         )
     reported = _reported(token_response)
     value = token_response.get(required_field)
-    if reported is not None or not isinstance(value, str) or not value:
+    if (
+        reported is not None
+        or not isinstance(value, str)
+        or not value
+        or is_secret_placeholder(value)
+    ):
         code = reported.code if reported is not None else f"missing {required_field}"
         description = reported.description if reported is not None else ""
         uri = reported.uri if reported is not None else ""
@@ -167,4 +173,4 @@ async def run_token_exchange(
             f'token exchange failed: "{code}"{description}{uri}. '
             f"{token_error_hint(None if reported is None else reported.code)}"
         )
-    return TokenExchangeResult(value, token_response)
+    return TokenExchangeResult(Secret(value), token_response)

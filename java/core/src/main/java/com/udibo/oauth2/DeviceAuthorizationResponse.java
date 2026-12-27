@@ -7,9 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A device authorization response (RFC 8628 section 3.2), from {@link
- * DirectClient#startDeviceAuthorization}. Show {@link #userCode()} and {@link #verificationUri()}
- * to the user, then pass {@link #deviceCode()}, {@link #interval()} and {@link #expiresAt()} to
- * {@link DirectClient#pollDeviceToken}.
+ * DirectClient#startDeviceAuthorization}. Show {@code userCode().expose()} and {@link
+ * #verificationUri()} to the user, then pass {@link #deviceCode()}, {@link #interval()} and {@link
+ * #expiresAt()} to {@link DirectClient#pollDeviceToken}.
  *
  * @param deviceCode the device code to poll with
  * @param userCode the code the user enters
@@ -20,9 +20,9 @@ import org.jspecify.annotations.Nullable;
  */
 public record DeviceAuthorizationResponse(
     Secret deviceCode,
-    String userCode,
+    Secret userCode,
     String verificationUri,
-    @Nullable String verificationUriComplete,
+    @Nullable Secret verificationUriComplete,
     Instant expiresAt,
     Duration interval) {
   /** Checks the required fields. */

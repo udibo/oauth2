@@ -1,5 +1,6 @@
 package com.udibo.oauth2.bff;
 
+import com.udibo.oauth2.Secret;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -10,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  *     sessions of {@code sub} that recorded no {@code sid} when it is given
  * @param sid the OP session id: the sessions with this {@code sid} when given
  */
-public record LogoutCriteria(@Nullable String sub, @Nullable String sid) {
+public record LogoutCriteria(@Nullable String sub, @Nullable Secret sid) {
   /**
    * Whether these criteria name {@code data}: its OP session id equals {@code sid}, or, when there
    * is no {@code sid} or the session recorded none, its OP subject equals {@code sub}. The OP
@@ -22,10 +23,15 @@ public record LogoutCriteria(@Nullable String sub, @Nullable String sid) {
    * @return whether the logout token targets it
    */
   public boolean matches(SessionData data) {
-    if (sid != null && sid.equals(data.sid())) {
-      return true;
+    if (sid != null) {
+      if (sid.isEmpty()) {
+        return false;
+      }
+      if (data.sid() != null) {
+        return sid.matches(data.sid());
+      }
     }
-    if (sub == null || (sid != null && data.sid() != null)) {
+    if (sub == null) {
       return false;
     }
     String subject = data.sub();

@@ -120,9 +120,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			var grant *oauth2.DeviceAuthorizationResponse
 			grant, err = h.client.StartDeviceAuthorization(ctx, input.Scope)
 			if err == nil {
-				device := map[string]any{"device_code": grant.DeviceCode, "user_code": grant.UserCode, "verification_uri": grant.VerificationURI, "expires_in": int64(grant.ExpiresAt.Sub(time.Unix(h.seconds.Load(), 0)) / time.Second)}
-				if grant.VerificationURIComplete != "" {
-					device["verification_uri_complete"] = grant.VerificationURIComplete
+				device := map[string]any{"device_code": grant.DeviceCode.Expose(), "user_code": grant.UserCode.Expose(), "verification_uri": grant.VerificationURI, "expires_in": int64(grant.ExpiresAt.Sub(time.Unix(h.seconds.Load(), 0)) / time.Second)}
+				if !grant.VerificationURIComplete.IsEmpty() {
+					device["verification_uri_complete"] = grant.VerificationURIComplete.Expose()
 				}
 				if grant.Interval > 0 {
 					device["interval"] = int64(grant.Interval / time.Second)

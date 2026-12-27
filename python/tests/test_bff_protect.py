@@ -298,13 +298,14 @@ class TestAttachToken:
         session = await _session_cookie(fixture, app)
         seeded = await store.read(session)
         assert seeded is not None
-        await store.update(session, replace(seeded, sid="S1"))
+        await store.update(session, replace(seeded, sid=Secret("S1")))
         response = await app.request("/api/me", cookies=[f"oauth2_session={session}"])
         assert response.status == 200
         after = await store.read(session)
         assert after is not None
         assert not after.tokens.access_token.equals(seeded.tokens.access_token)
-        assert after.sid == "S1"
+        assert after.sid is not None
+        assert after.sid.equals("S1")
         logout = await app.request(
             "/auth/backchannel",
             method="POST",
@@ -320,7 +321,7 @@ def _preview_origin(_request: Request) -> str:
 
 
 def _sid_s1(_token: str) -> BackchannelLogoutSubject:
-    return BackchannelLogoutSubject(sid="S1")
+    return BackchannelLogoutSubject(sid=Secret("S1"))
 
 
 async def _absolute_form(app: ASGIApp, headers: dict[str, str]) -> Response:

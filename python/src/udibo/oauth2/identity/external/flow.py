@@ -29,7 +29,7 @@ from udibo.oauth2.identity.external.provider import (
     ExternalProvider,
 )
 from udibo.oauth2.pkce import generate_code_verifier, generate_state
-from udibo.oauth2.secret import Secret
+from udibo.oauth2.secret import Secret, is_secret_placeholder
 
 __all__ = ["DEFAULT_MAX_TRANSIENT_AGE", "ExternalAuthFlow", "ExternalAuthStartResult"]
 
@@ -157,7 +157,7 @@ class ExternalAuthFlow:
                 "127.0.0.1 or [::1], with no user information or fragment.",
             )
         state = generate_state()
-        code_verifier = generate_code_verifier() if self.provider.uses_pkce else None
+        code_verifier = Secret(generate_code_verifier()) if self.provider.uses_pkce else None
         nonce = generate_state() if self.provider.uses_nonce else None
         chosen = tuple(self.provider.default_scopes if scopes is None else scopes)
         url = await self.provider.build_authorization_url(
@@ -177,7 +177,7 @@ class ExternalAuthFlow:
                 provider=self.provider.id,
                 redirect_uri=redirect_uri,
                 created_at=self._clock.now(),
-                code_verifier=None if code_verifier is None else Secret(code_verifier),
+                code_verifier=code_verifier,
                 nonce=nonce,
             ),
         )
@@ -270,7 +270,7 @@ class ExternalAuthFlow:
                 "redirect_uri is not registered with the provider exactly as sent.",
             )
         code = query.get("code")
-        if not code:
+        if not code or is_secret_placeholder(code):
             raise ExternalAuthError(
                 provider_id,
                 ExternalAuthErrorCode.INVALID_CALLBACK,
@@ -279,11 +279,9 @@ class ExternalAuthFlow:
         issuers = query.get_all("iss")
         return await self.provider.fetch_profile(
             ExternalProfileInput(
-                code=code,
+                code=Secret(code),
                 redirect_uri=transient.redirect_uri,
-                code_verifier=(
-                    None if transient.code_verifier is None else transient.code_verifier.expose()
-                ),
+                code_verifier=transient.code_verifier,
                 nonce=transient.nonce,
                 iss=issuers[0] if issuers else None,
             )

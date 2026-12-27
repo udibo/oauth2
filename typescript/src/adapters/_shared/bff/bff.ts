@@ -50,6 +50,8 @@ import {
 } from "./cookie-prefix.ts";
 import {
   DEFAULT_SESSION_MAX_AGE_MS,
+  heldProfile,
+  profileForTransport,
   EncryptedCookieSessionStore,
   type SessionData,
   type SessionStore,
@@ -458,11 +460,10 @@ export interface BffOptions<C> {
    * the default `sessionMode: "own"`, it is enforced on every read: a session
    * older than this is destroyed and its cookie cleared, so the cookie and the
    * record behind it can never disagree about whether the user is signed in.
-   * Measured from `createdAt`, so it caps the session absolutely rather than
-   * rolling forward with each token refresh. A store that does not persist
-   * `createdAt` therefore opts its sessions out of this cap entirely — they
-   * never age out. `runSessionStoreContractTests` pins that round-trip, so run
-   * it against any store you write.
+   * The cap starts at `SessionData.createdAtMs`. Preserve that timestamp across
+   * refreshes. `storedSessionData` writes it as `createdAt` and
+   * `restoreSessionData` restores the in-memory name. Run
+   * `runSessionStoreContractTests` to check your store's round trip.
    *
    * Applies in the default `sessionMode: "own"` only. In
    * `sessionMode: "shared"` the app owns the session record and its cookie's
@@ -873,7 +874,7 @@ export interface BffOptions<C> {
 }
 
 interface SessionEntry {
-  cookieValue: string;
+  cookieValue: Secret;
   data: SessionData;
 }
 
@@ -1898,7 +1899,7 @@ export class BffCore<C extends BffContext> {
         const { tokens, refreshToken, returnTo, raw } = exchanged;
 
         let user: UserInfoClaims | null = null;
-        let sid: string | undefined;
+        let sid: Secret | undefined;
         let sub: string | undefined;
         let iss: string | undefined;
         const idToken = (raw as { id_token?: string }).id_token;
@@ -1930,7 +1931,7 @@ export class BffCore<C extends BffContext> {
             const claims = this.#client.decodeIdToken(idToken);
             user = claims;
             const claimSid = (claims as { sid?: unknown }).sid;
-            if (typeof claimSid === "string") sid = claimSid;
+            if (typeof claimSid === "string") sid = new Secret(claimSid);
             if (typeof claims.sub === "string") sub = claims.sub;
             if (typeof claims.iss === "string") iss = claims.iss;
           } catch {
@@ -1945,7 +1946,7 @@ export class BffCore<C extends BffContext> {
         const data: SessionData = {
           tokens,
           refreshToken,
-          user,
+          user: heldProfile(user, sid),
           sid,
           sub,
           iss,
@@ -2145,7 +2146,7 @@ export class BffCore<C extends BffContext> {
     const expiresAt = finiteExpiry(data.tokens.accessTokenExpiresAtMs);
     return {
       isAuthenticated: true,
-      user: data.user ?? null,
+      user: profileForTransport(data.user, data.sid) ?? null,
       sessionExpiresInSeconds:
         expiresAt !== undefined
           ? Math.max(0, Math.round((expiresAt - this.#clock.now()) / 1000))
@@ -2200,7 +2201,11 @@ export class BffCore<C extends BffContext> {
       }
       if (
         !subject ||
-        (subject.sub === undefined && subject.sid === undefined)
+        (subject.sub === undefined && subject.sid === undefined) ||
+        (subject.sub !== undefined &&
+          (typeof subject.sub !== "string" || subject.sub === "")) ||
+        (subject.sid !== undefined &&
+          (!Secret.is(subject.sid) || subject.sid.isEmpty))
       ) {
         return c.json(
           {
@@ -2223,7 +2228,10 @@ export class BffCore<C extends BffContext> {
           400,
         );
       }
-      await this.#store.destroyByLogout({ sub: subject.sub, sid: subject.sid });
+      await this.#store.destroyByLogout({
+        sub: subject.sub,
+        sid: subject.sid?.expose(),
+      });
       return c.body(null, 200);
     };
   }
@@ -2285,10 +2293,16 @@ export class BffCore<C extends BffContext> {
     const needsRefresh =
       expiresAt !== undefined ? expiresAt - skew < this.#clock.now() : false;
     if (!needsRefresh || !data.refreshToken) {
-      return { status: "active", entry: { cookieValue, data } };
+      return {
+        status: "active",
+        entry: { cookieValue: new Secret(cookieValue), data },
+      };
     }
 
-    const outcome = await this.#refreshSessionEntry(c, { cookieValue, data });
+    const outcome = await this.#refreshSessionEntry(c, {
+      cookieValue: new Secret(cookieValue),
+      data,
+    });
     if (outcome.status === "refreshed") {
       return { status: "active", entry: outcome.entry };
     }
@@ -2315,8 +2329,10 @@ export class BffCore<C extends BffContext> {
       this.#options.resolveOrigin?.(c),
     );
     if (outcome.status === "refreshed") {
-      if (outcome.entry.cookieValue !== entry.cookieValue) {
-        const tooLarge = this.#sessionCookieTooLarge(outcome.entry.cookieValue);
+      if (!outcome.entry.cookieValue.equals(entry.cookieValue)) {
+        const tooLarge = this.#sessionCookieTooLarge(
+          outcome.entry.cookieValue.expose(),
+        );
         if (tooLarge) {
           this.#cookies.deleteCookie(
             c,
@@ -2328,13 +2344,13 @@ export class BffCore<C extends BffContext> {
         this.#cookies.setCookie(
           c,
           this.#cookieName,
-          outcome.entry.cookieValue,
+          outcome.entry.cookieValue.expose(),
           this.#cookieOptions(),
         );
         this.#followRecordedSession(
           c,
-          entry.cookieValue,
-          outcome.entry.cookieValue,
+          entry.cookieValue.expose(),
+          outcome.entry.cookieValue.expose(),
         );
       }
     } else if (outcome.status === "revoked") {
@@ -2347,12 +2363,12 @@ export class BffCore<C extends BffContext> {
     entry: SessionEntry,
     origin: string | undefined,
   ): Promise<RefreshOutcome> {
-    const inFlight = this.#refreshes.get(entry.cookieValue);
+    const inFlight = this.#refreshes.get(entry.cookieValue.expose());
     if (inFlight) return inFlight;
     const pending = this.#refreshUnlessReplaced(entry, origin).finally(() => {
-      this.#refreshes.delete(entry.cookieValue);
+      this.#refreshes.delete(entry.cookieValue.expose());
     });
-    this.#refreshes.set(entry.cookieValue, pending);
+    this.#refreshes.set(entry.cookieValue.expose(), pending);
     return pending;
   }
 
@@ -2362,31 +2378,34 @@ export class BffCore<C extends BffContext> {
   ): Promise<RefreshOutcome> {
     const memo = this.#rotatedCookies;
     if (!memo) return await this.#lockedRefresh(entry, origin);
-    let latest = entry.cookieValue;
+    let latest = entry.cookieValue.expose();
     for (let hop = 0; hop < MAX_ROTATED_COOKIE_HOPS; hop++) {
       const next = await memo.successor(latest);
       if (next === undefined) break;
       latest = next;
     }
-    if (latest !== entry.cookieValue) {
+    if (!entry.cookieValue.equals(latest)) {
       try {
         const data = await this.#store.read(latest);
         return data
-          ? { status: "refreshed", entry: { cookieValue: latest, data } }
+          ? {
+              status: "refreshed",
+              entry: { cookieValue: new Secret(latest), data },
+            }
           : { status: "revoked" };
       } catch {
         return { status: "unavailable" };
       }
     }
-    const pending = await memo.start(entry.cookieValue);
+    const pending = await memo.start(entry.cookieValue.expose());
     let successor: string | undefined;
     try {
       const outcome = await this.#lockedRefresh(entry, origin);
       if (
         outcome.status === "refreshed" &&
-        outcome.entry.cookieValue !== entry.cookieValue
+        !outcome.entry.cookieValue.equals(entry.cookieValue)
       ) {
-        successor = outcome.entry.cookieValue;
+        successor = outcome.entry.cookieValue.expose();
       }
       return outcome;
     } finally {
@@ -2423,7 +2442,7 @@ export class BffCore<C extends BffContext> {
     if (!supportsRefreshLock(store)) {
       return await this.#exchangeRefresh(entry, origin);
     }
-    const { cookieValue } = entry;
+    const cookieValue = entry.cookieValue.expose();
     try {
       return await store.withRefreshLock(
         cookieValue,
@@ -2433,11 +2452,11 @@ export class BffCore<C extends BffContext> {
           if (refreshedSince(entry.data, current)) {
             return {
               status: "refreshed",
-              entry: { cookieValue, data: current },
+              entry: { cookieValue: new Secret(cookieValue), data: current },
             };
           }
           return await this.#exchangeRefresh(
-            { cookieValue, data: current },
+            { cookieValue: new Secret(cookieValue), data: current },
             origin,
             lease,
           );
@@ -2475,7 +2494,8 @@ export class BffCore<C extends BffContext> {
     origin: string | undefined,
     lease?: RefreshLease,
   ): Promise<RefreshOutcome> {
-    const { cookieValue, data } = entry;
+    const { data } = entry;
+    const cookieValue = entry.cookieValue.expose();
     const refreshToken = data.refreshToken;
     if (!refreshToken) return { status: "unavailable" };
     try {
@@ -2509,13 +2529,16 @@ export class BffCore<C extends BffContext> {
         : await this.#store.update(cookieValue, refreshed);
       return {
         status: "refreshed",
-        entry: { cookieValue: newCookieValue, data: refreshed },
+        entry: { cookieValue: new Secret(newCookieValue), data: refreshed },
       };
     } catch (error) {
       if (!isRevokedGrant(error)) return { status: "unavailable" };
       const current = await this.#store.read(cookieValue);
       if (current && !sameSecret(current.refreshToken, refreshToken)) {
-        return { status: "refreshed", entry: { cookieValue, data: current } };
+        return {
+          status: "refreshed",
+          entry: { cookieValue: new Secret(cookieValue), data: current },
+        };
       }
       if (!lease) {
         await this.#destroySession(cookieValue);
@@ -2536,7 +2559,10 @@ export class BffCore<C extends BffContext> {
     const current = await this.#store.read(cookieValue);
     if (!current) return { status: "revoked" };
     if (!sameSecret(current.refreshToken, refreshToken)) {
-      return { status: "refreshed", entry: { cookieValue, data: current } };
+      return {
+        status: "refreshed",
+        entry: { cookieValue: new Secret(cookieValue), data: current },
+      };
     }
     return { status: "unavailable" };
   }

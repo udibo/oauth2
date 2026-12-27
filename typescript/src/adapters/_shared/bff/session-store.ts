@@ -1,3 +1,4 @@
+import { SecretBytes } from "../../../models/_secret-bytes.ts";
 /**
  * Session stores used by {@link HonoBff}.
  *
@@ -35,7 +36,11 @@ import {
   type TokenBundle,
   type UserInfoClaims,
 } from "../../../client/mod.ts";
-import { sameSecret, Secret } from "../../../models/secret.ts";
+import {
+  isSecretPlaceholder,
+  sameSecret,
+  Secret,
+} from "../../../models/secret.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
 import {
   assertKeyContext,
@@ -61,7 +66,7 @@ export interface SessionData {
    * back to the subject ({@link sub}) when the logout_token carries no `sid`
    * or the session recorded none.
    */
-  sid?: string;
+  sid?: Secret;
   /**
    * The OP subject (`sub` claim from the id_token), kept apart from
    * {@link user}, which `HonoBffOptions.resolveUser` may replace with the
@@ -115,7 +120,8 @@ export function matchesLogout(
   criteria: { sub?: string; sid?: string },
 ): boolean {
   const { sub, sid } = criteria;
-  if (sid !== undefined && data.sid === sid) return true;
+  if (sid !== undefined && (!sid || isSecretPlaceholder(sid))) return false;
+  if (sid !== undefined && data.sid?.equals(sid)) return true;
   if (sub === undefined) return false;
   if (sid !== undefined && data.sid !== undefined) return false;
   return (data.sub ?? data.user?.sub) === sub;
@@ -368,7 +374,10 @@ export class MemorySessionStore
   /** Stores the session under a fresh random id and returns it as the cookie value. */
   create(data: SessionData): Promise<string> {
     const id = crypto.randomUUID();
-    this.#sessions.set(id, data);
+    this.#sessions.set(
+      id,
+      data.user ? { ...data, user: heldProfile(data.user, data.sid) } : data,
+    );
     return Promise.resolve(id);
   }
 
@@ -384,7 +393,10 @@ export class MemorySessionStore
         new InvalidGrantError("session is no longer active"),
       );
     }
-    this.#sessions.set(cookieValue, data);
+    this.#sessions.set(
+      cookieValue,
+      data.user ? { ...data, user: heldProfile(data.user, data.sid) } : data,
+    );
     return Promise.resolve(cookieValue);
   }
 
@@ -605,7 +617,7 @@ function isSealedSession(value: unknown): value is SealedSession {
  */
 export interface StoredSessionData extends Omit<
   SessionData,
-  "tokens" | "refreshToken" | "createdAtMs" | "updatedAtMs"
+  "tokens" | "refreshToken" | "sid" | "createdAtMs" | "updatedAtMs"
 > {
   /** Original creation time in Unix milliseconds. */
   createdAt: number;
@@ -615,6 +627,32 @@ export interface StoredSessionData extends Omit<
   tokens: StoredTokenBundle;
   /** The refresh token's value. */
   refreshToken?: string;
+  /** The stored provider session identifier. */
+  sid?: string;
+}
+
+/** Hide a repeated provider session identifier in cached profile claims. */
+export function heldProfile<T extends SessionData["user"]>(
+  user: T,
+  sid: Secret | undefined,
+): T {
+  if (
+    !sid ||
+    typeof user?.sid !== "string" ||
+    isSecretPlaceholder(user.sid) ||
+    !sid.equals(user.sid)
+  )
+    return user;
+  return { ...user, sid };
+}
+
+/** Restore the session claim at the persistence or browser boundary. */
+export function profileForTransport<T extends SessionData["user"]>(
+  user: T,
+  sid: Secret | undefined,
+): T {
+  if (!sid || !Secret.is(user?.sid) || !sid.equals(user.sid)) return user;
+  return { ...user, sid: sid.expose() };
 }
 
 /**
@@ -638,8 +676,11 @@ export function storedSessionData(data: SessionData): StoredSessionData {
     createdAt: createdAtMs,
     updatedAt: updatedAtMs,
     tokens: storedTokenBundle(data.tokens),
+    sid: data.sid?.expose(),
     refreshToken: undefined,
   };
+  if (data.user) stored.user = profileForTransport(data.user, data.sid);
+  if (data.sid === undefined) delete stored.sid;
   if (data.refreshToken === undefined) delete stored.refreshToken;
   else stored.refreshToken = data.refreshToken.expose();
   return stored;
@@ -667,8 +708,11 @@ export function restoreSessionData(stored: StoredSessionData): SessionData {
     createdAtMs: createdAt,
     updatedAtMs: updatedAt,
     tokens: restoreTokenBundle(stored.tokens),
+    sid: Secret.optional(stored.sid),
     refreshToken: undefined,
   };
+  if (stored.user) data.user = heldProfile(stored.user, data.sid);
+  if (stored.sid === undefined) delete data.sid;
   if (stored.refreshToken === undefined) delete data.refreshToken;
   else data.refreshToken = new Secret(stored.refreshToken);
   return data;
@@ -734,7 +778,7 @@ export class EncryptedCookieSessionStore
   implements SessionStore, BoundedSessionStore
 {
   readonly #clock: Clock;
-  #secrets: Array<string | Uint8Array>;
+  #secrets: Array<Secret | SecretBytes>;
   #keyPromises: Array<Promise<CryptoKey> | undefined>;
   #keyContext: string | undefined;
   #maxAgeMs: number;
@@ -767,7 +811,9 @@ export class EncryptedCookieSessionStore
           "its own; pass a larger value for a longer window.",
       );
     }
-    this.#secrets = secrets;
+    this.#secrets = secrets.map((value) =>
+      typeof value === "string" ? new Secret(value) : new SecretBytes(value),
+    );
     this.#keyPromises = secrets.map(() => undefined);
     this.#keyContext = options.keyContext;
     this.#maxAgeMs = maxAgeMs;
@@ -784,7 +830,7 @@ export class EncryptedCookieSessionStore
 
   #key(index: number): Promise<CryptoKey> {
     return (this.#keyPromises[index] ??= deriveCookieKey(
-      this.#secrets[index],
+      this.#secrets[index].expose(),
       SESSION_COOKIE_KEY_INFO,
       this.#keyContext,
     ));

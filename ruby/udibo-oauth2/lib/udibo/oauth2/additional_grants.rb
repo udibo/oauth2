@@ -103,21 +103,32 @@ module Udibo
       end
 
       def check_delegation(subject, actor)
-        claims = subject.claims
         value = subject.access_token.expose
-        if !claims && value.count(".") == 2
-          provider = @keys || reject!("server_error")
-          provider.public_jwks.fetch("keys").each do |key|
-            claims = Jwt.verify(value, key: key, algorithm: key.fetch("alg"), clock: @clock)
-            break if claims
-          end
-          reject!("invalid_request") unless claims
+        if value.count(".") == 2
+          claims = verified_subject_claims(value)
+          allowed = @allow_missing_subject_expiry_for_issuer
+          required = allowed.nil? || allowed != claims["iss"]
+          reject!("invalid_request") if Expiry.jwt?(now: @clock.now, exp: claims.fetch("exp", ABSENT), required: required)
+          check_actor_restriction(claims, actor)
         end
+        check_actor_restriction(subject.claims, actor)
+      end
+
+      def check_actor_restriction(claims, actor)
         return unless claims&.key?("may_act")
 
         allowed = claims.fetch("may_act")
         expected = actor.slice("sub", "client_id").merge("iss" => @issuer)
         reject!("invalid_request") unless allowed.is_a?(Hash) && allowed.all? { |k, v| expected.key?(k) && expected[k] == v }
+      end
+
+      def verified_subject_claims(value)
+        provider = @keys || reject!("server_error")
+        provider.public_jwks.fetch("keys").each do |key|
+          claims = Jwt.verify(value, key: key, algorithm: key.fetch("alg"), clock: @clock)
+          return claims if claims
+        end
+        reject!("invalid_request")
       end
 
       def save_exchange(token)

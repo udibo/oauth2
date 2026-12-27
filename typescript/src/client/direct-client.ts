@@ -1,5 +1,9 @@
 import { rejectLegacyTime } from "../utils/_time-options.ts";
-import { Secret, type SecretInput } from "../models/secret.ts";
+import {
+  isSecretPlaceholder,
+  Secret,
+  type SecretInput,
+} from "../models/secret.ts";
 import { markUpstream } from "../_upstream.ts";
 /**
  * OAuth2 client that talks to the authorization server directly and holds the
@@ -371,7 +375,7 @@ export interface LogoutTokenSubject {
   /** The `sub` claim: every session of this subject when no `sid` is given. */
   sub?: string;
   /** The `sid` claim: only the session with this provider session id. */
-  sid?: string;
+  sid?: Secret;
 }
 
 function jwsHeaderAlg(token: string): string | undefined {
@@ -1193,12 +1197,17 @@ export class DirectClient implements OAuth2Client {
         throw logoutTokenRefused(`the ${name} claim is not a non-empty string`);
       }
     }
+    if (isSecretPlaceholder(claims.sid)) {
+      throw logoutTokenRefused("the sid claim is a redaction marker");
+    }
     if (claims.sub === undefined && claims.sid === undefined) {
       throw logoutTokenRefused("the logout_token names neither sub nor sid");
     }
     return {
       ...(claims.sub === undefined ? {} : { sub: claims.sub as string }),
-      ...(claims.sid === undefined ? {} : { sid: claims.sid as string }),
+      ...(claims.sid === undefined
+        ? {}
+        : { sid: new Secret(claims.sid as string) }),
     };
   }
 
@@ -2554,7 +2563,7 @@ export class DirectClient implements OAuth2Client {
    * `id_token` nor a userinfo endpoint, while an expired one reads as signed
    * out rather than leaving the UI authenticated over a dead token. An expired
    * bundle that a stored refresh token could still revive also reads as signed
-   * in, with `sessionExpiresIn: 0` — call {@link renewSession} to revive it.
+   * in, with `sessionExpiresInSeconds: 0` — call {@link renewSession} to revive it.
    * So does a stored refresh token with no bundle at all, as after a reload
    * with `IndexedDBRefreshTokenStorage` and an in-memory access token; `user`
    * is `null` until the renewal stores a bundle.

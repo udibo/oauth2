@@ -22,10 +22,11 @@ type CheckResource struct {
 type PermissionCheck struct {
 	// Endpoint is trusted application configuration. The bearer credential is
 	// sent only to this HTTPS endpoint, and redirects are refused.
-	Endpoint, AccessToken string
-	Permissions           []string
-	Resource              *CheckResource
-	HTTPClient            *http.Client
+	Endpoint    string
+	AccessToken Secret
+	Permissions []string
+	Resource    *CheckResource
+	HTTPClient  *http.Client
 }
 
 // PermissionCheckResult is the answer: each requested permission maps to
@@ -43,7 +44,7 @@ func CheckPermissions(ctx context.Context, o PermissionCheck) (result *Permissio
 	if err := safeEndpoint(o.Endpoint, false); err != nil {
 		return nil, err
 	}
-	if o.AccessToken == "" || len(o.Permissions) == 0 || o.Resource != nil && (o.Resource.Type == "" || o.Resource.ID == "") {
+	if o.AccessToken.IsEmpty() || len(o.Permissions) == 0 || o.Resource != nil && (o.Resource.Type == "" || o.Resource.ID == "") {
 		return nil, errors.New("permission check requires a credential, permissions and a complete resource")
 	}
 	for _, p := range o.Permissions {
@@ -62,7 +63,7 @@ func CheckPermissions(ctx context.Context, o PermissionCheck) (result *Permissio
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+o.AccessToken)
+	req.Header.Set("Authorization", "Bearer "+o.AccessToken.Expose())
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	resp, err := protocolHTTPClient(o.HTTPClient).Do(req)

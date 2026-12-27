@@ -7,7 +7,7 @@ use Symfony\Component\Yaml\Yaml;
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../tests/VectorsTest.php';
 
-$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'bff-auth-request-cookie', 'bff-cookie-header', 'bff-proxy-url', 'bff-session-cookie', 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes']);
+$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'bff-auth-request-cookie', 'bff-cookie-header', 'bff-proxy-url', 'bff-session-cookie', 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes','subject-expiry']);
 $specs = ['bff.yaml', 'check.yaml', 'defaults.yaml', 'endpoints.yaml', 'errors.yaml', 'exchange.yaml', 'expiry.yaml', 'identity.yaml', 'metadata.yaml', 'passkeys.yaml', 'presence.yaml', 'scope.yaml', 'text.yaml'];
 $files = [...$active, ...$specs];
 $found = [];
@@ -56,7 +56,7 @@ if (($argv[1] ?? null) === '--junit') {
     $report = simplexml_load_file($argv[2], options: LIBXML_NONET);
     $remaining = $expectedRows;
     foreach ($report->xpath('//testcase') as $test) {
-        if (!in_array((string) $test['class'], ['AdaptersTest','BffVectorsTest','JwsTest','PasswordTest','PasskeyVectorsTest','VectorsTest'], true)
+        if (!in_array((string) $test['class'], ['AdaptersTest','BffVectorsTest','JwsTest','PasswordTest','PasskeyVectorsTest','ServerAdapterTest','VectorsTest'], true)
             || preg_match('~ with data set "([^" ]+/[^" ]+/[^" ]+)~', (string) $test['name'], $match) !== 1) {
             continue;
         }

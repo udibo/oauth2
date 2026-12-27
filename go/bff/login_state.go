@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/internal/textlen"
 )
 
@@ -17,7 +18,7 @@ const maxListedSignIns = 3
 type loginState struct {
 	binding string
 	pending []string
-	session string
+	session oauth2.Secret
 }
 
 func parseLoginState(value string) loginState {
@@ -27,7 +28,7 @@ func parseLoginState(value string) loginState {
 		if encoded, ok := strings.CutPrefix(part, "s:"); ok {
 			id, err := base64.RawURLEncoding.DecodeString(encoded)
 			if err == nil && textlen.UTF16(string(id)) <= maxRecordedSessionIDLength {
-				s.session = string(id)
+				s.session, _ = oauth2.NewSecret(string(id))
 			}
 		} else if part != "" {
 			s.pending = append(s.pending, part)
@@ -51,10 +52,10 @@ func (s *loginState) remove(state string) {
 	s.pending = slices.DeleteFunc(s.pending, func(v string) bool { return v == digest })
 }
 
-func (s loginState) String() string {
+func (s loginState) encodeCookie() string {
 	parts := append([]string{s.binding}, s.pending...)
-	if s.session != "" {
-		parts = append(parts, "s:"+base64.RawURLEncoding.EncodeToString([]byte(s.session)))
+	if !s.session.IsEmpty() {
+		parts = append(parts, "s:"+base64.RawURLEncoding.EncodeToString([]byte(s.session.Expose())))
 	}
 	return strings.Join(parts, ".")
 }

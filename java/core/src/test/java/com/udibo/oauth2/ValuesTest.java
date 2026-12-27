@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.NotSerializableException;
 import java.io.ObjectOutputStream;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -163,6 +165,21 @@ class ValuesTest {
     assertInstanceOf(Presence.Null.class, none.map(n -> n + 1));
     assertEquals(Presence.of(301L), value.map(n -> n + 1));
     assertThrows(NullPointerException.class, () -> new Presence.Value<Long>(null));
+  }
+
+  @Test
+  void deviceAuthorizationDoesNotPrintUserOrDeviceCodes() {
+    DeviceAuthorizationResponse response =
+        new DeviceAuthorizationResponse(
+            Secret.of("private-device-code"),
+            Secret.of("private-user-code"),
+            "https://issuer.example/verify",
+            Secret.of("https://issuer.example/verify?code=private-user-code"),
+            Instant.EPOCH,
+            Duration.ofSeconds(5));
+    assertFalse(response.toString().contains("private-user-code"));
+    assertFalse(response.toString().contains("private-device-code"));
+    assertTrue(response.userCode().matches("private-user-code"));
   }
 
   @Test

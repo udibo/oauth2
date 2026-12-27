@@ -272,7 +272,7 @@ export async function idpDev(
       "",
       adminTokenSource
         ? `Admin token: from ${adminTokenSource} (not printed)`
-        : `Admin token: ${idp.adminToken}`,
+        : `Admin token: ${idp.adminToken.expose()}`,
       `  Send it as the ${ADMIN_TOKEN_HEADER} header on every /__admin/ request.`,
       ...(adminTokenSource
         ? []

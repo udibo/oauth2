@@ -36,7 +36,7 @@ export interface RateLimitStoreContractOptions {
    */
   makeStore(): Promise<RateLimitStore> | RateLimitStore;
   /**
-   * How far `resetAt` may sit from `now + windowMs`, in ms — headroom for a
+   * How far `resetAtMs` may sit from `now + windowMs`, in ms — headroom for a
    * store whose backend rounds a TTL (Redis rounds to whole seconds). Defaults
    * to 1000.
    */

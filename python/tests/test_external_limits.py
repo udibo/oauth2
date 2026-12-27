@@ -35,6 +35,7 @@ from udibo.oauth2.identity.external import (
     oauth2_provider,
     oidc_provider,
 )
+from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import AiohttpTransport
 
 from ._external import (
@@ -49,7 +50,7 @@ from ._external import (
 
 LIMIT = 64 * 1024
 DEADLINE = 0.3
-CALLBACK = ExternalProfileInput(code="code", redirect_uri="https://app.example/cb")
+CALLBACK = ExternalProfileInput(code=Secret("code"), redirect_uri="https://app.example/cb")
 
 Transfer = Literal["length", "chunked", "endless", "silent", "stall"]
 

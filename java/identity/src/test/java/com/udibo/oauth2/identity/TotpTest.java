@@ -133,8 +133,8 @@ class TotpTest {
   @Test
   void generatesA160BitSecret() {
     GeneratedTotpSecret generated = Totp.generateSecret();
-    assertEquals(20, generated.secret().length);
-    assertArrayEquals(generated.secret(), Totp.decodeSecret(generated.base32().expose()));
+    assertEquals(20, generated.exposeBytes().length);
+    assertArrayEquals(generated.exposeBytes(), Totp.decodeSecret(generated.base32().expose()));
     assertEquals(32, generated.base32().expose().length());
     assertFalse(generated.toString().contains(generated.base32().expose()));
   }

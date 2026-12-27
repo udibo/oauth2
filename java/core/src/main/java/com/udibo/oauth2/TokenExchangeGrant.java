@@ -33,9 +33,8 @@ import org.jspecify.annotations.Nullable;
  * Token#exchangedFrom()}, and treat a token as revoked once the token it was exchanged from is
  * revoked. The grant reads the saved token back and refuses it when either was lost; {@code
  * TokenExchangeContract} in the testing artifact checks a store. A subject token's {@code may_act}
- * is read from the claims the token store returns; a signed subject token whose claims the store
- * does not return is verified with {@link Builder#signingKeys}, and refused with {@code
- * server_error} without them.
+ * is enforced from both stored and signed claims. Every signed subject token is verified with
+ * {@link Builder#signingKeys} and refused with {@code server_error} without them.
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="token-exchange"}
  *
@@ -128,6 +127,7 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
   private final @Nullable ResourcePolicy<TClient, TUser> resourcePolicy;
   private final int maxActorDepth;
   private final @Nullable String issuer;
+  private final @Nullable String allowMissingSubjectExpiryForIssuer;
   private final @Nullable ExchangePolicy<TClient, TUser> mayAct;
   private final @Nullable ExchangePolicy<TClient, TUser> impersonation;
   private final @Nullable PublicClientPolicy<TClient> allowPublicClient;
@@ -139,6 +139,7 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
     this.resourcePolicy = b.resourcePolicy;
     this.maxActorDepth = b.maxActorDepth;
     this.issuer = b.issuer;
+    this.allowMissingSubjectExpiryForIssuer = b.allowMissingSubjectExpiryForIssuer;
     this.mayAct = b.mayAct;
     this.impersonation = b.impersonation;
     this.allowPublicClient = b.allowPublicClient;
@@ -367,7 +368,10 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
 
     TokenExchangeContext<TClient, TUser> context =
         new TokenExchangeContext<>(client, subject, actorToken, actor, scope, resource);
-    assertMayAct(subjectToken, subject, actor);
+    assertMayAct(subject.claims(), actor);
+    if (subjectToken.split("\\.", -1).length == 3) {
+      assertMayAct(signedSubjectClaims(subjectToken), actor);
+    }
     ExchangePolicy<TClient, TUser> mayActHook = mayAct;
     if (mayActHook != null && !mayActHook.allows(context)) {
       throw invalidRequest("invalid token exchange");
@@ -460,14 +464,7 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
     return accepted;
   }
 
-  private @Nullable Map<String, @Nullable Object> subjectClaims(
-      String subjectToken, Token<TClient, TUser> subject) throws Exception {
-    if (!subject.claims().isEmpty()) {
-      return subject.claims();
-    }
-    if (subjectToken.split("\\.", -1).length != 3) {
-      return null;
-    }
+  private Map<String, @Nullable Object> signedSubjectClaims(String subjectToken) throws Exception {
     SigningKeyProvider keys = signingKeys;
     if (keys == null) {
       throw OAuth2Exception.of(
@@ -478,16 +475,24 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
       Optional<Map<String, @Nullable Object>> claims =
           SigningKey.verifyJwt(subjectToken, key, settings.clock(), false);
       if (claims.isPresent()) {
+        // verifyJwt checked the signature and any present exp.
+        String allowed = allowMissingSubjectExpiryForIssuer;
+        if (!claims.get().containsKey("exp")
+            && (allowed == null
+                || allowed
+                    .codePoints()
+                    .allMatch(c -> (c >= 9 && c <= 13) || Character.isSpaceChar(c) || c == 0xfeff)
+                || !allowed.equals(claims.get().get("iss")))) {
+          break;
+        }
         return claims.get();
       }
     }
     throw invalidRequest("invalid token exchange");
   }
 
-  private void assertMayAct(String subjectToken, Token<TClient, TUser> subject, ActorClaim actor)
-      throws Exception {
-    Map<String, @Nullable Object> claims = subjectClaims(subjectToken, subject);
-    if (claims == null || !claims.containsKey("may_act")) {
+  private void assertMayAct(Map<String, @Nullable Object> claims, ActorClaim actor) {
+    if (!claims.containsKey("may_act")) {
       return;
     }
     if (!(claims.get("may_act") instanceof Map<?, ?> mayActClaim)) {
@@ -649,6 +654,7 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
     private @Nullable ResourcePolicy<TClient, TUser> resourcePolicy;
     private int maxActorDepth = DEFAULT_MAX_ACTOR_DEPTH;
     private @Nullable String issuer;
+    private @Nullable String allowMissingSubjectExpiryForIssuer;
     private @Nullable ExchangePolicy<TClient, TUser> mayAct;
     private @Nullable ExchangePolicy<TClient, TUser> impersonation;
     private @Nullable PublicClientPolicy<TClient> allowPublicClient;
@@ -711,6 +717,19 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
     }
 
     /**
+     * Permits a signed subject token without {@code exp} only for an exact match to this nonblank
+     * verified issuer. A present {@code exp} must be valid and in the future.
+     *
+     * @param value the issuer, or a blank string to require expiry for every issuer
+     * @return this builder
+     */
+    public Builder<TClient, TUser> allowMissingSubjectExpiryForIssuer(String value) {
+      this.allowMissingSubjectExpiryForIssuer =
+          Objects.requireNonNull(value, "allowMissingSubjectExpiryForIssuer");
+      return this;
+    }
+
+    /**
      * Adds a delegation policy. Only {@code true} lets the exchange proceed; a subject token's
      * {@code may_act} is checked first and cannot be overridden here.
      *
@@ -757,10 +776,9 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
     }
 
     /**
-     * Sets the keys this server signs access tokens with. A signed subject token whose claims the
-     * token store does not return is verified with them, so its {@code may_act} is enforced; one
-     * that none of them verifies, or that has expired, is {@code invalid_request}. Without them,
-     * such a subject token is refused with {@code server_error}.
+     * Sets the keys for verifying every signed subject token, even when the store returns claims.
+     * An invalid signature or expired subject is {@code invalid_request}. Without keys, a signed
+     * subject token is refused with {@code server_error}.
      *
      * @param value the signing keys
      * @return this builder

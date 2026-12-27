@@ -19,7 +19,7 @@ use crate::authorization::{
     AuthenticatedClient, ClientAuthMethod, Form, ServerContext, authenticate_client_credentials,
     extract_client_credentials,
 };
-use crate::clock::{Clock, SystemClock, is_stored_expired};
+use crate::clock::{Clock, SystemClock, is_jwt_expired, is_stored_expired};
 use crate::crypto::sha256_hash;
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::GrantType;
@@ -220,10 +220,10 @@ impl<T: OAuth2Types> Default for Record<T> {
 /// [`Token::exchanged_from`](crate::models::Token::exchanged_from), and treat
 /// a token as revoked once the token it was exchanged from is revoked. The
 /// grant reads the saved token back and refuses it when either was lost; the
-/// token exchange contract suite checks a store. A subject token's `may_act`
-/// is read from the claims the store returns, or by verifying a signed
-/// subject token with [`with_signing_keys`](Self::with_signing_keys); a
-/// signed subject token is refused when neither is available.
+/// token exchange contract suite checks a store. Signed subjects require
+/// [verification keys](Self::with_signing_keys) and a valid `exp` by default.
+/// The grant enforces both signed and stored `may_act` restrictions. Opaque
+/// subjects use their stored expiry.
 ///
 /// ```
 /// use udibo_oauth2::OAuth2Types;
@@ -245,6 +245,7 @@ pub struct TokenExchangeGrant<T: OAuth2Types> {
     resource_policy: Option<Arc<dyn ResourcePolicy<T>>>,
     max_actor_depth: usize,
     issuer: Option<String>,
+    allow_missing_subject_expiry_for_issuer: Option<String>,
     policy: Arc<dyn TokenExchangePolicy<T>>,
     signing_keys: Option<Arc<dyn SigningKeyProvider>>,
     on_exchange: Option<Arc<dyn OnTokenExchange<T>>>,
@@ -277,11 +278,38 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
             resource_policy: None,
             max_actor_depth: DEFAULT_MAX_ACTOR_DEPTH,
             issuer: None,
+            allow_missing_subject_expiry_for_issuer: None,
             policy: Arc::new(DefaultPolicy),
             signing_keys: None,
             on_exchange: None,
             clock: Arc::new(SystemClock),
         }
+    }
+
+    /// Permit a missing `exp` on signed subject tokens from one verified
+    /// issuer. The match is exact. A present expiry must always be valid
+    /// and in the future. Use only during an issuer migration.
+    ///
+    /// # Errors
+    ///
+    /// `server_error` if the issuer is blank.
+    pub fn with_allow_missing_subject_expiry_for_issuer(
+        mut self,
+        issuer: impl Into<String>,
+    ) -> Result<Self, OAuth2Error> {
+        let issuer = issuer.into();
+        // Use the text-whitespace set in spec/text.yaml only for the blank check.
+        if issuer
+            .chars()
+            .all(|c| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+        {
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "subject issuer is required",
+            ));
+        }
+        self.allow_missing_subject_expiry_for_issuer = Some(issuer);
+        Ok(self)
     }
 
     /// The most `act` levels an issued token may carry.
@@ -331,10 +359,8 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         self
     }
 
-    /// The keys this server signs access tokens with. A signed subject
-    /// token whose claims the token store does not return is verified with
-    /// them so its `may_act` is enforced. Without them, such a subject token
-    /// is refused.
+    /// Verify signed subjects with these keys even when a store returns claims.
+    /// The grant refuses a signed subject if no keys are configured.
     #[must_use]
     pub fn with_signing_keys(mut self, signing_keys: Arc<dyn SigningKeyProvider>) -> Self {
         self.signing_keys = Some(signing_keys);
@@ -553,17 +579,10 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         Ok(IssuedToken::Access(saved))
     }
 
-    async fn subject_claims(
+    async fn verified_subject_claims(
         &self,
         subject_token: &str,
-        subject: &Token<T>,
-    ) -> Result<Option<Map<String, Value>>, OAuth2Error> {
-        if let Some(claims) = &subject.claims {
-            return Ok(Some(claims.clone()));
-        }
-        if subject_token.split('.').count() != 3 {
-            return Ok(None);
-        }
+    ) -> Result<Map<String, Value>, OAuth2Error> {
         let Some(signing_keys) = &self.signing_keys else {
             return Err(OAuth2Error::new(
                 ErrorCode::Server,
@@ -577,7 +596,6 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
             .keys
             .iter()
             .find_map(|key| verify_jwt(subject_token, key, &options))
-            .map(Some)
             .ok_or_else(|| invalid_request("invalid token exchange"))
     }
 
@@ -587,8 +605,33 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         subject: &Token<T>,
         actor: &ActorClaim,
     ) -> Result<(), OAuth2Error> {
-        let claims = self.subject_claims(subject_token, subject).await?;
-        let Some(may_act) = claims.as_ref().and_then(|claims| claims.get("may_act")) else {
+        if subject_token.split('.').count() == 3 {
+            let verified = self.verified_subject_claims(subject_token).await?;
+            let allow_missing = self
+                .allow_missing_subject_expiry_for_issuer
+                .as_deref()
+                .is_some_and(|issuer| verified.get("iss").and_then(Value::as_str) == Some(issuer));
+            if is_jwt_expired(
+                self.clock.now(),
+                verified.get("exp"),
+                Duration::ZERO,
+                !allow_missing,
+            ) {
+                return Err(invalid_request("invalid token exchange"));
+            }
+            self.check_actor(verified.get("may_act"), actor)?;
+        }
+        self.check_actor(
+            subject
+                .claims
+                .as_ref()
+                .and_then(|claims| claims.get("may_act")),
+            actor,
+        )
+    }
+
+    fn check_actor(&self, may_act: Option<&Value>, actor: &ActorClaim) -> Result<(), OAuth2Error> {
+        let Some(may_act) = may_act else {
             return Ok(());
         };
         let refused = || invalid_request("invalid token exchange");

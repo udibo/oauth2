@@ -1,3 +1,4 @@
+import { Secret } from "../../../models/secret.ts";
 /** Pending sign-ins, independent of the HTTP adapter. @module */
 import type { Cookies } from "./http.ts";
 import { type Clock, systemClock } from "../../../utils/clock.ts";
@@ -159,7 +160,7 @@ export class PendingSignIns<C> {
   readonly #cookies: Cookies<C>;
   readonly #clock: Clock;
   readonly #cookie: AuthRequestCookieOptions | undefined;
-  readonly #secret: string;
+  readonly #secret: Secret;
   readonly #keyContext: string | undefined;
   readonly #name: string;
   readonly #ttlMs: number;
@@ -187,7 +188,7 @@ export class PendingSignIns<C> {
     this.#cookies = cookies;
     this.#clock = options.clock ?? systemClock;
     this.#cookie = options.cookie;
-    this.#secret = options.secret;
+    this.#secret = new Secret(options.secret);
     assertKeyContext(options.keyContext, AUTH_REQUEST_COOKIE_KEY_INFO);
     this.#keyContext = options.keyContext;
     this.#name = resolveCookieName({
@@ -210,7 +211,7 @@ export class PendingSignIns<C> {
 
   #key(): Promise<CryptoKey> {
     return (this.#keyPromise ??= deriveCookieKey(
-      this.#secret,
+      this.#secret.expose(),
       AUTH_REQUEST_COOKIE_KEY_INFO,
       this.#keyContext,
     ));

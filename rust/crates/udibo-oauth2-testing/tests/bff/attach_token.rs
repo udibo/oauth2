@@ -45,7 +45,7 @@ impl LogoutTokenVerifier for Subject {
 pub(crate) fn verifier(sub: Option<&str>, sid: Option<&str>) -> BackchannelLogout {
     BackchannelLogout::new(Arc::new(Subject(BackchannelLogoutSubject {
         sub: sub.map(str::to_owned),
-        sid: sid.map(str::to_owned),
+        sid: sid.map(Into::into),
     })))
 }
 
@@ -211,7 +211,7 @@ fn keeps_the_sessions_sid_across_a_refresh_so_back_channel_logout_still_matches(
     );
     let session = signed_in(&fixture, &app);
     let mut seeded = stored(&store, &session);
-    seeded.sid = Some("S1".to_owned());
+    seeded.sid = Some("S1".into());
     crate::run(store.update(&session, seeded.clone())).unwrap();
 
     call_api(&fixture, &app, &session);

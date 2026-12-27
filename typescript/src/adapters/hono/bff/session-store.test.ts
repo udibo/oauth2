@@ -18,6 +18,7 @@ import {
   type SessionData,
   sessionStoreMaxAgeMs,
   storedSessionData,
+  restoreSessionData,
 } from "./session-store.ts";
 
 function makeSessionData(overrides: Partial<SessionData> = {}): SessionData {
@@ -597,14 +598,52 @@ describe("MemorySessionStore refresh lease", () => {
 describe("matchesLogout", () => {
   const session = (data: Partial<SessionData>) => makeSessionData(data);
 
+  it("keeps the provider session identifier plain only in the stored representation", () => {
+    const data = session({
+      sid: new Secret("provider-session"),
+      user: { sid: new Secret("provider-session") },
+    });
+    expect(JSON.stringify(data)).not.toContain("provider-session");
+    const stored = storedSessionData(data);
+    expect(stored.sid).toBe("provider-session");
+    expect(stored.user?.sid).toBe("provider-session");
+    expect(JSON.stringify(restoreSessionData(stored))).not.toContain(
+      "provider-session",
+    );
+    expect(restoreSessionData(stored).sid?.expose()).toBe("provider-session");
+  });
+
+  it("does not expose a distinct secret supplied by a custom profile", () => {
+    const data = session({
+      sid: new Secret("provider-session"),
+      user: { sid: new Secret("unrelated-profile-secret") },
+    });
+    const stored = storedSessionData(data);
+    expect(JSON.stringify(stored)).not.toContain("unrelated-profile-secret");
+    expect(stored.sid).toBe("provider-session");
+  });
+
+  it.each(["", "[REDACTED]"])(
+    "does not fall back to subject for unusable sid %j",
+    (sid) => {
+      expect(
+        matchesLogout(session({ sub: "user" }), { sub: "user", sid }),
+      ).toBe(false);
+    },
+  );
+
   it("matches a session by sid", () => {
-    expect(matchesLogout(session({ sid: "S1" }), { sid: "S1" })).toBe(true);
-    expect(matchesLogout(session({ sid: "S2" }), { sid: "S1" })).toBe(false);
+    expect(
+      matchesLogout(session({ sid: new Secret("S1") }), { sid: "S1" }),
+    ).toBe(true);
+    expect(
+      matchesLogout(session({ sid: new Secret("S2") }), { sid: "S1" }),
+    ).toBe(false);
   });
 
   it("does not fall back to sub when the session recorded another sid", () => {
     expect(
-      matchesLogout(session({ sid: "S2", sub: "op-1" }), {
+      matchesLogout(session({ sid: new Secret("S2"), sub: "op-1" }), {
         sid: "S1",
         sub: "op-1",
       }),
@@ -631,6 +670,8 @@ describe("matchesLogout", () => {
   });
 
   it("matches nothing without sub or sid", () => {
-    expect(matchesLogout(session({ sub: "op-1", sid: "S1" }), {})).toBe(false);
+    expect(
+      matchesLogout(session({ sub: "op-1", sid: new Secret("S1") }), {}),
+    ).toBe(false);
   });
 });

@@ -45,6 +45,7 @@ from udibo.oauth2.client import (
 )
 from udibo.oauth2.defaults import DEFAULT_MAX_KEY_SET_BYTES
 from udibo.oauth2.http import Request, Response
+from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing import ManualClock
 
 ID_TOKEN_REFUSED = "returned an id_token that did not verify"
@@ -624,13 +625,20 @@ def logout_token(header: dict[str, Any] | None = None, **claims: Any) -> str:
     ("claims", "subject"),
     [
         ({}, LogoutTokenSubject(sub="u")),
-        ({"sub": None, "sid": "s-1"}, LogoutTokenSubject(sid="s-1")),
-        ({"sid": "s-1"}, LogoutTokenSubject(sub="u", sid="s-1")),
+        ({"sub": None, "sid": "s-1"}, LogoutTokenSubject(sid=Secret("s-1"))),
+        ({"sid": "s-1"}, LogoutTokenSubject(sub="u", sid=Secret("s-1"))),
         ({"aud": ["app", "other"]}, LogoutTokenSubject(sub="u")),
     ],
 )
 async def test_verifies_a_logout_token(claims: dict[str, Any], subject: LogoutTokenSubject) -> None:
-    assert await client_for(FakeAuthServer()).verify_logout_token(logout_token(**claims)) == subject
+    actual = await client_for(FakeAuthServer()).verify_logout_token(logout_token(**claims))
+    assert actual.sub == subject.sub
+    if subject.sid is None:
+        assert actual.sid is None
+    else:
+        assert actual.sid is not None
+        assert actual.sid.equals(subject.sid)
+        assert subject.sid.expose() not in repr(actual)
 
 
 @pytest.mark.parametrize("typ", ["JWT", "application/logout+jwt", None])

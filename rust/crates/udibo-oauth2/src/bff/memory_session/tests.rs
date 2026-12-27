@@ -13,6 +13,21 @@ use crate::bff::with_refresh_lock;
 use crate::client::TokenBundle;
 use crate::clock::tests::ManualClock;
 
+#[test]
+fn session_and_lookup_keys_stay_out_of_debug_output() {
+    let store = MemorySessionStore::new();
+    let mut data = session("refresh");
+    data.user = json!({ "sub": "alice", "sid": "provider-session" })
+        .as_object()
+        .cloned();
+    data.sid = Some("provider-session".into());
+    assert!(!format!("{data:?}").contains("provider-session"));
+    let key = block_on(store.create(data)).unwrap();
+    assert!(!format!("{store:?}").contains(&key));
+    let row = block_on(store.read(&key)).unwrap().unwrap();
+    assert_eq!(row.sid.unwrap().expose_secret(), "provider-session");
+}
+
 struct YieldOnce(bool);
 
 impl Future for YieldOnce {
@@ -207,6 +222,21 @@ fn builders_keep_the_sessions_shared_with_earlier_clones() {
 }
 
 #[test]
+fn a_lease_refuses_empty_and_redacted_refresh_tokens() {
+    let store = MemorySessionStore::new();
+    for token in ["", crate::secret::SECRET_PLACEHOLDER] {
+        let value = block_on(store.create(session(token))).unwrap();
+        let destroyed = block_on(with_refresh_lock(&store, &value, move |lease| async move {
+            lease.destroy(token).await
+        }))
+        .unwrap()
+        .unwrap();
+        assert!(!destroyed);
+        assert!(block_on(store.read(&value)).unwrap().is_some());
+    }
+}
+
+#[test]
 fn fences_a_holder_whose_lease_expired_and_was_taken() {
     let clock = ManualClock::new();
     let store = MemorySessionStore::new()
@@ -356,12 +386,25 @@ fn refuses_to_update_a_missing_session() {
 }
 
 #[test]
+fn invalid_sid_criteria_never_match_even_when_the_subject_matches() {
+    let mut data = session("refresh");
+    data.sub = Some("user".into());
+    for sid in ["", crate::secret::SECRET_PLACEHOLDER] {
+        let criteria = LogoutCriteria::new(data.sub.clone(), Some(sid.into()));
+        data.sid = Some(sid.into());
+        assert!(!criteria.matches(&data));
+        data.sid = None;
+        assert!(!criteria.matches(&data));
+    }
+}
+
+#[test]
 fn destroys_sessions_by_sid_or_by_subject() {
     let store = MemorySessionStore::new();
     let with = |sub: &str, sid: Option<&str>| {
         let mut data = session("refresh");
         data.user = json!({ "sub": sub }).as_object().cloned();
-        data.sid = sid.map(str::to_owned);
+        data.sid = sid.map(Into::into);
         block_on(store.create(data)).unwrap()
     };
     let a1 = with("alice", Some("op-1"));
@@ -388,7 +431,7 @@ fn destroys_sessions_by_the_op_subject_not_the_resolved_user() {
         let mut data = session("refresh");
         data.user = json!({ "sub": user }).as_object().cloned();
         data.sub = sub.map(str::to_owned);
-        data.sid = sid.map(str::to_owned);
+        data.sid = sid.map(Into::into);
         block_on(store.create(data)).unwrap()
     };
     let resolved = with("app-7", Some("op-1"), None);

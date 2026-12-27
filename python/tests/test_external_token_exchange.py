@@ -37,6 +37,7 @@ from udibo.oauth2.identity.external._token_exchange import (
     TokenExchangeResult,
     run_token_exchange,
 )
+from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport
 
 from ._external import (
@@ -112,13 +113,14 @@ class TestRunTokenExchange:
         assert form.get("redirect_uri") == REDIRECT_URI
         assert form.get("client_id") == "acme-client"
         assert form.get("client_secret") == "acme-secret"
-        assert result.value == "at"
+        assert result.value.equals("at")
         assert result.raw["token_type"] == "bearer"
 
     async def test_returns_any_required_field_the_connector_names(self) -> None:
         async with rewrite_to(socket_json({"id_token": "header.payload.signature"})) as transport:
             result = await exchange(transport, required_field="id_token")
-        assert result.value == "header.payload.signature"
+        assert result.value.equals("header.payload.signature")
+        assert result.value.expose() not in repr(result)
 
     async def test_never_replays_the_client_credentials_to_a_redirect_target(self) -> None:
         sink_hits = 0
@@ -386,7 +388,9 @@ CONNECTOR_CASES = (
     ),
 )
 
-CALLBACK = ExternalProfileInput(code="the-code", redirect_uri=REDIRECT_URI, nonce="the-nonce")
+CALLBACK = ExternalProfileInput(
+    code=Secret("the-code"), redirect_uri=REDIRECT_URI, nonce="the-nonce"
+)
 
 
 async def exchange_via(connector: ConnectorCase, handler: SocketHandler) -> ExternalAuthError:
@@ -399,10 +403,10 @@ async def exchange_via(connector: ConnectorCase, handler: SocketHandler) -> Exte
         with pytest.raises(ExternalAuthError) as caught:
             await connector.provider(transport).fetch_profile(
                 ExternalProfileInput(
-                    code="the-code",
+                    code=Secret("the-code"),
                     redirect_uri=REDIRECT_URI,
                     nonce="the-nonce",
-                    code_verifier="verifier",
+                    code_verifier=Secret("verifier"),
                     iss="https://discord.com" if connector.name == "discord" else None,
                 )
             )
@@ -463,7 +467,9 @@ class TestConnectorTokenExchangeOverARealSocket:
             profile = (
                 await CONNECTOR_CASES[0]
                 .provider(transport)
-                .fetch_profile(ExternalProfileInput(code="gh-code", redirect_uri=REDIRECT_URI))
+                .fetch_profile(
+                    ExternalProfileInput(code=Secret("gh-code"), redirect_uri=REDIRECT_URI)
+                )
             )
         assert profile.provider == "github"
         assert profile.subject == "583231"
@@ -496,10 +502,10 @@ class TestConnectorTokenExchangeOverARealSocket:
                 .provider(transport)
                 .fetch_profile(
                     ExternalProfileInput(
-                        code="discord-code",
+                        code=Secret("discord-code"),
                         redirect_uri=REDIRECT_URI,
                         iss="https://discord.com",
-                        code_verifier="verifier",
+                        code_verifier=Secret("verifier"),
                     )
                 )
             )

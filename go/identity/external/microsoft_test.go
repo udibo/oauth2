@@ -88,7 +88,7 @@ func TestMicrosoftDirectCallsRequireBrowserBindings(t *testing.T) {
 	if _, err = p.AuthorizationURL(t.Context(), AuthorizationInput{RedirectURI: "https://app.test/callback", State: "state", Nonce: "nonce"}); err == nil || requests.Load() != 0 {
 		t.Fatal("started without a PKCE challenge")
 	}
-	if _, err = p.FetchProfile(t.Context(), ProfileInput{RedirectURI: "https://app.test/callback", Code: "one", Nonce: "nonce"}); err == nil || requests.Load() != 1 {
+	if _, err = p.FetchProfile(t.Context(), ProfileInput{RedirectURI: "https://app.test/callback", Code: oauth2.MustSecret("one"), Nonce: "nonce"}); err == nil || requests.Load() != 1 {
 		t.Fatal("accepted a missing verifier")
 	}
 	ctx, cancel := context.WithCancel(t.Context())

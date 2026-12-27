@@ -255,10 +255,10 @@ public final class ClientHarness {
                 .startDeviceAuthorization(scope instanceof String s ? Scope.parse(s) : null);
         Map<String, @Nullable Object> result = new LinkedHashMap<>();
         result.put("device_code", started.deviceCode().expose());
-        result.put("user_code", started.userCode());
+        result.put("user_code", started.userCode().expose());
         result.put("verification_uri", started.verificationUri());
         if (started.verificationUriComplete() != null) {
-          result.put("verification_uri_complete", started.verificationUriComplete());
+          result.put("verification_uri_complete", started.verificationUriComplete().expose());
         }
         result.put(
             "expires_in", Duration.between(clock.instant(), started.expiresAt()).toSeconds());

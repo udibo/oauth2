@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use udibo_oauth2::crypto::{HashAlgorithm, constant_time_eq, fill_random, hmac};
-use udibo_oauth2::secret::SecretString;
+use udibo_oauth2::secret::{SecretBytes, SecretString};
 
 use crate::encoding::{
     decode_base32_unpadded, encode_base32_unpadded, encode_uri_component, is_js_whitespace,
@@ -158,7 +158,7 @@ pub fn decode_totp_secret(base32: &str) -> Result<Vec<u8>, IdentityError> {
 #[non_exhaustive]
 pub struct GeneratedTotpSecret {
     /// The raw 20-byte (160-bit) key.
-    pub secret: Vec<u8>,
+    pub secret: SecretBytes,
     /// The key as unpadded base32: what authenticator apps take for manual
     /// entry and what the `otpauth://` URI carries.
     pub base32: SecretString,
@@ -181,14 +181,17 @@ impl fmt::Debug for GeneratedTotpSecret {
 /// use udibo_oauth2_identity::mfa::generate_totp_secret;
 ///
 /// let generated = generate_totp_secret();
-/// assert_eq!(generated.secret.len(), 20);
+/// assert_eq!(generated.secret.expose_secret().len(), 20);
 /// assert_eq!(generated.base32.expose_secret().len(), 32);
 /// ```
 pub fn generate_totp_secret() -> GeneratedTotpSecret {
     let mut secret = vec![0u8; 20];
     fill_random(&mut secret);
     let base32 = SecretString::new(encode_base32_unpadded(&secret));
-    GeneratedTotpSecret { secret, base32 }
+    GeneratedTotpSecret {
+        secret: SecretBytes::new(secret),
+        base32,
+    }
 }
 
 /// Builds the `otpauth://totp/...` provisioning URI an enrollment screen

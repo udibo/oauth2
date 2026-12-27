@@ -23,6 +23,7 @@ from udibo.oauth2.identity.external import (
     oauth2_provider,
     oidc_provider,
 )
+from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport
 
 from ._external import (
@@ -33,7 +34,7 @@ from ._external import (
     sign_test_id_token,
 )
 
-CALLBACK = ExternalProfileInput(code="c", redirect_uri="https://app.example/cb")
+CALLBACK = ExternalProfileInput(code=Secret("c"), redirect_uri="https://app.example/cb")
 BAD_TOKEN = "tokĀx"
 
 

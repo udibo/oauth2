@@ -50,7 +50,7 @@ impl LogoutTokenVerifier for Verifier {
         match self.0 {
             Verdict::Subject(sub, sid) => Ok(Some(BackchannelLogoutSubject {
                 sub: sub.map(str::to_owned),
-                sid: sid.map(str::to_owned),
+                sid: sid.map(Into::into),
             })),
             Verdict::Refuse => Ok(None),
             Verdict::Fail => {
@@ -97,7 +97,7 @@ fn seed(store: &MemorySessionStore, sub: &str, sid: Option<&str>) -> String {
     let mut user = Map::new();
     user.insert("sub".to_owned(), Value::from(sub));
     data.user = Some(user);
-    data.sid = sid.map(str::to_owned);
+    data.sid = sid.map(Into::into);
     run(store.create(data)).unwrap()
 }
 
@@ -115,6 +115,17 @@ fn is_not_mounted_unless_backchannel_logout_is_configured() {
     assert!(!app.bff.has_backchannel_logout());
     let response = app.send(Req::post("/auth/backchannel"));
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn refuses_an_invalid_session_id_from_the_custom_verifier() {
+    for sid in ["", udibo_oauth2::secret::SECRET_PLACEHOLDER] {
+        let it = backchannel(Verdict::Subject(Some("user-1"), Some(sid)));
+        let value = seed(&it.store, "user-1", None);
+        let response = post(&it.app, "logout_token=tok");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(live(&it.store, &value));
+    }
 }
 
 #[test]

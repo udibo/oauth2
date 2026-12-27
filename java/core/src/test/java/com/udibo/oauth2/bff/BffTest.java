@@ -668,7 +668,12 @@ class BffTest {
         builder()
             .backchannelLogout(
                 new BackchannelLogout(
-                    token -> token.equals("good") ? new LogoutCriteria(null, "sid-user-1") : null,
+                    token ->
+                        switch (token) {
+                          case "good" -> new LogoutCriteria(null, Secret.of("sid-user-1"));
+                          case "empty" -> new LogoutCriteria("user-1", Secret.of(""));
+                          default -> null;
+                        },
                     64))
             .build();
     Browser browser = new Browser();
@@ -684,6 +689,9 @@ class BffTest {
     assertEquals(
         "invalid logout_token",
         body(bff.handleBackchannel(post("logout_token=bad", form))).get("error_description"));
+    assertEquals(
+        "invalid logout_token",
+        body(bff.handleBackchannel(post("logout_token=empty", form))).get("error_description"));
     assertEquals(
         "request body is too large",
         body(bff.handleBackchannel(post("logout_token=" + "a".repeat(80), form)))

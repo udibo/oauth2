@@ -58,6 +58,7 @@ from udibo.oauth2.server.services import (
     TokenTypeHint,
 )
 from udibo.oauth2.server.signing_keys import SigningKeyProvider
+from udibo.oauth2.text import trim_text
 
 __all__ = [
     "ACCESS_TOKEN_TYPE",
@@ -197,6 +198,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
     """Always ``False``: this grant never issues a refresh token."""
 
     __slots__ = (
+        "_allow_missing_subject_expiry_for_issuer",
         "_allow_public_client",
         "_impersonation",
         "_issuer",
@@ -235,6 +237,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         resource_indicators: ResourcePolicy[ClientT, UserT] | None = None,
         max_actor_depth: int = _DEFAULT_MAX_ACTOR_DEPTH,
         issuer: str | None = None,
+        allow_missing_subject_expiry_for_issuer: str | None = None,
         may_act: _Policy[ClientT, UserT] | None = None,
         impersonation: _Policy[ClientT, UserT] | None = None,
         allow_public_client: Callable[[ClientT], bool | Awaitable[bool]] | None = None,
@@ -251,13 +254,16 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
                 token's resource and a requested target is refused.
             max_actor_depth: The deepest ``act`` chain issued, 1 to 8.
             issuer: This server's issuer, matched against ``may_act.iss``.
+            allow_missing_subject_expiry_for_issuer: Permit an absent ``exp`` on a
+                signed subject only for this exact nonblank verified issuer.
+                A present ``exp`` must be valid and in the future.
             may_act: A policy every exchange must pass (``True`` to allow).
             impersonation: Return ``True`` to issue the token without the
                 new ``act`` (the subject token's own ``act`` stays).
             allow_public_client: Return ``True`` to let a public client
                 exchange; public clients are refused otherwise.
-            signing_keys: The keys a signed (JWT) subject token is checked
-                with to read its ``may_act``.
+            signing_keys: Verify every signed subject token, including its
+                ``exp`` and ``may_act``, even when the store returns claims.
             on_exchange: An audit hook called for every exchange; its
                 failure is logged, never answered.
             clock: The clock token expiry is judged on.
@@ -282,6 +288,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         self.clock: Final = clock
         """The clock token expiry is judged on."""
         self._issuer = issuer
+        self._allow_missing_subject_expiry_for_issuer = allow_missing_subject_expiry_for_issuer
         self._may_act = may_act
         self._impersonation = impersonation
         self._allow_public_client = allow_public_client
@@ -443,7 +450,9 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
             scope=scope,
             resource=resource,
         )
-        await self._assert_may_act(subject_token, subject, actor)
+        self._assert_may_act(subject.claims, actor)
+        if len(subject_token.split(".")) == 3:
+            self._assert_may_act(await self._signed_subject_claims(subject_token), actor)
         if self._may_act is not None and await _answer(self._may_act(context)) is not True:
             raise InvalidRequestError("invalid token exchange")
         impersonate = (
@@ -481,26 +490,23 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         await _assert_stored(token_service, saved, token, resource)
         return saved
 
-    async def _subject_claims(
-        self, subject_token: str, subject: Token[ClientT, UserT]
-    ) -> Mapping[str, object] | None:
-        if subject.claims is not None:
-            return subject.claims
-        if len(subject_token.split(".")) != 3:
-            return None
+    async def _signed_subject_claims(self, subject_token: str) -> Mapping[str, object]:
         if self._signing_keys is None:
             raise ServerError("a signed subject_token needs signing_keys to check may_act")
         jwks = await self._signing_keys.get_public_jwks()
         for key in jwks["keys"]:
             claims = verify_jwt(subject_token, key, clock=self.clock)
             if claims is not None:
+                # verify_jwt has already checked the signature and any present exp.
+                allowed = self._allow_missing_subject_expiry_for_issuer
+                if "exp" not in claims and (
+                    allowed is None or not trim_text(allowed) or claims.get("iss") != allowed
+                ):
+                    break
                 return claims
         raise InvalidRequestError("invalid token exchange")
 
-    async def _assert_may_act(
-        self, subject_token: str, subject: Token[ClientT, UserT], actor: ActorClaim
-    ) -> None:
-        claims = await self._subject_claims(subject_token, subject)
+    def _assert_may_act(self, claims: Mapping[str, object] | None, actor: ActorClaim) -> None:
         if claims is None or "may_act" not in claims:
             return
         may_act = claims["may_act"]

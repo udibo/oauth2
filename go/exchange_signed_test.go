@@ -1,9 +1,12 @@
 package oauth2
 
 import (
-	jose "github.com/go-jose/go-jose/v4"
+	"encoding/json"
 	"testing"
 	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
+	"github.com/udibo/oauth2/go/internal/testvectors"
 )
 
 type exchangeModel string
@@ -47,8 +50,56 @@ func TestSignedExchangeDuringRotation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := validateSubjectJWT(s, raw, subject, actor); (err == nil) != tc.ok {
+				if err := (TokenExchangeGrant{}).validateSubjectJWT(s, raw, subject, actor); (err == nil) != tc.ok {
 					t.Fatal(tc, err)
+				}
+			}
+		})
+	}
+}
+
+func TestSubjectExpiry(t *testing.T) {
+	key, err := GenerateSigningKey("ES256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := NewSigningKeys(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := ServerServices{Clock: func() time.Time { return time.Unix(1000, 0) }, issuer: "https://issuer.example", signingKeys: keys}
+	actor := &Actor{ClientID: "client", Subject: "client"}
+	subject := &Token{AccessTokenRequest: AccessTokenRequest{GrantSubject: GrantSubject{Client: exchangeModel("client"), User: exchangeModel("user")}}}
+	subject.Claims = map[string]json.RawMessage{"exp": json.RawMessage("4102444800")}
+	var vector struct {
+		Cases []struct {
+			Name, Allow string
+			Blank       bool
+			Claims      map[string]any
+			Accepted    bool
+		}
+	}
+	testvectors.Load(t, "../conformance/vectors", "subject-expiry", &vector)
+	for _, tc := range vector.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			tc.Claims["client_id"], tc.Claims["sub"] = "client", "user"
+			raw, err := keys.SignJWT("ES256", "at+jwt", tc.Claims)
+			if err != nil {
+				t.Fatal(err)
+			}
+			grant := TokenExchangeGrant{AllowMissingSubjectExpiryForIssuer: tc.Allow}
+			// Exercise the expiry rule without an unrelated issuer mismatch.
+			services := s
+			if tc.Blank {
+				services.issuer = tc.Allow
+			}
+			err = grant.validateSubjectJWT(services, raw, subject, actor)
+			if (err == nil) != tc.Accepted || err != nil && ProtocolError(err).Code() != "invalid_request" {
+				t.Fatalf("accepted = %t, want %t: %v", err == nil, tc.Accepted, err)
+			}
+			if _, present := tc.Claims["exp"]; !present && tc.Accepted {
+				if claims, err := VerifyJWT(raw, key.Public(), JWTVerificationOptions{Clock: s.Clock}); err != nil || claims != nil {
+					t.Fatal("the issuer exception must not apply to general JWT verification")
 				}
 			}
 		})
