@@ -46,7 +46,7 @@ final readonly class EncryptedCookieSessionStore implements BoundedSessionStoreI
             'refreshToken' => $tokens->refreshToken?->expose(),
             'sid' => $tokens->providerSession?->expose(),
             'sub' => $tokens->subject,
-            'user' => $session->user,
+            'user' => $session->userClaims(),
             'iss' => $session->issuer,
         ];
         $envelope = ['issuedAt' => Database::ms($this->clock->now()), 'data' => array_filter($data, static fn(mixed $v): bool => $v !== null)];
