@@ -460,11 +460,10 @@ export interface BffOptions<C> {
    * the default `sessionMode: "own"`, it is enforced on every read: a session
    * older than this is destroyed and its cookie cleared, so the cookie and the
    * record behind it can never disagree about whether the user is signed in.
-   * Measured from `createdAt`, so it caps the session absolutely rather than
-   * rolling forward with each token refresh. A store that does not persist
-   * `createdAt` therefore opts its sessions out of this cap entirely — they
-   * never age out. `runSessionStoreContractTests` pins that round-trip, so run
-   * it against any store you write.
+   * The cap starts at `SessionData.createdAtMs`. Preserve that timestamp across
+   * refreshes. `storedSessionData` writes it as `createdAt` and
+   * `restoreSessionData` restores the in-memory name. Run
+   * `runSessionStoreContractTests` to check your store's round trip.
    *
    * Applies in the default `sessionMode: "own"` only. In
    * `sessionMode: "shared"` the app owns the session record and its cookie's

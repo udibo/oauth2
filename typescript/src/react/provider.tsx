@@ -130,7 +130,7 @@ function expiresInFrom(tokens: TokenBundle): number | null {
  * While authenticated it renews the session on a timer shortly before the
  * access token expires (at least 5 seconds apart, after a random shortening
  * of up to 10%), re-arming after each renew. A renew that fails, or reports no later expiry than the one before,
- * as a `BffClient` session does (`sessionExpiresIn: 0`) until a proxied call
+ * as a `BffClient` session does (`sessionExpiresInSeconds: 0`) until a proxied call
  * refreshes the token, backs off instead: the wait doubles after each one, up
  * to one renew every 5 minutes. A renew or client event that reports a later
  * expiry returns it to the pre-expiry schedule. Renewal is per tab and

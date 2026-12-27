@@ -9,7 +9,7 @@
  * concurrent callers taking one record. This suite races eight of them on one
  * record.
  *
- * Every field of a record must come back as it was stored, `maxAge: null`
+ * Every field of a record must come back as it was stored, `maxAgeSeconds: null`
  * included: a store that keeps only the fields it knows makes `HonoBff` check
  * a sign-in against the callback instance's options instead of the
  * `max_age` the sign-in was started with.
@@ -100,7 +100,7 @@ export interface AuthRequestStorageContractOptions {
    * cancel other users' sign-ins still in progress. The suite then drops the
    * clear-everything case and instead requires that `clear()` leaves every
    * record still inside its lifetime readable and redeemable, and removes a
-   * record created at the epoch (`createdAt: 0`), which is past any lifetime.
+   * record created at the epoch (`createdAtMs: 0`), which is past any lifetime.
    */
   clear?: "all" | "scoped";
   /**

@@ -2385,9 +2385,10 @@ Three services back the server:
 - **`TokenPolicy<{ client: Client; user: User }>`** — which scope a token gets
   (`acceptedScope`) and when it expires (`accessTokenExpiresAt`,
   `refreshTokenExpiresAt`, `refreshTokenFamilyExpiresAt`).
-  `defaultTokenPolicy({ accessTokenLifetime, refreshTokenLifetime,
-  refreshTokenMaxLifetime })` accepts the requested scope and applies fixed
-  lifetimes; spread it and replace a method to change one decision.
+  `defaultTokenPolicy` accepts the requested scope and applies fixed lifetimes.
+  Its options are `accessTokenLifetimeSeconds`, `refreshTokenLifetimeSeconds`
+  and `refreshTokenMaxLifetimeSeconds`. Spread the policy and replace a method
+  to change one decision.
 - **`TokenGenerator<{ client: Client; user: User }>`** — the token strings
   (`generateAccessToken`, `generateRefreshToken`), each given the whole token
   being minted. `opaqueTokenGenerator()` mints random strings, and
@@ -3485,22 +3486,37 @@ absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
-In the first Hono server example, import `type TokenPolicy` from
-`@udibo/oauth2/server/authorization` and add `refreshTokenMaxLifetime?: number`
-to `AppClient`. Put this policy before the server setup and pass it as
-`tokenPolicy` in place of the default.
+Use the following policy in the first Hono server example. Extend its
+`AppClient` with the optional limit shown here and pass `tokenPolicy` in
+place of the default. A refresh token can have no user, so this policy
+reads the limit from the client.
 
-```ts ignore
+```ts
+import type { Client } from "@udibo/oauth2/server";
+import {
+  defaultTokenPolicy,
+  type TokenPolicy,
+} from "@udibo/oauth2/server/authorization";
+
+interface AppClient extends Client {
+  id: string;
+  refreshTokenMaxLifetimeSeconds?: number;
+}
+
+interface AppUser {
+  id: string;
+}
+
 const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
   ...defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
   refreshTokenFamilyExpiresAt(
     client: AppClient,
-    _user: AppUser,
+    _user: AppUser | undefined,
     familyCreatedAt: Date,
   ): Promise<Date | undefined> {
     return Promise.resolve(
-      client.refreshTokenMaxLifetime == null ? undefined : new Date(
-        familyCreatedAt.getTime() + client.refreshTokenMaxLifetime * 1000,
+      client.refreshTokenMaxLifetimeSeconds == null ? undefined : new Date(
+        familyCreatedAt.getTime() + client.refreshTokenMaxLifetimeSeconds * 1000,
       ),
     );
   },
@@ -3510,10 +3526,10 @@ const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
 Every rotation's access and refresh expiries are clamped to the date you return,
 and once it has passed the exchange answers `invalid_grant`, so the client must
 obtain a fresh authorization. `defaultTokenPolicy()` implements the method
-from its `refreshTokenMaxLifetime` option (service-wide, and rejected with a
-`TypeError` if it is shorter than `refreshTokenLifetime`); define your own, as
-above, to cap per client. **The method is the whole cap** — return
-`undefined` and families are never capped. A record with no
+from its service-wide `refreshTokenMaxLifetimeSeconds` option. It throws a
+`TypeError` if that value is shorter than `refreshTokenLifetimeSeconds`.
+Define your own method, as above, to cap per client. Returning `undefined`
+leaves the family uncapped. A record with no
 `familyCreatedAt` (one stored before you added the cap) rotates once uncapped
 and is anchored from then on.
 
@@ -4358,24 +4374,25 @@ skip the check, so a missing ID token is refused as well. A refusal reaches
 
 These checks follow the sign-in, not the instance that finishes it.
 `/auth/login` records the `max_age` it sent, and whether it forwarded `scope`,
-on the pending authorization request (`AuthRequestRecord.maxAge` and
+on the pending authorization request (`AuthRequestRecord.maxAgeSeconds` and
 `scopeForwarded`), and `/auth/callback` checks against that record. A second
 `HonoBff` that serves only a step-up login with `max_age` pinned is enforced by
 the main instance's callback, and an instance that pins `max_age` leaves
 sign-ins that carried none unchecked. A record without these fields was
 written by an earlier release, or kept by an `AuthRequestStorage` that drops
 fields it does not know. It is checked against the callback instance's own
-`extraParams` and `forwardedParams`, as before. A store that returns the fields
-with other types fails closed: a recorded `maxAge` that is neither `null` nor a
-non-negative integer is refused as `login_required`, and a `scopeForwarded`
-other than `false` counts as forwarded.
+`extraParams` and `forwardedParams`, as before. The callback refuses a recorded
+`maxAgeSeconds` with `login_required` unless it is `null` or a non-negative
+integer. Any `scopeForwarded` value other than `false` counts as forwarded.
+`storedAuthRequestRecord` keeps the stored key `maxAge`. Use
+`restoreAuthRequestRecord` when reading that record.
 
 ### Honor `prompt`, `max_age` and `acr_values`
 
 The authorize endpoint validates the OpenID Connect authentication controls once
 the redirect URI is verified, and hands them to `authenticateUser` as a second
-argument, an `AuthenticationRequest` of `{ prompt, maxAge?, acrValues }`. A
-repeated parameter, a `prompt` value the server does not support, `none`
+argument, an `AuthenticationRequest` with `prompt`, optional `maxAgeSeconds`
+and `acrValues`. A repeated parameter, an unsupported `prompt` value, `none`
 combined with another value, or a `max_age` that is not a non-negative integer
 is refused with `invalid_request`. A parameter sent without a value counts as
 omitted.
@@ -6981,10 +6998,10 @@ the BFF's tokens.
 `DirectClient` also re-resolves discovery metadata as it ages. Constructed with
 an `issuer` and no `discoveryCache`, it re-discovers after
 `DEFAULT_DISCOVERY_TTL_MS` (1 hour); given a `discoveryCache`, `resolve` reports
-`{ metadata, expiresAt }` and the client holds the document until that
-`expiresAt`, so the cache is read once per entry lifetime rather than once per
-endpoint lookup. A remote `DiscoveryCache` implementation therefore needs no
-memo of its own — it just reports the entry's own expiry, never later.
+`{ metadata, expiresAtMs }`. The client holds the document until that Unix
+timestamp in milliseconds and reads the cache once per entry lifetime. A
+remote `DiscoveryCache` can report the entry’s own expiry without a local
+cache. Never report a later expiry.
 
 From the same origin, send the CSRF header even on GET when the browser uses
 a session cookie. For example, call the route below with
@@ -10646,9 +10663,10 @@ interface OtpStore {
 }
 ```
 
-One table maps onto `OtpRecord` — `id`, `email`, `purpose`, `codeHash`,
-`expiresAt`, `attempts`, `maxAttempts`, `createdAt`. Only the **hash** is stored
-(SHA-256, domain-bound to email + purpose). The stored hash cannot be submitted
+Map the table to `OtpRecord` fields `id`, `email`, `purpose`, `codeHash`,
+`expiresAtMs`, `attempts`, `maxAttempts` and `createdAtMs`. Persist `subject`
+when present. Store only the **hash** of the code (SHA-256, bound to email
+and purpose). The stored hash cannot be submitted
 as a working code, but a six-digit code has a small enough search space to
 recover through offline guessing after a database disclosure. Restrict access to
 these records and never log codes or hashes.
@@ -10660,7 +10678,7 @@ Contract details a working implementation depends on:
   insufficient. Use a conditional delete/update with `RETURNING`.
 - **A successful `consume` also retires the pair's older codes.** In the same
   statement, deactivate every other active record for the claimed code's
-  `(email, purpose)` whose `createdAt` is no later than its own. A sign-in with
+  `(email, purpose)` whose `createdAtMs` is no later than its own. A sign-in with
   the newest code then leaves no older code redeemable. Leave newer records and
   other pairs alone, and retire nothing when the claim fails. In PostgreSQL:
 
@@ -10685,9 +10703,9 @@ Contract details a working implementation depends on:
   reserves the attempt _before_ comparing the code, so at most `maxAttempts`
   guesses ever reach the comparison. A read-then-write lets concurrent verifies
   each test a guess against a stale count and blow straight through the budget.
-- **`findActive` returns the active record with the greatest `createdAt`,**
+- **`findActive` returns the active record with the greatest `createdAtMs`,**
   ordered by that field rather than by insertion: `consume` retires records by
-  `createdAt`, so ordering by insertion under clock drift leaves the other code
+  `createdAtMs`, so ordering by insertion under clock drift leaves the other code
   redeemable.
 - **`findActive` must still return expired records.** Expiry is the service's
   concern — it needs to see the row to report `expired` distinctly from
@@ -14411,8 +14429,8 @@ Three traps the quickstart's app avoids:
   For a page behind the session cookie, call `bff.readSession(c)` in the
   handler instead.
 - **The session field is `isAuthenticated`.** `readSession` returns
-  `{ isAuthenticated, user, sessionExpiresIn, logoutUrl }`; names such as
-  `authenticated` or `signedIn` do not exist on it.
+  `{ isAuthenticated, user, sessionExpiresInSeconds, logoutUrl }`.
+  The JSON response from `GET /auth/session` keeps the key `sessionExpiresIn`.
 - **A form `POST` to `/auth/logout` is refused with 403.** That route requires
   the BFF's CSRF header, which a plain HTML form cannot send. A same-origin link
   to `GET /auth/logout` works from a page, because the BFF accepts a `GET` only
@@ -15151,7 +15169,7 @@ seams.
 | token-storage         | `TokenStorage` (`tokenStorage`)               | Token read/persist/clear                                                                                                                                                                                                                                                                              | no (defaults to memory)                                                                     | blocks          | Propagates and aborts the calling method                                                                           |
 | refresh-token-storage | `RefreshTokenStorage` (`refreshTokenStorage`) | Refresh-token read/persist/clear                                                                                                                                                                                                                                                                      | in a browser no (defaults to memory); elsewhere yes for a sign-in or device flow, which throw `TypeError` without it | blocks          | Propagates and aborts the calling method                                                                           |
 | auth-request-storage  | `AuthRequestStorage` (`authRequestStorage`)   | `DirectClient.login` / `exchangeAuthorizationCode`                                                                                                                                                                                                                                                    | in a browser no (defaults to `SessionStorageAuthRequestStorage`); elsewhere yes, on the client or per call, or the call throws `TypeError` | blocks          | Propagates and aborts the calling method                                                                           |
-| discovery-cache       | `DiscoveryCache` (`discoveryCache`)           | Every endpoint use of an `issuer` client whose held copy has expired. The client keeps a copy either way: until the `expiresAt` its `resolve` reports when a cache is supplied, or `DEFAULT_DISCOVERY_TTL_MS` (1 h) when one is not — so a cache is read once per entry lifetime, not once per lookup | no                                                                                          | blocks          | Propagates to `discover()`; a rejected load is deliberately not cached                                             |
+| discovery-cache       | `DiscoveryCache` (`discoveryCache`)           | Every endpoint use of an `issuer` client whose held copy has expired. The client keeps a copy either way: until the `expiresAtMs` its `resolve` reports when a cache is supplied, or `DEFAULT_DISCOVERY_TTL_MS` (1 h) when one is not — so a cache is read once per entry lifetime, not once per lookup | no                                                                                          | blocks          | Propagates to `discover()`; a rejected load is deliberately not cached                                             |
 | client-fetch          | `fetch` (`BaseOptions`)                       | Every outbound HTTP call                                                                                                                                                                                                                                                                              | no (defaults to `globalThis.fetch`)                                                         | blocks          | Mostly propagates; `#fetchMetadata` retries both well-known paths before rethrowing                                |
 
 ## React auth forms — `@udibo/oauth2/react/components`
@@ -17366,9 +17384,10 @@ Released in 0.113.4.
 - `DirectClient.getUserInfo` throws `ServerError` when an ID token is stored
   and the userinfo response's `sub` is not the ID token's (OpenID Connect Core
   1.0 §5.3.2). `getUser` reads the stored ID token first, so it is unaffected.
-- `DirectClient.pollDeviceToken` gives up after 30 minutes when no `expiresAt`
-  is given. Pass the device authorization response's `expires_in` as
-  `expiresAt` to follow the server's lifetime instead.
+- `DirectClient.pollDeviceToken` gives up after 30 minutes without an explicit
+  deadline. With the current API, set
+  `expiresAtMs: Date.now() + grant.expires_in * 1000` when you receive the
+  device authorization response. The wire value is a duration in seconds.
 - `isRecentlyAuthenticated` treats an `authenticatedAt` later than `now` as
   recent only while it is within `maxAgeMs` of `now`, so a corrupt far-future
   time no longer passes a step-up check.

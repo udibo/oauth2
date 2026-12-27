@@ -123,9 +123,10 @@ interface OtpStore {
 }
 ```
 
-One table maps onto `OtpRecord` — `id`, `email`, `purpose`, `codeHash`,
-`expiresAt`, `attempts`, `maxAttempts`, `createdAt`. Only the **hash** is stored
-(SHA-256, domain-bound to email + purpose). The stored hash cannot be submitted
+Map the table to `OtpRecord` fields `id`, `email`, `purpose`, `codeHash`,
+`expiresAtMs`, `attempts`, `maxAttempts` and `createdAtMs`. Persist `subject`
+when present. Store only the **hash** of the code (SHA-256, bound to email
+and purpose). The stored hash cannot be submitted
 as a working code, but a six-digit code has a small enough search space to
 recover through offline guessing after a database disclosure. Restrict access to
 these records and never log codes or hashes.
@@ -137,7 +138,7 @@ Contract details a working implementation depends on:
   insufficient. Use a conditional delete/update with `RETURNING`.
 - **A successful `consume` also retires the pair's older codes.** In the same
   statement, deactivate every other active record for the claimed code's
-  `(email, purpose)` whose `createdAt` is no later than its own. A sign-in with
+  `(email, purpose)` whose `createdAtMs` is no later than its own. A sign-in with
   the newest code then leaves no older code redeemable. Leave newer records and
   other pairs alone, and retire nothing when the claim fails. In PostgreSQL:
 
@@ -162,9 +163,9 @@ Contract details a working implementation depends on:
   reserves the attempt _before_ comparing the code, so at most `maxAttempts`
   guesses ever reach the comparison. A read-then-write lets concurrent verifies
   each test a guess against a stale count and blow straight through the budget.
-- **`findActive` returns the active record with the greatest `createdAt`,**
+- **`findActive` returns the active record with the greatest `createdAtMs`,**
   ordered by that field rather than by insertion: `consume` retires records by
-  `createdAt`, so ordering by insertion under clock drift leaves the other code
+  `createdAtMs`, so ordering by insertion under clock drift leaves the other code
   redeemable.
 - **`findActive` must still return expired records.** Expiry is the service's
   concern — it needs to see the row to report `expired` distinctly from

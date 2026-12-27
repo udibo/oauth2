@@ -81,9 +81,10 @@ Three services back the server:
 - **`TokenPolicy<{ client: Client; user: User }>`** — which scope a token gets
   (`acceptedScope`) and when it expires (`accessTokenExpiresAt`,
   `refreshTokenExpiresAt`, `refreshTokenFamilyExpiresAt`).
-  `defaultTokenPolicy({ accessTokenLifetime, refreshTokenLifetime,
-  refreshTokenMaxLifetime })` accepts the requested scope and applies fixed
-  lifetimes; spread it and replace a method to change one decision.
+  `defaultTokenPolicy` accepts the requested scope and applies fixed lifetimes.
+  Its options are `accessTokenLifetimeSeconds`, `refreshTokenLifetimeSeconds`
+  and `refreshTokenMaxLifetimeSeconds`. Spread the policy and replace a method
+  to change one decision.
 - **`TokenGenerator<{ client: Client; user: User }>`** — the token strings
   (`generateAccessToken`, `generateRefreshToken`), each given the whole token
   being minted. `opaqueTokenGenerator()` mints random strings, and
@@ -1181,22 +1182,37 @@ absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
-In the first Hono server example, import `type TokenPolicy` from
-`@udibo/oauth2/server/authorization` and add `refreshTokenMaxLifetime?: number`
-to `AppClient`. Put this policy before the server setup and pass it as
-`tokenPolicy` in place of the default.
+Use the following policy in the first Hono server example. Extend its
+`AppClient` with the optional limit shown here and pass `tokenPolicy` in
+place of the default. A refresh token can have no user, so this policy
+reads the limit from the client.
 
-```ts ignore
+```ts
+import type { Client } from "@udibo/oauth2/server";
+import {
+  defaultTokenPolicy,
+  type TokenPolicy,
+} from "@udibo/oauth2/server/authorization";
+
+interface AppClient extends Client {
+  id: string;
+  refreshTokenMaxLifetimeSeconds?: number;
+}
+
+interface AppUser {
+  id: string;
+}
+
 const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
   ...defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
   refreshTokenFamilyExpiresAt(
     client: AppClient,
-    _user: AppUser,
+    _user: AppUser | undefined,
     familyCreatedAt: Date,
   ): Promise<Date | undefined> {
     return Promise.resolve(
-      client.refreshTokenMaxLifetime == null ? undefined : new Date(
-        familyCreatedAt.getTime() + client.refreshTokenMaxLifetime * 1000,
+      client.refreshTokenMaxLifetimeSeconds == null ? undefined : new Date(
+        familyCreatedAt.getTime() + client.refreshTokenMaxLifetimeSeconds * 1000,
       ),
     );
   },
@@ -1206,10 +1222,10 @@ const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
 Every rotation's access and refresh expiries are clamped to the date you return,
 and once it has passed the exchange answers `invalid_grant`, so the client must
 obtain a fresh authorization. `defaultTokenPolicy()` implements the method
-from its `refreshTokenMaxLifetime` option (service-wide, and rejected with a
-`TypeError` if it is shorter than `refreshTokenLifetime`); define your own, as
-above, to cap per client. **The method is the whole cap** — return
-`undefined` and families are never capped. A record with no
+from its service-wide `refreshTokenMaxLifetimeSeconds` option. It throws a
+`TypeError` if that value is shorter than `refreshTokenLifetimeSeconds`.
+Define your own method, as above, to cap per client. Returning `undefined`
+leaves the family uncapped. A record with no
 `familyCreatedAt` (one stored before you added the cap) rotates once uncapped
 and is anchored from then on.
 
@@ -2054,24 +2070,25 @@ skip the check, so a missing ID token is refused as well. A refusal reaches
 
 These checks follow the sign-in, not the instance that finishes it.
 `/auth/login` records the `max_age` it sent, and whether it forwarded `scope`,
-on the pending authorization request (`AuthRequestRecord.maxAge` and
+on the pending authorization request (`AuthRequestRecord.maxAgeSeconds` and
 `scopeForwarded`), and `/auth/callback` checks against that record. A second
 `HonoBff` that serves only a step-up login with `max_age` pinned is enforced by
 the main instance's callback, and an instance that pins `max_age` leaves
 sign-ins that carried none unchecked. A record without these fields was
 written by an earlier release, or kept by an `AuthRequestStorage` that drops
 fields it does not know. It is checked against the callback instance's own
-`extraParams` and `forwardedParams`, as before. A store that returns the fields
-with other types fails closed: a recorded `maxAge` that is neither `null` nor a
-non-negative integer is refused as `login_required`, and a `scopeForwarded`
-other than `false` counts as forwarded.
+`extraParams` and `forwardedParams`, as before. The callback refuses a recorded
+`maxAgeSeconds` with `login_required` unless it is `null` or a non-negative
+integer. Any `scopeForwarded` value other than `false` counts as forwarded.
+`storedAuthRequestRecord` keeps the stored key `maxAge`. Use
+`restoreAuthRequestRecord` when reading that record.
 
 ### Honor `prompt`, `max_age` and `acr_values`
 
 The authorize endpoint validates the OpenID Connect authentication controls once
 the redirect URI is verified, and hands them to `authenticateUser` as a second
-argument, an `AuthenticationRequest` of `{ prompt, maxAge?, acrValues }`. A
-repeated parameter, a `prompt` value the server does not support, `none`
+argument, an `AuthenticationRequest` with `prompt`, optional `maxAgeSeconds`
+and `acrValues`. A repeated parameter, an unsupported `prompt` value, `none`
 combined with another value, or a `max_age` that is not a non-negative integer
 is refused with `invalid_request`. A parameter sent without a value counts as
 omitted.

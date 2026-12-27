@@ -2563,7 +2563,7 @@ export class DirectClient implements OAuth2Client {
    * `id_token` nor a userinfo endpoint, while an expired one reads as signed
    * out rather than leaving the UI authenticated over a dead token. An expired
    * bundle that a stored refresh token could still revive also reads as signed
-   * in, with `sessionExpiresIn: 0` — call {@link renewSession} to revive it.
+   * in, with `sessionExpiresInSeconds: 0` — call {@link renewSession} to revive it.
    * So does a stored refresh token with no bundle at all, as after a reload
    * with `IndexedDBRefreshTokenStorage` and an in-memory access token; `user`
    * is `null` until the renewal stores a bundle.

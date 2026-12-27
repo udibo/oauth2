@@ -281,9 +281,10 @@ Released in 0.113.4.
 - `DirectClient.getUserInfo` throws `ServerError` when an ID token is stored
   and the userinfo response's `sub` is not the ID token's (OpenID Connect Core
   1.0 §5.3.2). `getUser` reads the stored ID token first, so it is unaffected.
-- `DirectClient.pollDeviceToken` gives up after 30 minutes when no `expiresAt`
-  is given. Pass the device authorization response's `expires_in` as
-  `expiresAt` to follow the server's lifetime instead.
+- `DirectClient.pollDeviceToken` gives up after 30 minutes without an explicit
+  deadline. With the current API, set
+  `expiresAtMs: Date.now() + grant.expires_in * 1000` when you receive the
+  device authorization response. The wire value is a duration in seconds.
 - `isRecentlyAuthenticated` treats an `authenticatedAt` later than `now` as
   recent only while it is within `maxAgeMs` of `now`, so a corrupt far-future
   time no longer passes a step-up check.
