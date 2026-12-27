@@ -35,6 +35,22 @@ final class IdentityRuntimeTest extends TestCase
         self::assertFalse($restored->matches(new PasswordCredential($credential->hash, $credential->salt, new PasswordHashParams('argon2id', 2, 'v=19,m=65536,p=1'))));
     }
 
+    public function testArgon2idBoundsAndEmptyPassword(): void
+    {
+        $argon = new \Udibo\OAuth2\Identity\Argon2idPasswordHasher();
+        $this->refusal(fn() => $argon->hash(new Secret('')), InvalidArgumentException::class);
+        $this->refusal(fn() => $argon::fromSodium(new Secret('invalid')), InvalidArgumentException::class);
+        $this->refusal(fn() => new MixedPasswordHasher(true, true), InvalidArgumentException::class);
+        $password = new Secret('test owl');
+        $salt = random_bytes(16);
+        $digest = new Secret(bin2hex(sodium_crypto_pwhash(32, $password->expose(), $salt, 2, 19456 * 1024, SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13)));
+        $stored = new PasswordCredential($digest, bin2hex($salt), new PasswordHashParams('argon2id', 2, 'v=19,m=19456,p=1'));
+        self::assertTrue($argon->verify($password, $stored));
+        self::assertTrue($argon->needsRehash($stored));
+        self::assertFalse($argon->verify(new Secret(''), $stored));
+        self::assertFalse($argon->verify($password, new PasswordCredential($digest, bin2hex($salt), new PasswordHashParams('argon2id', 2, 'v=19,m=99999999,p=1'))));
+    }
+
     public function testExistingSodiumHashesAreNativeWithoutRehashing(): void
     {
         $password = new Secret('synthetic owl');
