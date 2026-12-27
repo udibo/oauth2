@@ -322,10 +322,9 @@ export class HonoBff {
    * "own"`, a session older than `sessionMaxAgeMs` is destroyed and its cookie
    * cleared on this response, just as the probe does. Shared mode leaves
    * lifetime enforcement to the application and its session store.
-   * It never returns a token, and it does
-   * not refresh one: `sessionExpiresIn` is `0` once the access token has
-   * expired, and the next `attachToken` or `protect` refreshes it when the
-   * session holds a refresh token.
+   * It neither returns nor refreshes a token. Once the access token expires,
+   * `sessionExpiresInSeconds` is `0`. The next `attachToken` or `protect`
+   * refreshes it when the session holds a refresh token.
    *
    * It skips the CSRF header check, because the answer goes to your server,
    * not to a page that could read it cross-site. Call it only on the server.
@@ -334,7 +333,7 @@ export class HonoBff {
    *
    * @param c The request's Hono context. The session cookie is read from it.
    * @returns The same fields as `BffClient.getSession()`. Signed out,
-   * `user`, `sessionExpiresIn` and `logoutUrl` are all `null`.
+   * `user`, `sessionExpiresInSeconds` and `logoutUrl` are all `null`.
    *
    * @example Seed the React provider from a server-rendered page
    * ```ts

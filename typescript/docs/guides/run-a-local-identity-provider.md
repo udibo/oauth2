@@ -177,8 +177,8 @@ Three traps the quickstart's app avoids:
   For a page behind the session cookie, call `bff.readSession(c)` in the
   handler instead.
 - **The session field is `isAuthenticated`.** `readSession` returns
-  `{ isAuthenticated, user, sessionExpiresIn, logoutUrl }`; names such as
-  `authenticated` or `signedIn` do not exist on it.
+  `{ isAuthenticated, user, sessionExpiresInSeconds, logoutUrl }`.
+  The JSON response from `GET /auth/session` keeps the key `sessionExpiresIn`.
 - **A form `POST` to `/auth/logout` is refused with 403.** That route requires
   the BFF's CSRF header, which a plain HTML form cannot send. A same-origin link
   to `GET /auth/logout` works from a page, because the BFF accepts a `GET` only

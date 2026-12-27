@@ -1121,10 +1121,10 @@ the BFF's tokens.
 `DirectClient` also re-resolves discovery metadata as it ages. Constructed with
 an `issuer` and no `discoveryCache`, it re-discovers after
 `DEFAULT_DISCOVERY_TTL_MS` (1 hour); given a `discoveryCache`, `resolve` reports
-`{ metadata, expiresAt }` and the client holds the document until that
-`expiresAt`, so the cache is read once per entry lifetime rather than once per
-endpoint lookup. A remote `DiscoveryCache` implementation therefore needs no
-memo of its own — it just reports the entry's own expiry, never later.
+`{ metadata, expiresAtMs }`. The client holds the document until that Unix
+timestamp in milliseconds and reads the cache once per entry lifetime. A
+remote `DiscoveryCache` can report the entry’s own expiry without a local
+cache. Never report a later expiry.
 
 From the same origin, send the CSRF header even on GET when the browser uses
 a session cookie. For example, call the route below with

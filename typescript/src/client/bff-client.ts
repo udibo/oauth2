@@ -233,8 +233,9 @@ export class BffClient implements OAuth2Client {
 
   /**
    * Probes `GET /auth/session` and returns the full {@link SessionState} —
-   * `isAuthenticated`, `user`, plus the `sessionExpiresIn` and `logoutUrl` a
-   * SPA uses to schedule a re-probe and render a sign-out link.
+   * `isAuthenticated`, `user`, `sessionExpiresInSeconds` and `logoutUrl`.
+   * The client maps the response field `sessionExpiresIn` to
+   * `sessionExpiresInSeconds`.
    *
    * **Never rejects**, per {@link OAuth2Client.getSession}: an
    * unreachable BFF, a non-OK status, and a body that is not a JSON object
@@ -244,7 +245,7 @@ export class BffClient implements OAuth2Client {
    * apart. The probe is refused if the BFF answers with a redirect, and is
    * bounded in size and time.
    *
-   * Only `isAuthenticated: true` carries `user` / `sessionExpiresIn` /
+   * Only `isAuthenticated: true` carries `user` / `sessionExpiresInSeconds` /
    * `logoutUrl` through; an anonymous payload always reports them as `null`,
    * whatever the BFF put in the body.
    *
