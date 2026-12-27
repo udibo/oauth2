@@ -1638,13 +1638,9 @@ async fn locked_refresh(
     locked.unwrap_or(RefreshOutcome::Unavailable)
 }
 
-fn secret_eq(a: Option<&SecretString>, b: Option<&SecretString>) -> bool {
-    a.map(|value| value.expose_secret()) == b.map(|value| value.expose_secret())
-}
-
 fn refreshed_since(seen: &SessionData, current: &SessionData) -> bool {
-    !secret_eq(current.refresh_token.as_ref(), seen.refresh_token.as_ref())
-        || current.tokens.access_token.expose_secret() != seen.tokens.access_token.expose_secret()
+    current.refresh_token != seen.refresh_token
+        || current.tokens.access_token != seen.tokens.access_token
 }
 
 fn assert_same_id_token_principal(
@@ -1759,7 +1755,7 @@ async fn exchange_refresh(
         Err(_) => return RefreshOutcome::Unavailable,
     };
     if let Some(current) = &current
-        && !secret_eq(current.refresh_token.as_ref(), Some(&refresh_token))
+        && current.refresh_token.as_ref() != Some(&refresh_token)
     {
         return RefreshOutcome::Refreshed(Box::new(SessionEntry {
             cookie_value,
@@ -1795,7 +1791,7 @@ async fn after_refused_destroy(
 ) -> RefreshOutcome {
     match inner.store.read(cookie_value).await {
         Ok(None) => RefreshOutcome::Revoked,
-        Ok(Some(current)) if !secret_eq(current.refresh_token.as_ref(), Some(refresh_token)) => {
+        Ok(Some(current)) if current.refresh_token.as_ref() != Some(refresh_token) => {
             RefreshOutcome::Refreshed(Box::new(SessionEntry {
                 cookie_value: cookie_value.into(),
                 data: current,

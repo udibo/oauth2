@@ -12,7 +12,7 @@ use super::session_store::{
 };
 use crate::client::Sleep;
 use crate::clock::{Clock, SystemClock};
-use crate::crypto::random_uuid;
+use crate::crypto::{random_uuid, timing_safe_equal_string};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 
 /// An in-memory, stateful [`SessionStore`]: the cookie holds a random id
@@ -345,11 +345,14 @@ impl RefreshLease for MemoryLease {
 
     async fn destroy(&self, refresh_token: &str) -> Result<bool, ServiceError> {
         let mut state = self.inner.state();
+        if refresh_token.is_empty() || crate::secret::is_secret_placeholder(refresh_token) {
+            return Ok(false);
+        }
         let stores_token = state
             .sessions
             .get(&self.cookie_value)
             .and_then(|session| session.refresh_token.as_ref())
-            .is_some_and(|stored| stored.expose_secret() == refresh_token);
+            .is_some_and(|stored| timing_safe_equal_string(stored.expose_secret(), refresh_token));
         if !stores_token || !self.inner.holds(&state, &self.cookie_value, self.token) {
             return Ok(false);
         }

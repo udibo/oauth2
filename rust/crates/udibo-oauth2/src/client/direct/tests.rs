@@ -2490,6 +2490,12 @@ fn verify_logout_token_holds_the_claims_to_back_channel_logout_section_2_6() {
             }),
         ),
         (
+            "sid",
+            Box::new(|claims| {
+                claims.insert("sid".into(), json!(crate::secret::SECRET_PLACEHOLDER));
+            }),
+        ),
+        (
             "neither",
             Box::new(|claims| {
                 claims.remove("sub");

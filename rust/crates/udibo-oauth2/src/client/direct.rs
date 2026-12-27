@@ -1171,9 +1171,16 @@ impl DirectClient {
                 ))),
             }
         };
+        let sid = text("sid")?;
+        if sid
+            .as_deref()
+            .is_some_and(crate::secret::is_secret_placeholder)
+        {
+            return Err(refuse("the sid claim is a redacted placeholder"));
+        }
         let subject = LogoutTokenSubject {
             sub: text("sub")?,
-            sid: text("sid")?.map(SecretString::from),
+            sid: sid.map(SecretString::from),
         };
         if subject.sub.is_none() && subject.sid.is_none() {
             return Err(refuse("the logout_token names neither sub nor sid"));

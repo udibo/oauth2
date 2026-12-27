@@ -222,6 +222,21 @@ fn builders_keep_the_sessions_shared_with_earlier_clones() {
 }
 
 #[test]
+fn a_lease_refuses_empty_and_redacted_refresh_tokens() {
+    let store = MemorySessionStore::new();
+    for token in ["", crate::secret::SECRET_PLACEHOLDER] {
+        let value = block_on(store.create(session(token))).unwrap();
+        let destroyed = block_on(with_refresh_lock(&store, &value, |lease| async move {
+            lease.destroy(token).await
+        }))
+        .unwrap()
+        .unwrap();
+        assert!(!destroyed);
+        assert!(block_on(store.read(&value)).unwrap().is_some());
+    }
+}
+
+#[test]
 fn fences_a_holder_whose_lease_expired_and_was_taken() {
     let clock = ManualClock::new();
     let store = MemorySessionStore::new()
@@ -368,6 +383,19 @@ fn refuses_to_update_a_missing_session() {
         OAuth2Error::from(block_on(store.update("missing", session("refresh-1"))).unwrap_err());
     assert_eq!(error.code(), ErrorCode::InvalidGrant);
     assert_eq!(block_on(store.read("missing")).unwrap(), None);
+}
+
+#[test]
+fn invalid_sid_criteria_never_match_even_when_the_subject_matches() {
+    let mut data = session("refresh");
+    data.sub = Some("user".into());
+    for sid in ["", crate::secret::SECRET_PLACEHOLDER] {
+        let criteria = LogoutCriteria::new(data.sub.clone(), Some(sid.into()));
+        data.sid = Some(sid.into());
+        assert!(!criteria.matches(&data));
+        data.sid = None;
+        assert!(!criteria.matches(&data));
+    }
 }
 
 #[test]

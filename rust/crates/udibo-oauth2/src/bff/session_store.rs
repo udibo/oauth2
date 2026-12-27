@@ -160,15 +160,17 @@ impl LogoutCriteria {
     /// [`BackchannelLogoutStore`] that filters in its own query applies the
     /// same rule.
     pub fn matches(&self, data: &SessionData) -> bool {
-        if self.sid.as_ref().is_some_and(|sid| !sid.is_empty()) && data.sid == self.sid {
-            return true;
+        if let Some(sid) = &self.sid {
+            if sid.is_empty() || crate::secret::is_secret_placeholder(sid.expose_secret()) {
+                return false;
+            }
+            if let Some(stored) = &data.sid {
+                return stored == sid;
+            }
         }
         let Some(sub) = &self.sub else {
             return false;
         };
-        if self.sid.is_some() && data.sid.is_some() {
-            return false;
-        }
         let subject = data.sub.as_deref().or_else(|| {
             data.user
                 .as_ref()
