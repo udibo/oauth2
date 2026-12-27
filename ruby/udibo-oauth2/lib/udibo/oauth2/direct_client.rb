@@ -18,14 +18,18 @@ module Udibo
       def initialize(issuer:, client_id:, redirect_uri: nil, client_secret: nil, token_endpoint_auth_method: nil,
                      endpoints: nil, clock: Clock.new, transport: nil, discovery_cache: nil,
                      auth_request_storage: nil, token_storage: MemoryTokenStorage.new, refresh_token_storage: nil,
-                     timeout: DEFAULTS.fetch("request_timeout"), id_token_algorithms: DEFAULT_ID_TOKEN_ALGORITHMS,
-                     allow_private_network: false, allow_insecure_endpoints: false, dpop: false)
+                     timeout_seconds: DEFAULTS.fetch("request_timeout"), id_token_algorithms: DEFAULT_ID_TOKEN_ALGORITHMS,
+                     allow_private_network: false, allow_insecure_endpoints: false, dpop: false, **removed)
+        raise ArgumentError, "unknown keyword. Use timeout_seconds:" unless removed.empty?
         raise ArgumentError, "invalid client id" unless client_id.is_a?(String) && !client_id.empty?
         if client_secret && (!client_secret.is_a?(Secret) || client_secret.expose.empty?)
           raise ArgumentError,
                 "invalid secret"
         end
-        raise ArgumentError, "invalid deadline" unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive?
+        unless timeout_seconds.is_a?(Numeric) && timeout_seconds.finite? && timeout_seconds.positive?
+          raise ArgumentError,
+                "invalid deadline"
+        end
         raise ArgumentError, "invalid policy" unless [allow_insecure_endpoints, dpop].all? { |v| [true, false].include?(v) }
 
         @id_token_algorithms = checked_id_token_algorithms(id_token_algorithms)
@@ -45,7 +49,7 @@ module Udibo
         @transport = transport || NetHttpTransport.new(allow_private_network: allow_private_network)
         @cache = discovery_cache || MemoryDiscoveryCache.new(clock: clock)
         @clock = clock
-        @timeout = timeout
+        @timeout = timeout_seconds
         @lock = Mutex.new
         @listeners = []
         @events = []

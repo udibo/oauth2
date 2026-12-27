@@ -11,6 +11,7 @@ import (
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/bff"
+	"github.com/udibo/oauth2/go/bff/bfftest"
 )
 
 type localClient string
@@ -43,7 +44,7 @@ func TestLocalResourceProtection(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			cookie, e := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("session"), TokenType: kind}})
+			cookie, e := (bfftest.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("session"), TokenType: kind}})
 			if e != nil {
 				t.Fatal(e)
 			}

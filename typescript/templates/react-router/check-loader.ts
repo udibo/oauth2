@@ -20,7 +20,7 @@ function check(session: SessionState) {
 const signedOut: SessionState = {
   isAuthenticated: false,
   user: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 };
 const response = check(signedOut);

@@ -31,8 +31,8 @@ function makeSessionData(overrides: Partial<SessionData> = {}): SessionData {
     },
     refreshToken: new Secret("r1"),
     user: { sub: "u1" },
-    createdAt: now,
-    updatedAt: now,
+    createdAtMs: now,
+    updatedAtMs: now,
     ...overrides,
   };
 }
@@ -303,8 +303,8 @@ describe("EncryptedCookieSessionStore keyContext", () => {
       },
       refreshToken: new Secret("r1"),
       user: { sub: "u1" },
-      createdAt: FIXTURE_SEALED_AT,
-      updatedAt: FIXTURE_SEALED_AT,
+      createdAtMs: FIXTURE_SEALED_AT,
+      updatedAtMs: FIXTURE_SEALED_AT,
     });
   });
 
@@ -611,6 +611,16 @@ describe("matchesLogout", () => {
       "provider-session",
     );
     expect(restoreSessionData(stored).sid?.expose()).toBe("provider-session");
+  });
+
+  it("does not expose a distinct secret supplied by a custom profile", () => {
+    const data = session({
+      sid: new Secret("provider-session"),
+      user: { sid: new Secret("unrelated-profile-secret") },
+    });
+    const stored = storedSessionData(data);
+    expect(JSON.stringify(stored)).not.toContain("unrelated-profile-secret");
+    expect(stored.sid).toBe("provider-session");
   });
 
   it("matches a session by sid", () => {

@@ -8,9 +8,9 @@ import java.util.Objects;
  *
  * @param codeHash the SHA-256 of the code, in lowercase hex, so the code itself is never reported
  * @param client the client that presented it
- * @param <C> the application's client type
+ * @param <TClient> the application's client type
  */
-public record CodeReuseEvent<C extends Client>(String codeHash, C client) {
+public record CodeReuseEvent<TClient extends Client>(String codeHash, TClient client) {
   /** Checks the fields. */
   public CodeReuseEvent {
     Objects.requireNonNull(codeHash, "codeHash");

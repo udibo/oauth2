@@ -27,7 +27,10 @@ it("retains unfamiliar session fields while renewing a 0.130.1 cookie", async ()
   const before = await store.read(fixture.session);
   if (!before) throw new Error("Expected a session");
   const updatedAt = options.clock.now();
-  const renewed = await store.update(fixture.session, { ...before, updatedAt });
+  const renewed = await store.update(fixture.session, {
+    ...before,
+    updatedAtMs: updatedAt,
+  });
   const after = await store.read(renewed);
   expect(after && storedSessionData(after)).toMatchObject({
     updatedAt,

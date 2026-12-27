@@ -5,11 +5,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * A {@link TokenStore} the authorization code grant can redeem codes through.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface AuthorizationCodeTokenStore<C extends Client, U extends User>
-    extends TokenStore<C, U> {
+public interface AuthorizationCodeTokenStore<TClient extends Client, TUser extends User>
+    extends TokenStore<TClient, TUser> {
   /**
    * Claims the presented {@code code} and saves {@code token}, issued from it, with its refresh
    * token when it has one, as one step, or does neither. Key the claim and the saved token on
@@ -28,8 +28,10 @@ public interface AuthorizationCodeTokenStore<C extends Client, U extends User>
    *     claimed or never stored, or {@code Refused}
    * @throws Exception only when the store fails, leaving the code claimable
    */
-  CodeExchangeOutcome<C, U> exchangeCode(
-      String code, AuthorizationCode<C, U> authorizationCode, IssuedToken<C, U> token)
+  CodeExchangeOutcome<TClient, TUser> exchangeCode(
+      String code,
+      AuthorizationCode<TClient, TUser> authorizationCode,
+      IssuedToken<TClient, TUser> token)
       throws Exception;
 
   /**
@@ -45,6 +47,6 @@ public interface AuthorizationCodeTokenStore<C extends Client, U extends User>
    * @return whether tokens were issued from it and revoked
    * @throws Exception when the store fails
    */
-  boolean revokeCode(String code, @Nullable C client, @Nullable String codeVerifierHash)
+  boolean revokeCode(String code, @Nullable TClient client, @Nullable String codeVerifierHash)
       throws Exception;
 }

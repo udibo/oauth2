@@ -344,7 +344,7 @@ describe("max_age", () => {
     const at = (auth_time: number) => ({
       authenticationContext: { auth_time },
     });
-    const request = { prompt: [], maxAge: 300, acrValues: [] };
+    const request = { prompt: [], maxAgeSeconds: 300, acrValues: [] };
     expect(
       satisfiesAuthenticationRequest(request, at(now / 1000 + 60), now),
     ).toBe(true);
@@ -432,7 +432,7 @@ describe("max_age", () => {
     );
     expect(authenticateUser.mock.calls[0]?.[1]).toStrictEqual({
       prompt: [],
-      maxAge: 600,
+      maxAgeSeconds: 600,
       acrValues: [],
       ...VALIDATED_REQUEST,
     });
@@ -793,17 +793,25 @@ describe("satisfiesAuthenticationRequest", () => {
 
   it("accepts an auth_time exactly max_age old and refuses one a second older", () => {
     expect(
-      satisfiesAuthenticationRequest(request({ maxAge: 60 }), at(60), now),
+      satisfiesAuthenticationRequest(
+        request({ maxAgeSeconds: 60 }),
+        at(60),
+        now,
+      ),
     ).toBe(true);
     expect(
-      satisfiesAuthenticationRequest(request({ maxAge: 60 }), at(61), now),
+      satisfiesAuthenticationRequest(
+        request({ maxAgeSeconds: 60 }),
+        at(61),
+        now,
+      ),
     ).toBe(false);
   });
 
   it("refuses a non-numeric auth_time under max_age", () => {
     expect(
       satisfiesAuthenticationRequest(
-        request({ maxAge: 60 }),
+        request({ maxAgeSeconds: 60 }),
         {
           authenticationContext: {
             auth_time: Number.NaN,
@@ -827,7 +835,7 @@ describe("satisfiesAuthenticationRequest", () => {
 
   it("refuses max_age without any authentication context", () => {
     expect(
-      satisfiesAuthenticationRequest(request({ maxAge: 5 }), {}, now),
+      satisfiesAuthenticationRequest(request({ maxAgeSeconds: 5 }), {}, now),
     ).toBe(false);
   });
 });

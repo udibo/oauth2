@@ -302,7 +302,7 @@ async function createState(
     client: Client;
     user: DevIdpUser;
   }>({
-    accessTokenLifetime: config.accessTokenLifetime,
+    accessTokenLifetimeSeconds: config.accessTokenLifetime,
   });
   const issuing = {
     clientService,

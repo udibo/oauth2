@@ -39,14 +39,14 @@ type PasswordCredential struct {
 	Params *PasswordParams `json:"params,omitempty"`
 }
 
-// PasswordHasher mints the reference PBKDF2 format. MaxIterations can
+// PBKDF2PasswordHasher mints the reference PBKDF2 format. MaxIterations can
 // bound the work spent on stored credentials. It defaults to ten million.
 // At most GOMAXPROCS hashes run at once in a process; the rest wait their
 // turn or give up when their context ends, so a burst of sign-ins cannot
 // take every CPU.
-type PasswordHasher struct{ Iterations, MaxIterations int }
+type PBKDF2PasswordHasher struct{ Iterations, MaxIterations int }
 
-func (h PasswordHasher) limits() (int, int, error) {
+func (h PBKDF2PasswordHasher) limits() (int, int, error) {
 	n, limit := h.Iterations, h.MaxIterations
 	if n == 0 {
 		n = DefaultPasswordIterations
@@ -61,7 +61,7 @@ func (h PasswordHasher) limits() (int, int, error) {
 }
 
 // NewPasswordSalt generates a lowercase hexadecimal salt. A zero size
-// selects 16 random bytes, the size used by PasswordHasher.
+// selects 16 random bytes, the size used by PBKDF2PasswordHasher.
 func NewPasswordSalt(size int) (string, error) {
 	if size == 0 {
 		size = 16
@@ -107,7 +107,7 @@ func spendRemainingPasswordWork(ctx context.Context, password string, current, c
 
 // Hash returns a new credential for password with a random salt. Its second
 // derivation gives unknown-account sign-in the same work budget as Verify.
-func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
+func (h PBKDF2PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
 	var c PasswordCredential
 	if err := ctx.Err(); err != nil {
 		return c, err
@@ -135,7 +135,7 @@ func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCred
 
 // Verify checks password against c in constant time, then fills a lower stored
 // work factor to the same two-derivation budget Hash spends.
-func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordCredential) (bool, error) {
+func (h PBKDF2PasswordHasher) Verify(ctx context.Context, password string, c PasswordCredential) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -173,7 +173,7 @@ func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordC
 
 // NeedsRehash reports whether c uses weaker parameters than this hasher and
 // should be replaced after a successful sign-in.
-func (h PasswordHasher) NeedsRehash(c PasswordCredential) bool {
+func (h PBKDF2PasswordHasher) NeedsRehash(c PasswordCredential) bool {
 	n, _, err := h.limits()
 	if err != nil {
 		return true

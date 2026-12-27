@@ -27,5 +27,7 @@ final readonly class RefreshToken
         public ?\DateTimeImmutable $familyCreatedAt = null,
         /** Store-assigned time of a successful rotation, absent for other revocations. */
         public ?\DateTimeImmutable $rotatedAt = null,
+        /** Original refresh grant when different from the access scope. */
+        public ?Scope $refreshScope = null,
     ) {}
 }

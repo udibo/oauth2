@@ -22,7 +22,7 @@ func TestDirectory(t *testing.T) {
 	grants := []oauth2.GrantType{"client_credentials"}
 	web := oauth2.RegisteredClient{Client: client("web"), Owner: u, GrantTypes: grants}
 	public := oauth2.RegisteredClient{Client: client("public"), Public: true}
-	d, err := oauthtest.NewDirectory(t.Context(), []oauthtest.UserFixture{{User: u, Username: u.username, Password: "password"}}, []oauthtest.ClientFixture{{Registration: web, Secret: "key"}, {Registration: public}}, identity.PasswordHasher{Iterations: 1000})
+	d, err := oauthtest.NewDirectory(t.Context(), []oauthtest.UserFixture{{User: u, Username: u.username, Password: "password"}}, []oauthtest.ClientFixture{{Registration: web, Secret: "key"}, {Registration: public}}, identity.PBKDF2PasswordHasher{Iterations: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestDirectoryRejectsInvalidRegistration(t *testing.T) {
 		{"empty client ID", client(""), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := oauthtest.NewDirectory(t.Context(), []oauthtest.UserFixture{{User: u}}, []oauthtest.ClientFixture{{Registration: oauth2.RegisteredClient{Client: tc.client, Owner: tc.owner, Public: true}}}, identity.PasswordHasher{Iterations: 1000})
+			d, err := oauthtest.NewDirectory(t.Context(), []oauthtest.UserFixture{{User: u}}, []oauthtest.ClientFixture{{Registration: oauth2.RegisteredClient{Client: tc.client, Owner: tc.owner, Public: true}}}, identity.PBKDF2PasswordHasher{Iterations: 1000})
 			if err == nil || d != nil {
 				t.Fatal("accepted invalid registration")
 			}

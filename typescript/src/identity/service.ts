@@ -1867,7 +1867,7 @@ export class IdentityService<U extends IdentityUser> {
       failures: status.failures,
       locked: true,
       justLocked: true,
-      lockedUntil: status.lockedUntil,
+      lockedUntilMs: status.lockedUntilMs,
     });
   }
 
@@ -1882,7 +1882,7 @@ export class IdentityService<U extends IdentityUser> {
       userId,
       identifier,
       failures: result.failures,
-      lockedUntil: result.lockedUntil,
+      lockedUntilMs: result.lockedUntilMs,
       enforced: this.#enforce,
     });
   }
@@ -1929,7 +1929,7 @@ export class IdentityService<U extends IdentityUser> {
     tokens: TokenFlowService,
     request: TokenDeliveryRequest,
   ): Promise<void> {
-    const { token, expiresAt } = await tokens.create({
+    const { token, expiresAtMs: expiresAt } = await tokens.create({
       purpose: DELIVERY_PURPOSES[request.hook],
       subject: request.subject,
       data:
@@ -2049,7 +2049,13 @@ export class IdentityService<U extends IdentityUser> {
     const url = this.#baseUrl
       ? withBinding(URL_BUILDERS[hook](this.#baseUrl, token), binding)
       : undefined;
-    const message: DeliveryMessage = { to, url, token, subject, expiresAt };
+    const message: DeliveryMessage = {
+      to,
+      url,
+      token,
+      subject,
+      expiresAtMs: expiresAt,
+    };
     if (binding !== undefined) message.binding = binding;
     await this.#trapDeliveryFailure(
       hook,
@@ -2072,7 +2078,7 @@ export class IdentityService<U extends IdentityUser> {
     if (!send) return;
     await this.#trapDeliveryFailure(
       "sendSignInCode",
-      () => send.call(delivery, { to, code, subject, expiresAt }),
+      () => send.call(delivery, { to, code, subject, expiresAtMs: expiresAt }),
       async () => {
         await this.#otp?.invalidateCode(codeId);
       },

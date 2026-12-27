@@ -30,15 +30,15 @@ func newLockHarness(t *testing.T, o identity.MemoryLockoutOptions) *lockHarness 
 	return &lockHarness{clock, store}
 }
 
-func (h *lockHarness) lockout(max int, d time.Duration) identity.AccountLockout {
+func (h *lockHarness) lockout(max int, d time.Duration) identity.DefaultAccountLockout {
 	return h.over(h.store, max, d)
 }
 
-func (h *lockHarness) over(store identity.LockoutStore, max int, d time.Duration) identity.AccountLockout {
-	return identity.AccountLockout{Store: store, Clock: h.clock.Now, MaxAttempts: max, Duration: d}
+func (h *lockHarness) over(store identity.LockoutStore, max int, d time.Duration) identity.DefaultAccountLockout {
+	return identity.DefaultAccountLockout{Store: store, Clock: h.clock.Now, MaxAttempts: max, Duration: d}
 }
 
-func reserve(t *testing.T, l identity.AccountLockout, user string) identity.LockoutStatus {
+func reserve(t *testing.T, l identity.DefaultAccountLockout, user string) identity.LockoutStatus {
 	t.Helper()
 	r, err := l.ReserveAttempt(context.Background(), user)
 	if err != nil {
@@ -47,7 +47,7 @@ func reserve(t *testing.T, l identity.AccountLockout, user string) identity.Lock
 	return r
 }
 
-func lockStatus(t *testing.T, l identity.AccountLockout, user string) identity.LockoutStatus {
+func lockStatus(t *testing.T, l identity.DefaultAccountLockout, user string) identity.LockoutStatus {
 	t.Helper()
 	r, err := l.Status(context.Background(), user)
 	if err != nil {
@@ -274,7 +274,7 @@ func TestMemoryLockoutStoreSetTimesNewRecordFromItsClock(t *testing.T) {
 
 func TestLockoutRefusesInvalidConfiguration(t *testing.T) {
 	h := newLockHarness(t, identity.MemoryLockoutOptions{})
-	for _, l := range []identity.AccountLockout{
+	for _, l := range []identity.DefaultAccountLockout{
 		{Clock: h.clock.Now},
 		{Store: h.store},
 		{Store: h.store, Clock: h.clock.Now, MaxAttempts: -1},

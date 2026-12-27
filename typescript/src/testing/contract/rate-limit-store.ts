@@ -85,7 +85,7 @@ export function runRateLimitStoreContractTests(
         const result = await store.increment(KEY, WINDOW_MS, now);
         expect(result.count).toStrictEqual(1);
         expect(
-          Math.abs(result.resetAt - (now + WINDOW_MS)),
+          Math.abs(result.resetAtMs - (now + WINDOW_MS)),
         ).toBeLessThanOrEqual(tolerance);
       });
 
@@ -95,19 +95,19 @@ export function runRateLimitStoreContractTests(
         const third = await store.increment(KEY, WINDOW_MS, now + 20);
         expect([second.count, third.count]).toStrictEqual([2, 3]);
         expect(
-          [second.resetAt, third.resetAt],
+          [second.resetAtMs, third.resetAtMs],
           "a fixed window ends when it ends — hits inside it must not push " +
             "the reset out",
-        ).toStrictEqual([first.resetAt, first.resetAt]);
+        ).toStrictEqual([first.resetAtMs, first.resetAtMs]);
       });
 
       it("opens a fresh window once the previous one has lapsed [contract:rate-limit-store/increment/opens-fresh-window-once-previous]", async () => {
         const first = await store.increment(KEY, WINDOW_MS, now);
-        const after = first.resetAt + 1;
+        const after = first.resetAtMs + 1;
         const result = await store.increment(KEY, WINDOW_MS, after);
         expect(result.count).toStrictEqual(1);
         expect(
-          Math.abs(result.resetAt - (after + WINDOW_MS)),
+          Math.abs(result.resetAtMs - (after + WINDOW_MS)),
         ).toBeLessThanOrEqual(tolerance);
       });
 
@@ -143,7 +143,7 @@ export function runRateLimitStoreContractTests(
         const result = await store.increment(KEY, WINDOW_MS, now);
         expect(result.count).toStrictEqual(1);
         expect(
-          Math.abs(result.resetAt - (now + WINDOW_MS)),
+          Math.abs(result.resetAtMs - (now + WINDOW_MS)),
         ).toBeLessThanOrEqual(tolerance);
       });
 

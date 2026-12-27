@@ -8,9 +8,9 @@ import com.udibo.oauth2.identity.IdentityUserStore;
  * What the {@link IdentityUserStoreContract} drives: an empty store plus the application-owned
  * helpers that seed and inspect it. Build a fresh one for each test.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public interface IdentityUserStoreFixture<U extends IdentityUser> {
+public interface IdentityUserStoreFixture<TUser extends IdentityUser> {
   /** A step of {@link IdentityUserStore#resetCredential} that {@link #failNextReset} can break. */
   enum ResetStep {
     /** Writing the new credential. */
@@ -26,7 +26,7 @@ public interface IdentityUserStoreFixture<U extends IdentityUser> {
    *
    * @return the store
    */
-  IdentityUserStore<U> store();
+  IdentityUserStore<TUser> store();
 
   /**
    * A valid, application-shaped user id that is absent from the store.

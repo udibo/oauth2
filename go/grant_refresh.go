@@ -64,6 +64,11 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 		return nil, oauthFailure("invalid_grant")
 	}
 	sub := old.GrantSubject
+	sub.Client = c.Registration.Client
+	if old.Refresh.Scope.Present() {
+		sub.Scope = old.Refresh.Scope
+	}
+	familyScope := sub.Scope
 	if r.Form.Has("scope") {
 		subset, err := r.RequestedScope()
 		if err != nil {
@@ -81,8 +86,18 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 	if err := checkBoundResource(enabled, r.Form, old.Resource); err != nil {
 		return nil, err
 	}
+	approved, err := approvedBoundScope(ctx, s.Policy, sub)
+	if err != nil {
+		return nil, err
+	}
+	if r.supported.Present() && !r.supported.Contains(approved) {
+		return nil, oauthFailure("invalid_scope")
+	}
+	sub.Scope = approved
+	previous := *old.Refresh
+	previous.Scope = familyScope
 	req := AccessTokenRequest{GrantSubject: sub, Resource: old.Resource, Authentication: copyAuth(old.Authentication), Actor: old.Actor, Confirmation: r.Confirmation}
-	next, err := s.GenerateToken(ctx, req, TokenGenerationOptions{PreviousRefresh: old.Refresh, AllowRefresh: true})
+	next, err := s.GenerateToken(ctx, req, TokenGenerationOptions{PreviousRefresh: &previous, AllowRefresh: true})
 	if err != nil {
 		return nil, err
 	}

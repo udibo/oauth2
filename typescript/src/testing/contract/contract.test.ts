@@ -192,7 +192,8 @@ runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
 
 runTokenPolicyContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "defaultTokenPolicy satisfies TokenPolicy contract",
-  makePolicy: () => defaultTokenPolicy({ refreshTokenMaxLifetime: 30 * 86400 }),
+  makePolicy: () =>
+    defaultTokenPolicy({ refreshTokenMaxLifetimeSeconds: 30 * 86400 }),
 });
 
 runTokenGeneratorContractTests<{ client: TestClient; user: TestUser }>({
@@ -440,7 +441,7 @@ class SharedAuthRequestStorage implements AuthRequestStorage {
   clear(): void {
     const cutoff = Date.now() - SharedAuthRequestStorage.TTL_MS;
     for (const [state, record] of this.#records) {
-      if (record.createdAt < cutoff) this.#records.delete(state);
+      if (record.createdAtMs < cutoff) this.#records.delete(state);
     }
   }
 }

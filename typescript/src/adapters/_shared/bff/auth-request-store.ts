@@ -249,7 +249,7 @@ export class PendingSignIns<C> {
       .sort(
         ([stateA, a], [stateB, b]) =>
           Number(stateB === keep) - Number(stateA === keep) ||
-          b.createdAt - a.createdAt,
+          b.createdAtMs - a.createdAtMs,
       )
       .slice(0, this.#maxPending);
 

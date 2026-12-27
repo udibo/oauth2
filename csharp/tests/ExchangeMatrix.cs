@@ -126,6 +126,72 @@ public sealed class ExchangeMatrix
         Assert.Equal(outcome == "access-lost" ? ErrorCode.ServerError : ErrorCode.InvalidGrant, refusal.Code);
         Assert.Null(await inner.GetTokenAsync("access", ct).ConfigureAwait(true));
     }
+    [Fact]
+    public async Task NarrowRefreshRetainsFamilyScopeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var people = new MemoryUserService<User>();
+        var user = new User("person");
+        people.Register(user, "alice", new("password"));
+        var client = new Client("client");
+        var clients = new MemoryClientService<Client, User>(people);
+        clients.Register(client, new("secret"));
+        var codes = new MemoryAuthorizationCodeService<Client, User>(clients, people, clock);
+        var inner = new MemoryTokenStore<Client, User>(clients, people, clock, codes);
+        var endpoint = new Uri("https://issuer.example/token");
+        var server = new AuthorizationServer<Client, User>(new()
+        {
+            Services = new()
+            {
+                Clients = clients,
+                Tokens = inner,
+                Policy = new DefaultTokenPolicy<Client, User>(clock),
+                Generator = new OpaqueTokenGenerator<Client, User>(),
+                TokenEndpoint = endpoint
+            },
+            RefreshToken = new(),
+            Clock = clock
+        });
+        var token = new Token<Client, User>(new("initial"), client, user) { Scope = Scope.Parse("read write") };
+        await inner.SaveRefreshTokenAsync(new(token, new("renew")) { FamilyId = "family", FamilyCreatedAt = clock.GetUtcNow() }, ct).ConfigureAwait(true);
+        async Task<JsonElement> RotateAsync(string value, string suffix)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = new StringContent($"grant_type=refresh_token&refresh_token={Uri.EscapeDataString(value)}{suffix}", Encoding.UTF8, "application/x-www-form-urlencoded")
+            };
+            request.Headers.Add("Authorization", new BasicAuth("client", new("secret")).Encode().Expose());
+            using var response = await server.HandleTokenRequestAsync(request, ct).ConfigureAwait(true);
+            return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true));
+        }
+        var narrow = await RotateAsync("renew", "&scope=read").ConfigureAwait(true);
+        Assert.Equal("read", narrow.GetProperty("scope").GetString());
+        var next = narrow.GetProperty("refresh_token").GetString()!;
+        var stored = await inner.GetRefreshTokenAsync(next, ct).ConfigureAwait(true);
+        Assert.Equal(token.Scope, stored!.RefreshScope);
+        Assert.Equal("read", stored.Token.Scope!.ToString());
+        async Task<string?> InspectScopeAsync(string value, string hint)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "/introspect"))
+            {
+                Content = new StringContent($"token={Uri.EscapeDataString(value)}&token_type_hint={hint}", Encoding.UTF8, "application/x-www-form-urlencoded")
+            };
+            request.Headers.Add("Authorization", new BasicAuth("client", new("secret")).Encode().Expose());
+            using var response = await server.HandleIntrospectionRequestAsync(request, ct).ConfigureAwait(true);
+            response.EnsureSuccessStatusCode();
+            var fields = JsonElement.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true));
+            Assert.True(fields.GetProperty("active").GetBoolean());
+            return fields.GetProperty("scope").GetString();
+        }
+        Assert.Equal("read write", await InspectScopeAsync(next, "refresh_token").ConfigureAwait(true));
+        Assert.Equal("read", await InspectScopeAsync(narrow.GetProperty("access_token").GetString()!, "access_token").ConfigureAwait(true));
+        var excess = await RotateAsync(next, "&scope=admin").ConfigureAwait(true);
+        Assert.Equal("invalid_scope", excess.GetProperty("error").GetString());
+        var full = await RotateAsync(next, "").ConfigureAwait(true);
+        Assert.Equal("read write", full.GetProperty("scope").GetString());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

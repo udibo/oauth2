@@ -149,7 +149,7 @@ async function exchangeWith(
   const storage = new MemoryAuthRequestStorage();
   await storage.set("s-1", {
     codeVerifier: new Secret("v".repeat(43)),
-    createdAt: NOW_MS,
+    createdAtMs: NOW_MS,
   });
   const client = clientFor(up, { authRequestStorage: storage, ...options });
   return await client.exchangeAuthorizationCode("code", "s-1");
@@ -244,7 +244,7 @@ describe("ID tokens from the token endpoint (OIDC Core §3.1.3.7)", () => {
     const storage = new MemoryAuthRequestStorage();
     await storage.set("s-1", {
       codeVerifier: new Secret("v".repeat(43)),
-      createdAt: NOW_MS,
+      createdAtMs: NOW_MS,
     });
     const client = clientFor(up, { authRequestStorage: storage });
     await client.exchangeAuthorizationCode("code", "s-1", {
@@ -377,7 +377,7 @@ describe("ID tokens from the token endpoint (OIDC Core §3.1.3.7)", () => {
     for (const state of ["s-1", "s-2", "s-3"]) {
       await storage.set(state, {
         codeVerifier: new Secret("v".repeat(43)),
-        createdAt: NOW_MS,
+        createdAtMs: NOW_MS,
       });
     }
     const client = clientFor(up, { authRequestStorage: storage });
@@ -395,7 +395,7 @@ describe("ID tokens from the token endpoint (OIDC Core §3.1.3.7)", () => {
     for (const state of ["s-1", "s-2", "s-3"]) {
       await storage.set(state, {
         codeVerifier: new Secret("v".repeat(43)),
-        createdAt: NOW_MS,
+        createdAtMs: NOW_MS,
       });
     }
     const client = clientFor(up, { authRequestStorage: storage });

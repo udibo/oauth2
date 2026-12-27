@@ -33,7 +33,7 @@ type users struct {
 	byID map[string]*userRow
 }
 
-func newUsers(ctx context.Context, hasher identity.CredentialHasher, seed map[*account]string) (*users, error) {
+func newUsers(ctx context.Context, hasher identity.PasswordHasher, seed map[*account]string) (*users, error) {
 	u := &users{byID: map[string]*userRow{}}
 	for a, password := range seed {
 		credential, err := hasher.Hash(ctx, password)

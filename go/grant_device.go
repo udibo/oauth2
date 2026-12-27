@@ -21,7 +21,7 @@ type DeviceAuthorizationStore interface {
 }
 
 // DeviceCodeGrant sends the user to the host's authenticated consent page.
-// Lifetime defaults to 30 minutes and Interval to five seconds.
+// Lifetime is required in positive whole seconds. Interval defaults to five seconds.
 type DeviceCodeGrant struct {
 	GrantSettings
 	VerificationURI    string

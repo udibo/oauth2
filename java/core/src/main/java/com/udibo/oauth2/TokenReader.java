@@ -8,11 +8,11 @@ import org.jspecify.annotations.Nullable;
  * resource server answers with {@code invalid_token}; exceptions are for transport failures and
  * misconfiguration.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
 @FunctionalInterface
-public interface TokenReader<C extends Client, U extends User> {
+public interface TokenReader<TClient extends Client, TUser extends User> {
   /**
    * Validates an access token.
    *
@@ -21,5 +21,5 @@ public interface TokenReader<C extends Client, U extends User> {
    * @throws InterruptedException when the thread is interrupted
    * @throws Exception when the reader cannot reach what it validates against
    */
-  @Nullable Token<C, U> getToken(String accessToken) throws Exception;
+  @Nullable Token<TClient, TUser> getToken(String accessToken) throws Exception;
 }

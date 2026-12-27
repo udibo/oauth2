@@ -44,14 +44,15 @@ import org.junit.jupiter.api.Test;
  * as {@code MemoryTokenStore} under its one lock, answers {@code false} from {@link
  * #rotateAwaitsBarrier()}; the suite then runs those schedules as overlapping calls.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the store type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TStore> the store type
  */
 public interface TokenRotationContract<
-    C extends Client,
-    U extends User,
-    S extends AuthorizationCodeTokenStore<C, U> & RefreshTokenStore<C, U>> {
+    TClient extends Client,
+    TUser extends User,
+    TStore extends
+        AuthorizationCodeTokenStore<TClient, TUser> & RefreshTokenStore<TClient, TUser>> {
   /** Concurrent callers in the race cases. */
   int CONCURRENT_CALLERS = 8;
 
@@ -63,7 +64,7 @@ public interface TokenRotationContract<
    * @return the store under test
    * @throws Exception when it cannot be built
    */
-  S newStore(TokenRotationBarriers barriers) throws Exception;
+  TStore newStore(TokenRotationBarriers barriers) throws Exception;
 
   /**
    * A distinct client for {@code seq}.
@@ -71,7 +72,7 @@ public interface TokenRotationContract<
    * @param seq the sequence number
    * @return the client
    */
-  C client(int seq);
+  TClient client(int seq);
 
   /**
    * A distinct user for {@code seq}.
@@ -79,7 +80,7 @@ public interface TokenRotationContract<
    * @param seq the sequence number
    * @return the user
    */
-  U user(int seq);
+  TUser user(int seq);
 
   /**
    * Whether {@code rotate} calls the barrier. {@code true} by default.
@@ -127,7 +128,7 @@ public interface TokenRotationContract<
    * @return a new handle, or {@code null}
    * @throws Exception when it cannot be opened
    */
-  default @Nullable S openHandle(S store) throws Exception {
+  default @Nullable TStore openHandle(TStore store) throws Exception {
     return null;
   }
 
@@ -137,16 +138,16 @@ public interface TokenRotationContract<
    * @param handle the handle
    * @throws Exception when it cannot be closed
    */
-  default void closeHandle(S handle) throws Exception {}
+  default void closeHandle(TStore handle) throws Exception {}
 
   private Instant now() {
     return clock().instant();
   }
 
-  private RefreshToken<C, U> member(String familyId) {
+  private RefreshToken<TClient, TUser> member(String familyId) {
     Instant now = now();
     return RefreshToken.of(
-            Token.<C, U>builder(Secret.of(UUID.randomUUID().toString()), client(1))
+            Token.<TClient, TUser>builder(Secret.of(UUID.randomUUID().toString()), client(1))
                 .user(user(1))
                 .accessTokenExpiresAt(now.plusSeconds(60))
                 .build(),
@@ -155,15 +156,16 @@ public interface TokenRotationContract<
         .withFamily(familyId, now.minusSeconds(60));
   }
 
-  private RefreshToken<C, U> savedMember(S store, String familyId) throws Exception {
-    RefreshToken<C, U> token = member(familyId);
+  private RefreshToken<TClient, TUser> savedMember(TStore store, String familyId) throws Exception {
+    RefreshToken<TClient, TUser> token = member(familyId);
     store.saveRefreshToken(token);
     return token;
   }
 
-  private List<RefreshToken<C, U>> live(S store, List<RefreshToken<C, U>> tokens) throws Exception {
-    List<RefreshToken<C, U>> found = new ArrayList<>();
-    for (RefreshToken<C, U> token : tokens) {
+  private List<RefreshToken<TClient, TUser>> live(
+      TStore store, List<RefreshToken<TClient, TUser>> tokens) throws Exception {
+    List<RefreshToken<TClient, TUser>> found = new ArrayList<>();
+    for (RefreshToken<TClient, TUser> token : tokens) {
       if (store.getRefreshToken(token.refreshToken().expose()) != null
           || store.getToken(token.token().accessToken().expose()) != null) {
         found.add(token);
@@ -172,7 +174,7 @@ public interface TokenRotationContract<
     return found;
   }
 
-  private List<String> liveOf(S store, List<String> refreshTokens) throws Exception {
+  private List<String> liveOf(TStore store, List<String> refreshTokens) throws Exception {
     List<String> found = new ArrayList<>();
     for (String refreshToken : refreshTokens) {
       if (store.getRefreshToken(refreshToken) != null) {
@@ -195,19 +197,19 @@ public interface TokenRotationContract<
   /** Rotates {@code parent} into {@code next} while {@code during} runs, held when possible. */
   private <T extends @Nullable Object> List<Outcome<?>> whileRotating(
       HoldPoint barrier,
-      S store,
-      RefreshToken<C, U> parent,
-      RefreshToken<C, U> next,
+      TStore store,
+      RefreshToken<TClient, TUser> parent,
+      RefreshToken<TClient, TUser> next,
       java.util.concurrent.Callable<T> during)
       throws Exception {
     if (!rotateAwaitsBarrier()) {
-      CompletableFuture<@Nullable RefreshToken<C, U>> rotation =
+      CompletableFuture<@Nullable RefreshToken<TClient, TUser>> rotation =
           Races.start(() -> store.rotate(parent, next)).result();
       CompletableFuture<T> other = Races.start(during).result();
       return List.of(HoldPoint.settle(rotation), HoldPoint.settle(other));
     }
     Hold hold = barrier.arm();
-    CompletableFuture<@Nullable RefreshToken<C, U>> rotation =
+    CompletableFuture<@Nullable RefreshToken<TClient, TUser>> rotation =
         Races.start(() -> store.rotate(parent, next)).result();
     HoldPoint.untilHeld(hold, rotation, unheld());
     CompletableFuture<T> other = Races.start(during).result();
@@ -218,9 +220,9 @@ public interface TokenRotationContract<
 
   private void assertRevokedWhileRotating(
       List<Outcome<?>> outcomes,
-      S store,
-      RefreshToken<C, U> parent,
-      RefreshToken<C, U> next,
+      TStore store,
+      RefreshToken<TClient, TUser> parent,
+      RefreshToken<TClient, TUser> next,
       String message)
       throws Exception {
     Outcome<?> rotated = outcomes.get(0);
@@ -244,10 +246,10 @@ public interface TokenRotationContract<
       "Refuses to rotate a member of a family revoked before it began"
           + " [contract:token-rotation/refuses-rotate-member-family-revoked]")
   default void refusesARotationInARevokedFamily() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
     store.revokeFamily(family);
     assertNull(store.rotate(parent, next));
     assertEquals(
@@ -268,10 +270,10 @@ public interface TokenRotationContract<
           + " [contract:token-rotation/leaves-no-live-member-family]")
   default void revokingTheFamilyDuringARotationLeavesNoLiveMember() throws Exception {
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
     assertRevokedWhileRotating(
         whileRotating(barrier, store, parent, next, () -> store.revokeFamily(family)),
         store,
@@ -293,14 +295,14 @@ public interface TokenRotationContract<
           + " in flight [contract:token-rotation/leaves-no-live-member-code]")
   default void replayingTheCodeDuringARotationLeavesNoLiveMember() throws Exception {
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
     String code = "replayed-while-rotating";
-    RefreshToken<C, U> member = member(family);
-    RefreshToken<C, U> parent =
+    RefreshToken<TClient, TUser> member = member(family);
+    RefreshToken<TClient, TUser> parent =
         member.withToken(member.token().toBuilder().code(Secret.of(code)).build());
     store.saveRefreshToken(parent);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> next = member(family);
     assertRevokedWhileRotating(
         whileRotating(barrier, store, parent, next, () -> store.revokeCode(code, client(1), null)),
         store,
@@ -322,10 +324,10 @@ public interface TokenRotationContract<
           + " [contract:token-rotation/leaves-no-live-member-users]")
   default void revokingTheUserDuringARotationLeavesNoLiveMember() throws Exception {
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
     assertRevokedWhileRotating(
         whileRotating(barrier, store, parent, next, () -> store.revokeByUser(user(1).id())),
         store,
@@ -347,10 +349,10 @@ public interface TokenRotationContract<
           + " [contract:token-rotation/leaves-no-live-member-revoke]")
   default void revokingTheRotatedOutTokenDuringARotationLeavesNoLiveMember() throws Exception {
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
     String value = parent.refreshToken().expose();
     assertRevokedWhileRotating(
         whileRotating(
@@ -362,7 +364,8 @@ public interface TokenRotationContract<
               if (store.revoke(value, TokenTypeHint.REFRESH_TOKEN)) {
                 return true;
               }
-              @Nullable RefreshToken<C, U> tombstone = store.getRevokedRefreshToken(value);
+              @Nullable RefreshToken<TClient, TUser> tombstone =
+                  store.getRevokedRefreshToken(value);
               @Nullable String tombstoneFamily = tombstone == null ? null : tombstone.familyId();
               if (tombstone == null || tombstone.rotatedAt() == null || tombstoneFamily == null) {
                 return false;
@@ -388,10 +391,10 @@ public interface TokenRotationContract<
       "Revokes the successor of a rotation that committed before the family was revoked"
           + " [contract:token-rotation/revokes-successor-rotation-committed-before]")
   default void revokesACommittedSuccessor() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
     assertEquals(next.refreshToken().expose(), refreshValue(store.rotate(parent, next)));
     assertTrue(store.revokeFamily(family));
     assertEquals(List.of(), live(store, List.of(parent, next)));
@@ -407,20 +410,20 @@ public interface TokenRotationContract<
       "Gives concurrent rotations of one refresh token exactly one successor"
           + " [contract:token-rotation/gives-concurrent-rotations-refresh-token]")
   default void concurrentRotationsGiveOneSuccessor() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    List<RefreshToken<C, U>> successors = new ArrayList<>();
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    List<RefreshToken<TClient, TUser>> successors = new ArrayList<>();
     for (int i = 0; i < CONCURRENT_CALLERS; i++) {
       successors.add(member(family));
     }
-    List<@Nullable RefreshToken<C, U>> results =
+    List<@Nullable RefreshToken<TClient, TUser>> results =
         AuthRequestFixtures.race(CONCURRENT_CALLERS, i -> store.rotate(parent, successors.get(i)));
     assertEquals(
         1,
         AuthRequestFixtures.winners(results).size(),
         "rotate must claim its parent once, however many callers race");
-    List<RefreshToken<C, U>> all = new ArrayList<>(successors);
+    List<RefreshToken<TClient, TUser>> all = new ArrayList<>(successors);
     all.add(parent);
     assertEquals(1, live(store, all).size());
   }
@@ -437,11 +440,11 @@ public interface TokenRotationContract<
   default void refusesASecondRotationDuringAHeldOne() throws Exception {
     assumeTrue(rotateAwaitsBarrier(), "rotate cannot be held (rotateAwaitsBarrier() is false)");
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> first = member(family);
-    RefreshToken<C, U> second = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> first = member(family);
+    RefreshToken<TClient, TUser> second = member(family);
     List<Outcome<?>> outcomes =
         whileRotating(barrier, store, parent, first, () -> store.rotate(parent, second));
     assertNull(outcomes.get(0).failure());
@@ -475,17 +478,18 @@ public interface TokenRotationContract<
       "Answers a refresh that loses the claim to a concurrent one with invalid_grant, keeping the"
           + " winner's successor [contract:token-rotation/answers-refresh-loses-claim-concurrent]")
   default void aRefreshThatLosesTheClaimIsRefused() throws Exception {
-    S store = newStore(new HoldPoint());
-    RefreshToken<C, U> parent = savedMember(store, familyId());
+    TStore store = newStore(new HoldPoint());
+    RefreshToken<TClient, TUser> parent = savedMember(store, familyId());
     CompletableFuture<@Nullable Void> held = new CompletableFuture<>();
     CompletableFuture<@Nullable Void> release = new CompletableFuture<>();
     int[] rotations = {0};
-    Refresher<C, U> refresher =
+    Refresher<TClient, TUser> refresher =
         new Refresher<>(
             new ObservedRefreshTokenStore<>(store) {
               @Override
-              public @Nullable RefreshToken<C, U> rotate(
-                  RefreshToken<C, U> current, RefreshToken<C, U> next) throws Exception {
+              public @Nullable RefreshToken<TClient, TUser> rotate(
+                  RefreshToken<TClient, TUser> current, RefreshToken<TClient, TUser> next)
+                  throws Exception {
                 boolean first;
                 synchronized (rotations) {
                   first = rotations[0]++ == 0;
@@ -499,11 +503,11 @@ public interface TokenRotationContract<
             },
             clock(),
             client(1));
-    CompletableFuture<IssuedToken<C, U>> first =
+    CompletableFuture<IssuedToken<TClient, TUser>> first =
         Races.start(() -> refresher.refresh(parent.refreshToken().expose())).result();
     HoldPoint.untilHeld(
         new Hold(held, release), first, "the refresh grant settled without calling rotate");
-    IssuedToken<C, U> second = refresher.refresh(parent.refreshToken().expose());
+    IssuedToken<TClient, TUser> second = refresher.refresh(parent.refreshToken().expose());
     release.complete(null);
     assertInvalidGrant(HoldPoint.settle(first).failure());
     assertEquals(
@@ -529,19 +533,19 @@ public interface TokenRotationContract<
   default void aReplayDuringAHeldRotationIsRefusedWithoutRevoking() throws Exception {
     assumeTrue(rotateAwaitsBarrier(), "rotate cannot be held (rotateAwaitsBarrier() is false)");
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
-    RefreshToken<C, U> parent = savedMember(store, familyId());
-    Refresher<C, U> refresher = new Refresher<>(store, clock(), client(1));
+    TStore store = newStore(barrier);
+    RefreshToken<TClient, TUser> parent = savedMember(store, familyId());
+    Refresher<TClient, TUser> refresher = new Refresher<>(store, clock(), client(1));
     Hold hold = barrier.arm();
-    CompletableFuture<IssuedToken<C, U>> first =
+    CompletableFuture<IssuedToken<TClient, TUser>> first =
         Races.start(() -> refresher.refresh(parent.refreshToken().expose())).result();
     HoldPoint.untilHeld(hold, first, unheld());
-    CompletableFuture<IssuedToken<C, U>> replay =
+    CompletableFuture<IssuedToken<TClient, TUser>> replay =
         Races.start(() -> refresher.refresh(parent.refreshToken().expose())).result();
     HoldPoint.settledWithin(replay, blockedAfter());
     hold.open();
-    Outcome<IssuedToken<C, U>> firstOutcome = HoldPoint.settle(first);
-    Outcome<IssuedToken<C, U>> replayOutcome = HoldPoint.settle(replay);
+    Outcome<IssuedToken<TClient, TUser>> firstOutcome = HoldPoint.settle(first);
+    Outcome<IssuedToken<TClient, TUser>> replayOutcome = HoldPoint.settle(replay);
     assertNull(firstOutcome.failure(), "the held refresh failed: " + firstOutcome.failure());
     assertInvalidGrant(replayOutcome.failure());
     assertEquals(
@@ -550,7 +554,7 @@ public interface TokenRotationContract<
         "a replay inside the claim-to-insert gap found no live successor and was taken for theft");
     List<String> candidates = new ArrayList<>(refresher.issued);
     candidates.add(0, parent.refreshToken().expose());
-    IssuedToken<C, U> won = firstOutcome.value();
+    IssuedToken<TClient, TUser> won = firstOutcome.value();
     assertNotNull(won);
     assertEquals(List.of(refreshOf(won)), liveOf(store, candidates));
   }
@@ -566,27 +570,27 @@ public interface TokenRotationContract<
           + " [contract:token-rotation/does-not-hold-rotation-another]")
   default void aHeldRotationDoesNotBlockAnotherFamily() throws Exception {
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
     String otherFamily = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
-    RefreshToken<C, U> otherParent = savedMember(store, otherFamily);
-    RefreshToken<C, U> otherNext = member(otherFamily);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
+    RefreshToken<TClient, TUser> otherParent = savedMember(store, otherFamily);
+    RefreshToken<TClient, TUser> otherNext = member(otherFamily);
     if (!rotateAwaitsBarrier()) {
-      CompletableFuture<@Nullable RefreshToken<C, U>> a =
+      CompletableFuture<@Nullable RefreshToken<TClient, TUser>> a =
           Races.start(() -> store.rotate(parent, next)).result();
-      CompletableFuture<@Nullable RefreshToken<C, U>> b =
+      CompletableFuture<@Nullable RefreshToken<TClient, TUser>> b =
           Races.start(() -> store.rotate(otherParent, otherNext)).result();
       assertEquals(next.refreshToken().expose(), refreshValue(HoldPoint.settle(a).value()));
       assertEquals(otherNext.refreshToken().expose(), refreshValue(HoldPoint.settle(b).value()));
       return;
     }
     Hold hold = barrier.arm();
-    CompletableFuture<@Nullable RefreshToken<C, U>> rotation =
+    CompletableFuture<@Nullable RefreshToken<TClient, TUser>> rotation =
         Races.start(() -> store.rotate(parent, next)).result();
     HoldPoint.untilHeld(hold, rotation, unheld());
-    CompletableFuture<@Nullable RefreshToken<C, U>> other =
+    CompletableFuture<@Nullable RefreshToken<TClient, TUser>> other =
         Races.start(() -> store.rotate(otherParent, otherNext)).result();
     boolean settled = HoldPoint.settledWithin(other, Duration.ofSeconds(5));
     hold.open();
@@ -606,7 +610,8 @@ public interface TokenRotationContract<
    * @param member a valid successor
    * @return the unpersistable successor, or {@code null}
    */
-  default @Nullable RefreshToken<C, U> unpersistable(RefreshToken<C, U> member) {
+  default @Nullable RefreshToken<TClient, TUser> unpersistable(
+      RefreshToken<TClient, TUser> member) {
     return null;
   }
 
@@ -620,15 +625,15 @@ public interface TokenRotationContract<
       "Leaves the parent live and persists nothing when the successor cannot be persisted"
           + " [contract:token-rotation/leaves-parent-live-persists-nothing]")
   default void aFailedPersistLeavesTheParentLive() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> unpersistable = unpersistable(member(family));
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> unpersistable = unpersistable(member(family));
     if (unpersistable == null) {
       abort("no unpersistable successor (unpersistable() answers null)");
       return;
     }
-    Outcome<@Nullable RefreshToken<C, U>> outcome =
+    Outcome<@Nullable RefreshToken<TClient, TUser>> outcome =
         HoldPoint.settle(Races.start(() -> store.rotate(parent, unpersistable)).result());
     if (!outcome.failed()) {
       assertNull(outcome.value());
@@ -637,7 +642,7 @@ public interface TokenRotationContract<
         store.getRefreshToken(parent.refreshToken().expose()),
         "a failed rotation must not spend its parent");
     assertNull(store.getToken(unpersistable.token().accessToken().expose()));
-    RefreshToken<C, U> retry = member(family);
+    RefreshToken<TClient, TUser> retry = member(family);
     assertEquals(retry.refreshToken().expose(), refreshValue(store.rotate(parent, retry)));
   }
 
@@ -653,16 +658,16 @@ public interface TokenRotationContract<
   default void aFailedInsertRollsTheClaimBack() throws Exception {
     assumeTrue(rotateAwaitsBarrier(), "rotate cannot be held (rotateAwaitsBarrier() is false)");
     HoldPoint barrier = new HoldPoint();
-    S store = newStore(barrier);
+    TStore store = newStore(barrier);
     String family = familyId();
-    RefreshToken<C, U> parent = savedMember(store, family);
-    RefreshToken<C, U> next = member(family);
+    RefreshToken<TClient, TUser> parent = savedMember(store, family);
+    RefreshToken<TClient, TUser> next = member(family);
     Hold hold = barrier.arm();
-    CompletableFuture<@Nullable RefreshToken<C, U>> rotation =
+    CompletableFuture<@Nullable RefreshToken<TClient, TUser>> rotation =
         Races.start(() -> store.rotate(parent, next)).result();
     HoldPoint.untilHeld(hold, rotation, unheld());
     hold.fail(new IllegalStateException("forced insert failure"));
-    Outcome<@Nullable RefreshToken<C, U>> outcome = HoldPoint.settle(rotation);
+    Outcome<@Nullable RefreshToken<TClient, TUser>> outcome = HoldPoint.settle(rotation);
     if (!outcome.failed()) {
       assertNull(outcome.value());
     }
@@ -671,15 +676,15 @@ public interface TokenRotationContract<
         "the claim and the insert are one step: a failed insert must leave the parent live");
     assertEquals(List.of(), live(store, List.of(next)));
     assertNull(store.getRevokedRefreshToken(next.refreshToken().expose()));
-    RefreshToken<C, U> retry = member(family);
+    RefreshToken<TClient, TUser> retry = member(family);
     assertEquals(
         retry.refreshToken().expose(),
         refreshValue(store.rotate(parent, retry)),
         "a failed rotation must release the family");
   }
 
-  private S openOrAbort(S store) throws Exception {
-    S handle = openHandle(store);
+  private TStore openOrAbort(TStore store) throws Exception {
+    TStore handle = openHandle(store);
     if (handle == null) {
       abort("no openHandle: cross-worker rotation is not covered");
       throw new AssertionError("unreachable");
@@ -697,18 +702,18 @@ public interface TokenRotationContract<
       "independent handles: rotates a refresh token saved through one handle after that handle"
           + " closes [contract:token-rotation/independent-handles/rotates-token-after-writer-closes]")
   default void rotatesAcrossHandles() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     String family = familyId();
-    RefreshToken<C, U> parent = member(family);
-    S writer = openOrAbort(store);
+    RefreshToken<TClient, TUser> parent = member(family);
+    TStore writer = openOrAbort(store);
     try {
       writer.saveRefreshToken(parent);
     } finally {
       closeHandle(writer);
     }
-    RefreshToken<C, U> successor = member(family);
-    S reader = openOrAbort(store);
-    RefreshToken<C, U> rotated;
+    RefreshToken<TClient, TUser> successor = member(family);
+    TStore reader = openOrAbort(store);
+    RefreshToken<TClient, TUser> rotated;
     try {
       rotated = reader.rotate(parent, successor);
     } finally {
@@ -735,23 +740,23 @@ public interface TokenRotationContract<
           + " handles rotating it at once"
           + " [contract:token-rotation/independent-handles/one-successor-n-handles]")
   default void oneSuccessorAcrossHandles() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     String family = familyId();
-    RefreshToken<C, U> parent = member(family);
-    S writer = openOrAbort(store);
+    RefreshToken<TClient, TUser> parent = member(family);
+    TStore writer = openOrAbort(store);
     try {
       writer.saveRefreshToken(parent);
     } finally {
       closeHandle(writer);
     }
-    List<RefreshToken<C, U>> successors = new ArrayList<>();
-    List<S> handles = new ArrayList<>();
+    List<RefreshToken<TClient, TUser>> successors = new ArrayList<>();
+    List<TStore> handles = new ArrayList<>();
     try {
       for (int i = 0; i < CONCURRENT_CALLERS; i++) {
         successors.add(member(family));
         handles.add(openOrAbort(store));
       }
-      List<@Nullable RefreshToken<C, U>> results =
+      List<@Nullable RefreshToken<TClient, TUser>> results =
           AuthRequestFixtures.race(
               CONCURRENT_CALLERS, i -> handles.get(i).rotate(parent, successors.get(i)));
       assertEquals(
@@ -760,11 +765,11 @@ public interface TokenRotationContract<
           "workers with their own connections rotating one refresh token at once must not each"
               + " mint a successor");
     } finally {
-      for (S handle : handles) {
+      for (TStore handle : handles) {
         closeHandle(handle);
       }
     }
-    List<RefreshToken<C, U>> all = new ArrayList<>(successors);
+    List<RefreshToken<TClient, TUser>> all = new ArrayList<>(successors);
     all.add(parent);
     assertEquals(1, live(store, all).size());
   }
@@ -781,7 +786,7 @@ public interface TokenRotationContract<
           + " workers is not covered (no openHandle)"
           + " [contract:token-rotation/independent-handles-not-covered]")
   default void independentHandlesNotCovered() throws Exception {
-    S store = newStore(new HoldPoint());
+    TStore store = newStore(new HoldPoint());
     org.junit.jupiter.api.Assumptions.assumeFalse(openHandle(store) != null, "openHandle given");
     abort("not run across independent handles: no openHandle");
   }

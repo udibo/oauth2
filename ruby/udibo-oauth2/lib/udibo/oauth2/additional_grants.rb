@@ -17,7 +17,7 @@ module Udibo
         data = { client: client, scope: scope }
         record = DeviceAuthorization.new(client: client, scope: scope,
                                          device_code: @devices.generate_device_code(**data),
-                                         user_code: @devices.generate_user_code(**data), interval: @devices.interval,
+                                         user_code: @devices.generate_user_code(**data), interval: @devices.interval_seconds,
                                          expires_at: @devices.expires_at(**data))
         response = HttpBoundary.json({ "device_code" => record.device_code.expose, "user_code" => record.user_code.expose,
                                        "verification_uri" => @verification_uri, "interval" => record.interval,

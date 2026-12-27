@@ -29,7 +29,7 @@ export class ManyCodeOtpStore implements OtpStore {
       if (
         !latest ||
         this.#fault === "find-active-by-insertion" ||
-        record.createdAt >= latest.createdAt
+        record.createdAtMs >= latest.createdAtMs
       ) {
         latest = record;
       }
@@ -63,8 +63,8 @@ export class ManyCodeOtpStore implements OtpStore {
         const retires =
           this.#fault === "consume-retires-newer" ||
           (this.#fault === "consume-retires-newer-in-other-pairs" && !samePair
-            ? other.createdAt >= record.createdAt
-            : other.createdAt <= record.createdAt);
+            ? other.createdAtMs >= record.createdAtMs
+            : other.createdAtMs <= record.createdAtMs);
         if (retires) this.#active.delete(other.id);
       }
     }

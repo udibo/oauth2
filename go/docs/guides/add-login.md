@@ -213,7 +213,7 @@ func ExampleService() {
 
 What the service does for you:
 
-- **Hashing.** Passwords are hashed with PBKDF2-SHA-256 at the current work factor (`PasswordHasher`), and rehashed at sign-in when the stored one is older. Set `Passwords` to use another `CredentialHasher`.
+- **Hashing.** Passwords are hashed with PBKDF2-SHA-256 at the current work factor (`PBKDF2PasswordHasher`), and rehashed at sign-in when the stored one is older. Set `Passwords` to use another `PasswordHasher`.
 - **Timing.** A refused sign-in, and every reset, sign-in link and sign-in code request, takes at least `FailedSignInFloor` (250 ms by default), whether or not the account exists. An unknown address gets the same answer as a known one.
 - **Single-use links.** Reset and verification tokens are stored as hashes, expire (an hour for a reset by default), and are consumed once. A completed reset signs the user out everywhere through `ResetCredential`.
 - **Password policy.** `Policy` checks new passwords at sign-up and reset.
@@ -238,7 +238,7 @@ The authorization server asks you who is signed in through `AuthorizationCodeGra
 None of these is on by default: without `SignInLimiter` (or `RateLimiter`) and `Lockout`, the service puts no limit on password guesses. Configure both before sign-in is reachable from the internet.
 
 - `SignInLimiter` (or `RateLimiter` for every flow) counts attempts per identifier: ten per fifteen minutes by default. Use a `RateLimitStore` that every instance shares when you run more than one.
-- `Lockout` takes an `identity.AccountLockout` over a `LockoutStore`. It locks an account after ten failures by default, and `RequestAccountUnlock` mails the owner a link to unlock it early.
+- `Lockout` takes an `identity.DefaultAccountLockout` over a `LockoutStore`. It locks an account after ten failures by default, and `RequestAccountUnlock` mails the owner a link to unlock it early.
 - `LogOnly` records throttling and lockout decisions without enforcing them, so you can tune limits against real traffic first.
 
 ## Watch it: events

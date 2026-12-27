@@ -234,7 +234,7 @@ async function buildFixture(
     authorizationCodeService,
   });
 
-  const lifetimes = { accessTokenLifetime: 3600 };
+  const lifetimes = { accessTokenLifetimeSeconds: 3600 };
   const tokenPolicy: TokenPolicy<{ client: TestClient; user: TestUser }> = {
     ...defaultTokenPolicy(),
     accessTokenExpiresAt: (...args) =>
@@ -488,7 +488,7 @@ describe("HonoBff", () => {
   async function deadSession(bff: HonoBff): Promise<string> {
     return await createTestSession(bff, {
       refreshToken: "refresh-the-server-never-issued",
-      tokens: { accessTokenExpiresAt: Date.now() + 5_000 },
+      tokens: { accessTokenExpiresAtMs: Date.now() + 5_000 },
     });
   }
 
@@ -807,7 +807,7 @@ describe("HonoBff", () => {
         const cookie = await createTestSession(bff, {
           tokens: {
             ...sizedBundle(sizedTokens(ES256)),
-            accessTokenExpiresAt: 0,
+            accessTokenExpiresAtMs: 0,
           },
           refreshToken: "refresh-1",
         });
@@ -856,7 +856,7 @@ describe("HonoBff", () => {
       const bff = encryptedCookieBff();
       const signedIn = sizedTokens(ES256);
       const cookie = await createTestSession(bff, {
-        tokens: { ...sizedBundle(signedIn), accessTokenExpiresAt: 0 },
+        tokens: { ...sizedBundle(signedIn), accessTokenExpiresAtMs: 0 },
         refreshToken: "refresh-1",
         user: { name: "Alex Rivera" },
       });
@@ -1089,12 +1089,12 @@ describe("HonoBff", () => {
       const cookie = `${bff.cookieName}=${await bff.sessionStore.create({
         tokens: {
           accessToken: new Secret("session-token"),
-          accessTokenExpiresAt: null as unknown as number,
+          accessTokenExpiresAtMs: null as unknown as number,
           tokenType: "Bearer",
         },
         user: null,
-        createdAt: now,
-        updatedAt: now,
+        createdAtMs: now,
+        updatedAtMs: now,
       })}`;
       const res = await app.request("/auth/session", {
         headers: { cookie, ...CSRF },
@@ -1417,13 +1417,13 @@ describe("HonoBff", () => {
       const cookie = `${bff.cookieName}=${await bff.sessionStore.create({
         tokens: {
           accessToken: new Secret("session-token"),
-          accessTokenExpiresAt: null as unknown as number,
+          accessTokenExpiresAtMs: null as unknown as number,
           tokenType: "Bearer",
         },
         refreshToken: new Secret("unknown-refresh-token"),
         user: null,
-        createdAt: now,
-        updatedAt: now,
+        createdAtMs: now,
+        updatedAtMs: now,
       })}`;
       const before = await readTestSession(bff, cookie);
 
@@ -1633,7 +1633,7 @@ describe("HonoBff", () => {
 
     it("re-stamps the Max-Age when a refresh rotates the cookie, not only at the callback", async () => {
       const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       const bff = makeBff({
         refreshSkewSeconds: 60,
         sessionStore: new EncryptedCookieSessionStore({
@@ -1793,13 +1793,13 @@ describe("HonoBff", () => {
 
     it("never re-stamps the app's session cookie in shared mode (#726)", async () => {
       const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       const sharedStore = new MemorySessionStore();
       const now = Date.now();
       const appSessionId = await sharedStore.create({
         tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
-        createdAt: now,
-        updatedAt: now,
+        createdAtMs: now,
+        updatedAtMs: now,
       });
       const bff = makeBff({
         sessionStore: sharedStore,
@@ -1911,8 +1911,8 @@ describe("HonoBff", () => {
           idToken: Secret.optional(idToken),
         },
         refreshToken: new Secret("rt"),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
       });
     }
 
@@ -2045,8 +2045,8 @@ describe("HonoBff", () => {
       for (const _attempt of [1, 2]) {
         const cookie = await bff.sessionStore.create({
           tokens: { accessToken: new Secret("at"), tokenType: "Bearer" },
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+          createdAtMs: Date.now(),
+          updatedAtMs: Date.now(),
         });
         const res = await app.request("/auth/logout?return_to=/done", {
           method: "POST",
@@ -2101,8 +2101,8 @@ describe("HonoBff", () => {
     ): Promise<string> {
       return store.create({
         tokens: { accessToken: new Secret("at"), tokenType: "Bearer" },
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
         ...data,
       });
     }
@@ -3768,7 +3768,10 @@ describe("HonoBff", () => {
         it("refuses a sign-in whose recorded max_age comes back as text", async () => {
           const authRequestStorage = recordingAs(
             new MemoryAuthRequestStorageFactory(),
-            (record) => ({ ...record, maxAge: String(record.maxAge) }),
+            (record) => ({
+              ...record,
+              maxAgeSeconds: String(record.maxAgeSeconds),
+            }),
           );
           await expectRefused(
             await signInAcross(
@@ -3815,8 +3818,16 @@ describe("HonoBff", () => {
         ): MemoryAuthRequestStorageFactory {
           const storage = factory.forRequest(undefined as never);
           const set = storage.set.bind(storage);
-          storage.set = (state, { codeVerifier, returnTo, scope, createdAt }) =>
-            set(state, { codeVerifier, returnTo, scope, createdAt });
+          storage.set = (
+            state,
+            { codeVerifier, returnTo, scope, createdAtMs: createdAt },
+          ) =>
+            set(state, {
+              codeVerifier,
+              returnTo,
+              scope,
+              createdAtMs: createdAt,
+            });
           return factory;
         }
 
@@ -4441,7 +4452,7 @@ describe("HonoBff", () => {
 
       it("follows the session to the value a refresh rotates it to", async () => {
         const { tokenService } = fixture;
-        fixture.lifetimes.accessTokenLifetime = 1;
+        fixture.lifetimes.accessTokenLifetimeSeconds = 1;
         class RotatingStore extends LiveSessionStore {
           override async update(
             cookieValue: string,
@@ -4483,7 +4494,7 @@ describe("HonoBff", () => {
 
       it("drops the recorded session when a refresh rotates it to a value too long to record", async () => {
         const { tokenService } = fixture;
-        fixture.lifetimes.accessTokenLifetime = 1;
+        fixture.lifetimes.accessTokenLifetimeSeconds = 1;
         class LongRotatingStore extends LiveSessionStore {
           override async update(
             cookieValue: string,
@@ -5023,8 +5034,8 @@ describe("HonoBff", () => {
       const now = Date.now();
       const loginSessionId = await sharedStore.create({
         tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
-        createdAt: now,
-        updatedAt: now,
+        createdAtMs: now,
+        updatedAtMs: now,
       });
 
       const bff = makeBff({
@@ -5084,7 +5095,7 @@ describe("HonoBff", () => {
       expect(await res.json()).toStrictEqual({
         isAuthenticated: false,
         user: null,
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       });
       expect(res.headers.get("set-cookie")).toBe(null);
@@ -5103,7 +5114,7 @@ describe("HonoBff", () => {
       expect(Object.keys(session).sort()).toStrictEqual([
         "isAuthenticated",
         "logoutUrl",
-        "sessionExpiresIn",
+        "sessionExpiresInSeconds",
         "user",
       ]);
       expect(session.isAuthenticated).toBe(true);
@@ -5113,8 +5124,8 @@ describe("HonoBff", () => {
       });
       expect(session.logoutUrl).toBe("/auth/logout");
       assert(
-        session.sessionExpiresIn > 0,
-        `sessionExpiresIn was ${session.sessionExpiresIn}`,
+        session.sessionExpiresInSeconds > 0,
+        `sessionExpiresInSeconds was ${session.sessionExpiresInSeconds}`,
       );
     });
 
@@ -5132,7 +5143,11 @@ describe("HonoBff", () => {
         await app.request("/page", { headers: { cookie } })
       ).json();
 
-      expect(read).toStrictEqual(probed);
+      const { sessionExpiresIn, ...other } = probed;
+      expect(read).toStrictEqual({
+        ...other,
+        sessionExpiresInSeconds: sessionExpiresIn,
+      });
     });
 
     it("needs no CSRF header, because it never answers a browser directly", async () => {
@@ -5470,7 +5485,7 @@ describe("HonoBff", () => {
       store: MemorySessionStore;
     } {
       const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       const store = new MemorySessionStore();
       const bff = new HonoBff({
         ...memoryStores(),
@@ -5518,7 +5533,7 @@ describe("HonoBff", () => {
 
     it("refreshes at the origin resolveOrigin gives, so the issuer at that origin may sign the ID token", async () => {
       const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       const store = new MemorySessionStore();
       const options = {
         ...memoryStores(),
@@ -5938,8 +5953,8 @@ describe("HonoBff", () => {
       const now = Date.now();
       const appSessionId = await sharedStore.create({
         tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
-        createdAt: now,
-        updatedAt: now,
+        createdAtMs: now,
+        updatedAtMs: now,
       });
       const bff = makeBff({
         sessionStore: sharedStore,
@@ -6074,7 +6089,7 @@ describe("HonoBff", () => {
     async function expiringSession(bff: HonoBff): Promise<string> {
       return await createTestSession(bff, {
         refreshToken: "refresh-1",
-        tokens: { accessTokenExpiresAt: Date.now() + 5_000 },
+        tokens: { accessTokenExpiresAtMs: Date.now() + 5_000 },
       });
     }
 
@@ -6160,7 +6175,7 @@ describe("HonoBff", () => {
     });
 
     it("keeps a refreshed cookie on a scope check's 403", async () => {
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       const resourceServer = fixtureResourceServer();
       const bff = makeBff({
         resourceServer,
@@ -6254,7 +6269,7 @@ describe("HonoBff", () => {
           tokens: {
             ...session.tokens,
             accessToken: new Secret("peer-access-token"),
-            accessTokenExpiresAt: Date.now() + 60 * 60 * 1000,
+            accessTokenExpiresAtMs: Date.now() + 60 * 60 * 1000,
           },
           refreshToken: new Secret("peer-refresh-token"),
         });
@@ -6302,7 +6317,7 @@ describe("HonoBff", () => {
     beforeEach(async () => {
       reuse = vi.fn();
       fixture = await buildFixture({ onTokenReuse: reuse });
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       refreshExchanges = 0;
     });
 
@@ -6507,7 +6522,7 @@ describe("HonoBff", () => {
           onTokenReuse: reuse,
           replayGraceSeconds: 300,
         });
-        fixture.lifetimes.accessTokenLifetime = 30;
+        fixture.lifetimes.accessTokenLifetimeSeconds = 30;
       });
 
       function me(app: Hono, cookie: string): Promise<Response> {
@@ -6700,7 +6715,7 @@ describe("HonoBff", () => {
     beforeEach(async () => {
       reuse = vi.fn();
       fixture = await buildFixture({ onTokenReuse: reuse });
-      fixture.lifetimes.accessTokenLifetime = 1;
+      fixture.lifetimes.accessTokenLifetimeSeconds = 1;
       refreshExchanges = 0;
     });
 

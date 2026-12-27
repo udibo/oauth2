@@ -7,6 +7,15 @@ Read it when you upgrade from 0.104 or later; the
 [cross-language standard upgrade](upgrade-to-the-standard.md) covers 0.103
 and earlier.
 
+Before the final 0.x upgrade, copy `codemods/time-properties.mjs` from the
+new distribution into a directory with TypeScript 6 installed. Keep your
+app on its old dependencies so the compiler can identify the old names.
+Run `node time-properties.mjs path/to/tsconfig.json`, inspect the proposed
+edits, then repeat with `--write`. Numeric instants use `Ms` and durations
+in seconds use `Seconds`. Keep values and serialized keys unchanged. Check
+untyped fixtures, spreads and custom storage manually. For example, map
+the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
+
 After upgrading, run the codemod on your source. It applies the renames below
 and leaves everything else to the type checker:
 

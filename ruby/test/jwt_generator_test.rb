@@ -27,7 +27,7 @@ class JwtGeneratorTest < Minitest::Test
     generator = Generator.new(**@options, user_claims: ->(*) { { wrong_key_type: true } })
 
     assert_raises(OAuth::Error) { generator.generate_access_token(client: @client, user: Model.new("user")) }
-    assert_raises(ArgumentError) { Generator.new(**@options, lifetime: 0) }
+    assert_raises(ArgumentError) { Generator.new(**@options, lifetime_seconds: 0) }
     assert_raises(ArgumentError) { Generator.new(**@options, max_token_bytes: -1) }
     assert_raises(ArgumentError) { Generator.new(**@options, issuer: "") }
     assert_raises(ArgumentError) { Generator.new(**@options, signing_keys: nil) }

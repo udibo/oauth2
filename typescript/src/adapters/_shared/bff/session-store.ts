@@ -26,6 +26,7 @@ import { SecretBytes } from "../../../models/_secret-bytes.ts";
  * @module
  */
 
+import { rejectLegacyTime } from "../../../utils/_time-options.ts";
 import { type Clock, systemClock } from "../../../utils/clock.ts";
 import { InvalidGrantError } from "../../../errors.ts";
 import {
@@ -76,9 +77,9 @@ export interface SessionData {
    */
   iss?: string;
   /** When the session was created (epoch ms). */
-  createdAt: number;
+  createdAtMs: number;
   /** When the session was last updated (epoch ms). */
-  updatedAt: number;
+  updatedAtMs: number;
 }
 
 /**
@@ -370,7 +371,7 @@ export class MemorySessionStore
     const id = crypto.randomUUID();
     this.#sessions.set(
       id,
-      data.user ? { ...data, user: heldProfile(data.user) } : data,
+      data.user ? { ...data, user: heldProfile(data.user, data.sid) } : data,
     );
     return Promise.resolve(id);
   }
@@ -389,7 +390,7 @@ export class MemorySessionStore
     }
     this.#sessions.set(
       cookieValue,
-      data.user ? { ...data, user: heldProfile(data.user) } : data,
+      data.user ? { ...data, user: heldProfile(data.user, data.sid) } : data,
     );
     return Promise.resolve(cookieValue);
   }
@@ -611,8 +612,12 @@ function isSealedSession(value: unknown): value is SealedSession {
  */
 export interface StoredSessionData extends Omit<
   SessionData,
-  "tokens" | "refreshToken" | "sid"
+  "tokens" | "refreshToken" | "sid" | "createdAtMs" | "updatedAtMs"
 > {
+  /** Original creation time in Unix milliseconds. */
+  createdAt: number;
+  /** Last update in Unix milliseconds. */
+  updatedAt: number;
   /** The token bundle with its secrets exposed. */
   tokens: StoredTokenBundle;
   /** The refresh token's value. */
@@ -622,15 +627,22 @@ export interface StoredSessionData extends Omit<
 }
 
 /** Hide a repeated provider session identifier in cached profile claims. */
-export function heldProfile<T extends SessionData["user"]>(user: T): T {
-  if (typeof user?.sid !== "string") return user;
-  return { ...user, sid: new Secret(user.sid) };
+export function heldProfile<T extends SessionData["user"]>(
+  user: T,
+  sid: Secret | undefined,
+): T {
+  if (!sid || typeof user?.sid !== "string" || !sid.equals(user.sid))
+    return user;
+  return { ...user, sid };
 }
 
 /** Restore the session claim at the persistence or browser boundary. */
-export function profileForTransport<T extends SessionData["user"]>(user: T): T {
-  if (!Secret.is(user?.sid)) return user;
-  return { ...user, sid: user.sid.expose() };
+export function profileForTransport<T extends SessionData["user"]>(
+  user: T,
+  sid: Secret | undefined,
+): T {
+  if (!sid || !Secret.is(user?.sid) || !sid.equals(user.sid)) return user;
+  return { ...user, sid: sid.expose() };
 }
 
 /**
@@ -646,13 +658,18 @@ export function profileForTransport<T extends SessionData["user"]>(user: T): T {
  * ```
  */
 export function storedSessionData(data: SessionData): StoredSessionData {
+  rejectLegacyTime(data, "createdAt", "Ms");
+  rejectLegacyTime(data, "updatedAt", "Ms");
+  const { createdAtMs, updatedAtMs, ...rest } = data;
   const stored: StoredSessionData = {
-    ...data,
+    ...rest,
+    createdAt: createdAtMs,
+    updatedAt: updatedAtMs,
     tokens: storedTokenBundle(data.tokens),
     sid: data.sid?.expose(),
     refreshToken: undefined,
   };
-  if (data.user) stored.user = profileForTransport(data.user);
+  if (data.user) stored.user = profileForTransport(data.user, data.sid);
   if (data.sid === undefined) delete stored.sid;
   if (data.refreshToken === undefined) delete stored.refreshToken;
   else stored.refreshToken = data.refreshToken.expose();
@@ -675,13 +692,16 @@ export function storedSessionData(data: SessionData): StoredSessionData {
  * ```
  */
 export function restoreSessionData(stored: StoredSessionData): SessionData {
+  const { createdAt, updatedAt, ...rest } = stored;
   const data: SessionData = {
-    ...stored,
+    ...rest,
+    createdAtMs: createdAt,
+    updatedAtMs: updatedAt,
     tokens: restoreTokenBundle(stored.tokens),
     sid: Secret.optional(stored.sid),
     refreshToken: undefined,
   };
-  if (stored.user) data.user = heldProfile(stored.user);
+  if (stored.user) data.user = heldProfile(stored.user, data.sid);
   if (stored.sid === undefined) delete data.sid;
   if (stored.refreshToken === undefined) delete data.refreshToken;
   else data.refreshToken = new Secret(stored.refreshToken);

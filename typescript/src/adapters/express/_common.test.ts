@@ -3,13 +3,10 @@ import { Socket } from "node:net";
 
 import { describe, expect, it } from "vitest";
 
-import { type ExpressRequestLike, toFetchRequest } from "./_common.ts";
+import { type ExpressRequest, toFetchRequest } from "./_common.ts";
 
-function nodeRequest(
-  host: string | undefined,
-  url: string,
-): ExpressRequestLike {
-  const req: ExpressRequestLike = new IncomingMessage(new Socket());
+function nodeRequest(host: string | undefined, url: string): ExpressRequest {
+  const req: ExpressRequest = new IncomingMessage(new Socket());
   req.method = "GET";
   req.url = url;
   if (host !== undefined) {

@@ -209,8 +209,8 @@ async function prepare(name: string, count: number) {
       tokens: { tokenType: "Bearer", accessToken: new Secret("access") },
       refreshToken: new Secret("refresh"),
       user: { sub: user.id },
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAtMs: Date.now(),
+      updatedAtMs: Date.now(),
     });
     return async () => {
       const data = await store.read(cookie);

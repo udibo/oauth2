@@ -18,12 +18,12 @@ import org.jspecify.annotations.Nullable;
  * @param scope the scope granted to the access token, or {@code null}
  * @param accessTokenLifetime the access token's lifetime
  * @param claims the user claims the session endpoint shows, or {@code null}
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record AuthenticatedTestSession<C extends Client, U extends User>(
-    C client,
-    @Nullable U user,
+public record AuthenticatedTestSession<TClient extends Client, TUser extends User>(
+    TClient client,
+    @Nullable TUser user,
     @Nullable Scope scope,
     Duration accessTokenLifetime,
     @Nullable Map<String, @Nullable Object> claims) {
@@ -46,11 +46,12 @@ public record AuthenticatedTestSession<C extends Client, U extends User>(
    * A token for {@code client} with no user, scope or claims, for an hour.
    *
    * @param client the client
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the session
    */
-  public static <C extends Client, U extends User> AuthenticatedTestSession<C, U> of(C client) {
+  public static <TClient extends Client, TUser extends User>
+      AuthenticatedTestSession<TClient, TUser> of(TClient client) {
     return new AuthenticatedTestSession<>(client, null, null, DEFAULT_ACCESS_TOKEN_LIFETIME, null);
   }
 
@@ -60,7 +61,7 @@ public record AuthenticatedTestSession<C extends Client, U extends User>(
    * @param value the user
    * @return the session
    */
-  public AuthenticatedTestSession<C, U> withUser(U value) {
+  public AuthenticatedTestSession<TClient, TUser> withUser(TUser value) {
     return new AuthenticatedTestSession<>(client, value, scope, accessTokenLifetime, claims);
   }
 
@@ -70,7 +71,7 @@ public record AuthenticatedTestSession<C extends Client, U extends User>(
    * @param value the scope
    * @return the session
    */
-  public AuthenticatedTestSession<C, U> withScope(Scope value) {
+  public AuthenticatedTestSession<TClient, TUser> withScope(Scope value) {
     return new AuthenticatedTestSession<>(client, user, value, accessTokenLifetime, claims);
   }
 
@@ -80,7 +81,7 @@ public record AuthenticatedTestSession<C extends Client, U extends User>(
    * @param value the lifetime
    * @return the session
    */
-  public AuthenticatedTestSession<C, U> withAccessTokenLifetime(Duration value) {
+  public AuthenticatedTestSession<TClient, TUser> withAccessTokenLifetime(Duration value) {
     return new AuthenticatedTestSession<>(client, user, scope, value, claims);
   }
 
@@ -90,7 +91,7 @@ public record AuthenticatedTestSession<C extends Client, U extends User>(
    * @param value the claims
    * @return the session
    */
-  public AuthenticatedTestSession<C, U> withClaims(Map<String, @Nullable Object> value) {
+  public AuthenticatedTestSession<TClient, TUser> withClaims(Map<String, @Nullable Object> value) {
     return new AuthenticatedTestSession<>(client, user, scope, accessTokenLifetime, value);
   }
 }

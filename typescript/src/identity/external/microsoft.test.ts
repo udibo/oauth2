@@ -334,7 +334,7 @@ describe("microsoftProvider", () => {
       const cache = new MemoryDiscoveryCache();
       cache.resolve = async () => ({
         metadata: { issuer: "https://evil.example" } as never,
-        expiresAt: Infinity,
+        expiresAtMs: Infinity,
       });
       const error = await refusal({ cache });
       expect(error.code).toBe("configuration");

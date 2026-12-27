@@ -1,3 +1,4 @@
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { Secret, type SecretInput } from "../models/secret.ts";
 import { markUpstream } from "../_upstream.ts";
 /**
@@ -767,12 +768,12 @@ export interface DeviceAuthorizationOptions {
 /** Options accepted by {@link DirectClient.pollDeviceToken}. */
 export interface PollDeviceTokenOptions {
   /** Minimum seconds between polls. Defaults to the RFC 8628 fallback of 5. */
-  interval?: number;
+  intervalSeconds?: number;
   /**
    * Unix ms at which polling should give up, from the response's
    * `expires_in`. Without it, polling gives up 30 minutes after it starts.
    */
-  expiresAt?: number;
+  expiresAtMs?: number;
   /** Abort signal to cancel polling. */
   signal?: AbortSignal;
 }
@@ -816,10 +817,10 @@ export interface ExchangeResult {
   /** `returnTo` recorded at authorize time, for the code exchange. */
   returnTo?: string;
   /**
-   * {@link AuthRequestRecord.maxAge} as recorded at authorize time, for the
+   * {@link AuthRequestRecord.maxAgeSeconds} as recorded at authorize time, for the
    * code exchange. Absent when the record carries none.
    */
-  maxAge?: number | null;
+  maxAgeSeconds?: number | null;
   /**
    * {@link AuthRequestRecord.scopeForwarded} as recorded at authorize time,
    * for the code exchange. Absent when the record carries none.
@@ -1244,7 +1245,7 @@ export class DirectClient implements OAuth2Client {
    * moved endpoint without a restart. Without a `discoveryCache` the copy
    * expires {@link DEFAULT_DISCOVERY_TTL_MS} after it was fetched. With one,
    * the cache owns freshness: the copy expires when the cache says its entry
-   * does (the `expiresAt` it reports), so the client reads the cache once
+   * does (the `expiresAtMs` it reports), so the client reads the cache once
    * per entry lifetime rather than once per endpoint lookup — a Redis- or
    * file-backed cache costs one round trip per TTL window, not one per call.
    * Either way expiry only schedules the *next* resolve; nothing re-fetches on
@@ -1297,7 +1298,8 @@ export class DirectClient implements OAuth2Client {
         const entry = await cache.resolve(issuer, () =>
           this.#fetchMetadata(issuer),
         );
-        return this.#adoptMetadata(entry.metadata, entry.expiresAt);
+        rejectLegacyTime(entry, "expiresAt", "Ms");
+        return this.#adoptMetadata(entry.metadata, entry.expiresAtMs);
       }
       const meta = await this.#fetchMetadata(issuer);
       return this.#adoptMetadata(
@@ -1541,7 +1543,7 @@ export class DirectClient implements OAuth2Client {
       codeVerifier: new Secret(codeVerifier),
       returnTo: options.returnTo,
       scope,
-      createdAt: this.#clock.now(),
+      createdAtMs: this.#clock.now(),
     });
 
     const url = new URL(authEndpoint);
@@ -1788,9 +1790,13 @@ export class DirectClient implements OAuth2Client {
     const record = await authRequestStorage.take(state);
     if (!record)
       throw markUpstream(new InvalidGrantError("unknown state parameter"));
+    rejectLegacyTime(record, "createdAt", "Ms");
+    if (!Number.isFinite(record.createdAtMs))
+      throw new TypeError("Expected finite createdAtMs");
+    rejectLegacyTime(record, "maxAge");
     if (
       this.#authRequestTtlMs !== Infinity &&
-      this.#clock.now() - record.createdAt > this.#authRequestTtlMs
+      this.#clock.now() - record.createdAtMs > this.#authRequestTtlMs
     ) {
       throw markUpstream(
         new InvalidGrantError("authorization request expired"),
@@ -1810,7 +1816,9 @@ export class DirectClient implements OAuth2Client {
       tokens: responseToBundle(raw, this.#clock.now()),
       refreshToken: Secret.optional(raw.refresh_token),
       returnTo: record.returnTo,
-      ...(record.maxAge === undefined ? {} : { maxAge: record.maxAge }),
+      ...(record.maxAgeSeconds === undefined
+        ? {}
+        : { maxAgeSeconds: record.maxAgeSeconds }),
       ...(record.scopeForwarded === undefined
         ? {}
         : { scopeForwarded: record.scopeForwarded }),
@@ -2074,8 +2082,8 @@ export class DirectClient implements OAuth2Client {
    * const grant = await client.startDeviceAuthorization();
    * console.log(`go to ${grant.verification_uri}, enter ${grant.user_code}`);
    * const tokens = await client.pollDeviceToken(grant.device_code, {
-   *   interval: grant.interval,
-   *   expiresAt: Date.now() + grant.expires_in * 1000,
+   *   intervalSeconds: grant.interval,
+   *   expiresAtMs: Date.now() + grant.expires_in * 1000,
    * });
    * ```
    */
@@ -2109,7 +2117,7 @@ export class DirectClient implements OAuth2Client {
    *
    * @param deviceCode The `device_code` from
    * {@link startDeviceAuthorization}.
-   * @param options Pass `interval` and `expiresAt` from the device
+   * @param options Pass `intervalSeconds` and `expiresAtMs` from the device
    * authorization response so polling respects the server's advertised
    * minimum interval and deadline, and `signal` to cancel.
    * @returns The persisted token bundle.
@@ -2118,7 +2126,7 @@ export class DirectClient implements OAuth2Client {
    * @throws The signal's `reason` (an `AbortError` unless the caller gave
    * another) when `signal` aborts.
    * @throws {AccessDeniedError} when the user declines.
-   * @throws {InvalidGrantError} when `expiresAt`, or 30 minutes when it is
+   * @throws {InvalidGrantError} when `expiresAtMs`, or 30 minutes when it is
    * not given, passes before approval. A
    * server that reports the code expired first throws `ExpiredTokenError`
    * instead.
@@ -2131,11 +2139,14 @@ export class DirectClient implements OAuth2Client {
     deviceCode: string,
     options: PollDeviceTokenOptions = {},
   ): Promise<TokenBundle> {
+    rejectLegacyTime(options, "interval");
+    rejectLegacyTime(options, "expiresAt", "Ms");
     this.#requireRefreshTokenStorage();
     const version = ++this.#sessionVersion;
-    let interval = Math.max(1, options.interval ?? 5);
+    let interval = Math.max(1, options.intervalSeconds ?? 5);
     const deadline =
-      options.expiresAt ?? this.#clock.now() + DEFAULT_DEVICE_POLL_LIFETIME_MS;
+      options.expiresAtMs ??
+      this.#clock.now() + DEFAULT_DEVICE_POLL_LIFETIME_MS;
 
     for (;;) {
       if (options.signal?.aborted) {
@@ -2570,12 +2581,13 @@ export class DirectClient implements OAuth2Client {
         return {
           isAuthenticated: true,
           user: null,
-          sessionExpiresIn: 0,
+          sessionExpiresInSeconds: 0,
           logoutUrl: null,
         };
       }
-      const expiresIn = tokens.accessTokenExpiresAt
-        ? Math.round((tokens.accessTokenExpiresAt - this.#clock.now()) / 1000)
+      if (tokens) rejectLegacyTime(tokens, "accessTokenExpiresAt", "Ms");
+      const expiresIn = tokens.accessTokenExpiresAtMs
+        ? Math.round((tokens.accessTokenExpiresAtMs - this.#clock.now()) / 1000)
         : null;
       if (expiresIn !== null && expiresIn <= 0) {
         const revivable = await this.#refreshTokenStorage?.get();
@@ -2584,7 +2596,8 @@ export class DirectClient implements OAuth2Client {
       return {
         isAuthenticated: true,
         user: await this.#resolveUser(quiet),
-        sessionExpiresIn: expiresIn === null ? null : Math.max(0, expiresIn),
+        sessionExpiresInSeconds:
+          expiresIn === null ? null : Math.max(0, expiresIn),
         logoutUrl: null,
       };
     } catch (error) {
@@ -2686,10 +2699,11 @@ export class DirectClient implements OAuth2Client {
 
   async #currentTokens(quiet: boolean): Promise<TokenBundle> {
     const tokens = await this.#tokenStorage.get();
+    if (tokens) rejectLegacyTime(tokens, "accessTokenExpiresAt", "Ms");
     if (
       tokens &&
-      (!tokens.accessTokenExpiresAt ||
-        tokens.accessTokenExpiresAt - REFRESH_SKEW_MS > this.#clock.now())
+      (!tokens.accessTokenExpiresAtMs ||
+        tokens.accessTokenExpiresAtMs - REFRESH_SKEW_MS > this.#clock.now())
     ) {
       return tokens;
     }
@@ -2950,7 +2964,7 @@ function responseToBundle(response: TokenResponse, now: number): TokenBundle {
   return {
     accessToken: new Secret(response.access_token),
     tokenType: /^dpop$/i.test(response.token_type) ? "DPoP" : "Bearer",
-    accessTokenExpiresAt: expiresAtFrom(response.expires_in, now),
+    accessTokenExpiresAtMs: expiresAtFrom(response.expires_in, now),
     scope: response.scope,
     idToken: Secret.optional(
       (response as TokenResponse & { id_token?: string }).id_token,

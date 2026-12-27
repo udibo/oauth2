@@ -11,11 +11,11 @@ import (
 	"github.com/udibo/oauth2/go/oauthtest"
 )
 
-func rateLimiter(limit int, store identity.RateLimitStore, clock *oauthtest.ManualClock) identity.RateLimiter {
-	return identity.RateLimiter{Store: store, Clock: clock.Now, Limit: limit, Window: time.Second}
+func rateLimiter(limit int, store identity.RateLimitStore, clock *oauthtest.ManualClock) identity.DefaultRateLimiter {
+	return identity.DefaultRateLimiter{Store: store, Clock: clock.Now, Limit: limit, Window: time.Second}
 }
 
-func check(t *testing.T, l identity.RateLimiter, key string) identity.RateLimitResult {
+func check(t *testing.T, l identity.DefaultRateLimiter, key string) identity.RateLimitResult {
 	t.Helper()
 	r, err := l.Check(context.Background(), key)
 	if err != nil {
@@ -54,7 +54,7 @@ func (badRateStore) Reset(context.Context, string) error { return nil }
 func TestRateLimiterRefusesInvalidConfigurationAndBuckets(t *testing.T) {
 	clock := oauthtest.NewManualClock(at(lockNow))
 	store := identity.NewMemoryRateLimitStore()
-	for _, l := range []identity.RateLimiter{
+	for _, l := range []identity.DefaultRateLimiter{
 		{Clock: clock.Now},
 		{Store: store},
 		{Store: store, Clock: clock.Now, Limit: -1},
@@ -66,7 +66,7 @@ func TestRateLimiterRefusesInvalidConfigurationAndBuckets(t *testing.T) {
 			t.Fatalf("accepted %+v", l)
 		}
 	}
-	if err := (identity.RateLimiter{}).Reset(context.Background(), "k"); err == nil {
+	if err := (identity.DefaultRateLimiter{}).Reset(context.Background(), "k"); err == nil {
 		t.Fatal("reset without a store")
 	}
 	if _, err := store.Increment(context.Background(), "k", 0, at(lockNow)); err == nil {
@@ -158,8 +158,8 @@ func TestServiceRefusesAsRateLimitedWhenTheCheckFailsUnderEnforcement(t *testing
 	zero := time.Duration(0)
 	clock := oauthtest.NewManualClock(at(lockNow))
 	s, err := identity.NewService(identity.ServiceOptions[memProfile, memUser]{
-		Users: newMemUsers(), Clock: clock.Now, Passwords: identity.PasswordHasher{Iterations: 10},
-		SignInLimiter:     &identity.RateLimiter{Store: failingRateStore{down}, Clock: clock.Now, Limit: 1, Window: time.Minute},
+		Users: newMemUsers(), Clock: clock.Now, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10},
+		SignInLimiter:     &identity.DefaultRateLimiter{Store: failingRateStore{down}, Clock: clock.Now, Limit: 1, Window: time.Minute},
 		FailedSignInFloor: &zero,
 		OnEvent:           func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) },
 	})

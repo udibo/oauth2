@@ -27,10 +27,10 @@ import org.junit.jupiter.api.Test;
  * {@link #newService()} returns a fresh, empty service and whose {@link #client()}, {@link #user()}
  * and {@link #otherUser()} build the records the authorizations name.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface DeviceAuthorizationServiceContract<C extends Client, U extends User> {
+public interface DeviceAuthorizationServiceContract<TClient extends Client, TUser extends User> {
   /** Concurrent callers in the race cases. */
   int CONCURRENT_CALLERS = 16;
 
@@ -40,28 +40,28 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
    * @return the service under test
    * @throws Exception when it cannot be built
    */
-  DeviceAuthorizationService<C, U> newService() throws Exception;
+  DeviceAuthorizationService<TClient, TUser> newService() throws Exception;
 
   /**
    * The client that starts each authorization.
    *
    * @return the client
    */
-  C client();
+  TClient client();
 
   /**
    * The user who approves.
    *
    * @return the user
    */
-  U user();
+  TUser user();
 
   /**
    * A second user, with another id, for the cases where two users race to approve.
    *
    * @return the user
    */
-  U otherUser();
+  TUser otherUser();
 
   /**
    * The clock the suite builds fixture times from: pass the store's own clock, such as a {@code
@@ -73,8 +73,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
     return Clock.systemUTC();
   }
 
-  private DeviceAuthorization.Builder<C, U> pending(DeviceAuthorizationService<C, U> service)
-      throws Exception {
+  private DeviceAuthorization.Builder<TClient, TUser> pending(
+      DeviceAuthorizationService<TClient, TUser> service) throws Exception {
     return DeviceAuthorization.builder(
         Secret.of(service.generateDeviceCode(client(), null)),
         Secret.of(service.generateUserCode(client(), null)),
@@ -83,8 +83,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
         service.interval());
   }
 
-  private DeviceAuthorization<C, U> expired(DeviceAuthorizationService<C, U> service)
-      throws Exception {
+  private DeviceAuthorization<TClient, TUser> expired(
+      DeviceAuthorizationService<TClient, TUser> service) throws Exception {
     return pending(service).expiresAt(clock().instant().minusSeconds(1)).build();
   }
 
@@ -94,18 +94,21 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
    * @param auth the saved authorization
    * @param byDeviceCode what getByDeviceCode returned
    * @param byUserCode what getByUserCode returned
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  record Saved<C extends Client, U extends User>(
-      DeviceAuthorization<C, U> auth,
-      DeviceAuthorization<C, U> byDeviceCode,
-      DeviceAuthorization<C, U> byUserCode) {}
+  record Saved<TClient extends Client, TUser extends User>(
+      DeviceAuthorization<TClient, TUser> auth,
+      DeviceAuthorization<TClient, TUser> byDeviceCode,
+      DeviceAuthorization<TClient, TUser> byUserCode) {}
 
-  private Saved<C, U> saved(DeviceAuthorizationService<C, U> service) throws Exception {
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
-    DeviceAuthorization<C, U> byDeviceCode = service.getByDeviceCode(auth.deviceCode().expose());
-    DeviceAuthorization<C, U> byUserCode = service.getByUserCode(auth.userCode().expose());
+  private Saved<TClient, TUser> saved(DeviceAuthorizationService<TClient, TUser> service)
+      throws Exception {
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
+    DeviceAuthorization<TClient, TUser> byDeviceCode =
+        service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorization<TClient, TUser> byUserCode =
+        service.getByUserCode(auth.userCode().expose());
     assertNotNull(byDeviceCode, "getByDeviceCode should resolve what was saved");
     assertNotNull(byUserCode, "getByUserCode should resolve what was saved");
     return new Saved<>(auth, byDeviceCode, byUserCode);
@@ -162,8 +165,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       this.label = label;
     }
 
-    <C extends Client, U extends User> DeviceAuthorization<C, U> record(
-        Saved<C, U> saved, int caller) {
+    <TClient extends Client, TUser extends User> DeviceAuthorization<TClient, TUser> record(
+        Saved<TClient, TUser> saved, int caller) {
       return switch (this) {
         case BY_DEVICE_CODE -> saved.byDeviceCode();
         case BY_USER_CODE -> saved.byUserCode();
@@ -220,7 +223,7 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "generateDeviceCode and generateUserCode produce unique strings"
           + " [contract:device-authorization-service/generatedevicecode-generateusercode-produce-unique-strings]")
   default void generatedCodesAreUnique() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
+    DeviceAuthorizationService<TClient, TUser> service = newService();
     assertNotEquals(
         service.generateDeviceCode(client(), null),
         service.generateDeviceCode(client(), null),
@@ -241,9 +244,10 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "save + lookup by device code"
           + " [contract:device-authorization-service/save-lookup-device-code]")
   default void saveAndLookUpByDeviceCode() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
-    DeviceAuthorization<C, U> fetched = service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
+    DeviceAuthorization<TClient, TUser> fetched =
+        service.getByDeviceCode(auth.deviceCode().expose());
     assertNotNull(fetched);
     assertEquals(auth.deviceCode().expose(), fetched.deviceCode().expose());
     assertEquals(client().id(), fetched.client().id());
@@ -259,9 +263,9 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "save + lookup by user code"
           + " [contract:device-authorization-service/save-lookup-user-code]")
   default void saveAndLookUpByUserCode() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
-    DeviceAuthorization<C, U> fetched = service.getByUserCode(auth.userCode().expose());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
+    DeviceAuthorization<TClient, TUser> fetched = service.getByUserCode(auth.userCode().expose());
     assertNotNull(fetched);
     assertEquals(auth.userCode().expose(), fetched.userCode().expose());
   }
@@ -276,7 +280,7 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "getByDeviceCode / getByUserCode return undefined for unknown codes"
           + " [contract:device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown]")
   default void unknownCodesFindNothing() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
+    DeviceAuthorizationService<TClient, TUser> service = newService();
     assertNull(service.getByDeviceCode("missing"));
     assertNull(service.getByUserCode("missing"));
   }
@@ -291,7 +295,7 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "getByDeviceCode / getByUserCode find nothing for the placeholder a secret prints, with an authorization saved"
           + " [contract:device-authorization-service/getbydevicecode-getbyusercode-find-nothing-by-placeholder]")
   default void placeholderFindsNothing() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
+    DeviceAuthorizationService<TClient, TUser> service = newService();
     service.save(pending(service).build());
     String why =
         "a store that saved String.valueOf(code) instead of code.expose() keys every"
@@ -310,13 +314,14 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "approve marks the authorization with the approving user"
           + " [contract:device-authorization-service/approve-marks-authorization-approving-user]")
   default void approveMarksTheApprovingUser() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
-    DeviceAuthorization<C, U> approved =
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
+    DeviceAuthorization<TClient, TUser> approved =
         service.approve(DeviceAuthorizationKey.of(auth), user(), null);
     assertTrue(approved.authorized());
     assertEquals(user().id(), userId(approved));
-    DeviceAuthorization<C, U> refetched = service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorization<TClient, TUser> refetched =
+        service.getByDeviceCode(auth.deviceCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.authorized());
   }
@@ -331,10 +336,11 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "deny marks the authorization as denied"
           + " [contract:device-authorization-service/deny-marks-authorization-denied]")
   default void denyMarksDenied() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
     assertTrue(service.deny(DeviceAuthorizationKey.of(auth)).denied());
-    DeviceAuthorization<C, U> refetched = service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorization<TClient, TUser> refetched =
+        service.getByDeviceCode(auth.deviceCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.denied());
   }
@@ -349,11 +355,12 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "updateLastPolled records a poll time"
           + " [contract:device-authorization-service/updatelastpolled-records-poll-time]")
   default void updateLastPolledRecordsAPollTime() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
     assertNotNull(
         service.updateLastPolled(DeviceAuthorizationKey.of(auth), auth.interval()).lastPolled());
-    DeviceAuthorization<C, U> refetched = service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorization<TClient, TUser> refetched =
+        service.getByDeviceCode(auth.deviceCode().expose());
     assertNotNull(refetched);
     assertNotNull(refetched.lastPolled());
   }
@@ -368,8 +375,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "revoke answers true only for the call that removed a live authorization"
           + " [contract:device-authorization-service/revoke-answers-true-only-call]")
   default void revokeAnswersTrueOnce() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(pending(service).build());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(pending(service).build());
     assertTrue(service.revoke(DeviceAuthorizationKey.of(auth)));
     assertFalse(service.revoke(DeviceAuthorizationKey.of(auth)));
   }
@@ -384,8 +391,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "revoke by device code clears both the device-code and user-code lookups"
           + " [contract:device-authorization-service/revoke-device-code-clears-both]")
   default void revokeByDeviceCodeClearsBoth() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(service.revoke(DeviceAuthorizationKey.of(saved.byDeviceCode())));
     assertUnreachable(service, saved.auth());
   }
@@ -400,8 +407,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "revoke by user code clears both the device-code and user-code lookups"
           + " [contract:device-authorization-service/revoke-user-code-clears-both]")
   default void revokeByUserCodeClearsBoth() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(service.revoke(DeviceAuthorizationKey.of(saved.byUserCode())));
     assertUnreachable(service, saved.auth());
   }
@@ -416,8 +423,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "revoke answers true once across the device-code and user-code keys of one authorization"
           + " [contract:device-authorization-service/revoke-answers-true-once-across]")
   default void revokeAnswersTrueOnceAcrossKeys() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(service.revoke(DeviceAuthorizationKey.of(saved.byDeviceCode())));
     assertFalse(service.revoke(DeviceAuthorizationKey.of(saved.byUserCode())));
   }
@@ -434,9 +441,9 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
           + " concurrent claims"
           + " [contract:device-authorization-service/revoke-answers-true-exactly-n]")
   default void revokeRace() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
+    DeviceAuthorizationService<TClient, TUser> service = newService();
     for (Shape shape : Shape.values()) {
-      Saved<C, U> saved = saved(service);
+      Saved<TClient, TUser> saved = saved(service);
       List<Boolean> claims =
           AuthRequestFixtures.race(
               CONCURRENT_CALLERS,
@@ -461,8 +468,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "revoke by user code consumes the device code of an approved authorization"
           + " [contract:device-authorization-service/revoke-user-code-consumes-device-code]")
   default void revokeByUserCodeConsumesTheDeviceCode() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), user(), null);
     service.revoke(DeviceAuthorizationKey.of(saved.byUserCode()));
     assertNull(
@@ -479,11 +486,11 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
   @DisplayName(
       "approve by user code" + " [contract:device-authorization-service/approve-by-user-code]")
   default void approveByUserCode() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(
         service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), user(), null).authorized());
-    DeviceAuthorization<C, U> refetched =
+    DeviceAuthorization<TClient, TUser> refetched =
         service.getByDeviceCode(saved.auth().deviceCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.authorized());
@@ -499,10 +506,11 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
   @DisplayName(
       "approve by device code" + " [contract:device-authorization-service/approve-by-device-code]")
   default void approveByDeviceCode() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     service.approve(DeviceAuthorizationKey.of(saved.byDeviceCode()), user(), null);
-    DeviceAuthorization<C, U> refetched = service.getByUserCode(saved.auth().userCode().expose());
+    DeviceAuthorization<TClient, TUser> refetched =
+        service.getByUserCode(saved.auth().userCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.authorized());
   }
@@ -515,10 +523,10 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
   @Test
   @DisplayName("deny by user code" + " [contract:device-authorization-service/deny-by-user-code]")
   default void denyByUserCode() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(service.deny(DeviceAuthorizationKey.of(saved.byUserCode())).denied());
-    DeviceAuthorization<C, U> refetched =
+    DeviceAuthorization<TClient, TUser> refetched =
         service.getByDeviceCode(saved.auth().deviceCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.denied());
@@ -534,8 +542,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "approve refuses an authorization that was already claimed, without restoring it"
           + " [contract:device-authorization-service/approve-refuses-authorization-was-already]")
   default void approveRefusesAClaimedAuthorization() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(service.revoke(DeviceAuthorizationKey.of(saved.auth())));
     assertRefused(
         () -> service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), user(), null),
@@ -553,8 +561,8 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "deny refuses an authorization that was already claimed, without restoring it"
           + " [contract:device-authorization-service/deny-refuses-authorization-was-already]")
   default void denyRefusesAClaimedAuthorization() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     assertTrue(service.revoke(DeviceAuthorizationKey.of(saved.auth())));
     assertRefused(
         () -> service.deny(DeviceAuthorizationKey.of(saved.byUserCode())),
@@ -572,13 +580,13 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "approve refuses an authorization the user already approved, keeping the first approval"
           + " [contract:device-authorization-service/approve-refuses-authorization-user-already]")
   default void approveKeepsTheFirstApproval() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), user(), null);
     assertRefused(
         () -> service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), otherUser(), null),
         "a second approval must not re-bind the device to another user");
-    DeviceAuthorization<C, U> refetched =
+    DeviceAuthorization<TClient, TUser> refetched =
         service.getByDeviceCode(saved.auth().deviceCode().expose());
     assertNotNull(refetched);
     assertEquals(user().id(), userId(refetched));
@@ -594,13 +602,13 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "approve refuses a denied authorization, which stays denied"
           + " [contract:device-authorization-service/approve-refuses-denied-authorization-which]")
   default void approveRefusesADeniedAuthorization() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     service.deny(DeviceAuthorizationKey.of(saved.byUserCode()));
     assertRefused(
         () -> service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), user(), null),
         "a decision is final: approve after deny must throw");
-    DeviceAuthorization<C, U> refetched =
+    DeviceAuthorization<TClient, TUser> refetched =
         service.getByDeviceCode(saved.auth().deviceCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.denied());
@@ -617,13 +625,13 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "deny refuses an approved authorization, which stays approved"
           + " [contract:device-authorization-service/deny-refuses-approved-authorization-which]")
   default void denyRefusesAnApprovedAuthorization() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     service.approve(DeviceAuthorizationKey.of(saved.byUserCode()), user(), null);
     assertRefused(
         () -> service.deny(DeviceAuthorizationKey.of(saved.byUserCode())),
         "a decision is final: deny after approve must throw; cancel with revoke");
-    DeviceAuthorization<C, U> refetched =
+    DeviceAuthorization<TClient, TUser> refetched =
         service.getByDeviceCode(saved.auth().deviceCode().expose());
     assertNotNull(refetched);
     assertTrue(refetched.authorized());
@@ -640,14 +648,16 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "approve refuses an expired authorization"
           + " [contract:device-authorization-service/approve-refuses-expired-authorization]")
   default void approveRefusesAnExpiredAuthorization() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(expired(service));
-    DeviceAuthorization<C, U> byUserCode = service.getByUserCode(auth.userCode().expose());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(expired(service));
+    DeviceAuthorization<TClient, TUser> byUserCode =
+        service.getByUserCode(auth.userCode().expose());
     assertNotNull(byUserCode, "getByUserCode should resolve what was saved");
     assertRefused(
         () -> service.approve(DeviceAuthorizationKey.of(byUserCode), user(), null),
         "an expired authorization must not be approved");
-    DeviceAuthorization<C, U> refetched = service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorization<TClient, TUser> refetched =
+        service.getByDeviceCode(auth.deviceCode().expose());
     assertFalse(refetched != null && refetched.authorized());
   }
 
@@ -661,14 +671,16 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "deny refuses an expired authorization"
           + " [contract:device-authorization-service/deny-refuses-expired-authorization]")
   default void denyRefusesAnExpiredAuthorization() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    DeviceAuthorization<C, U> auth = service.save(expired(service));
-    DeviceAuthorization<C, U> byUserCode = service.getByUserCode(auth.userCode().expose());
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    DeviceAuthorization<TClient, TUser> auth = service.save(expired(service));
+    DeviceAuthorization<TClient, TUser> byUserCode =
+        service.getByUserCode(auth.userCode().expose());
     assertNotNull(byUserCode, "getByUserCode should resolve what was saved");
     assertRefused(
         () -> service.deny(DeviceAuthorizationKey.of(byUserCode)),
         "an expired authorization must not be denied");
-    DeviceAuthorization<C, U> refetched = service.getByDeviceCode(auth.deviceCode().expose());
+    DeviceAuthorization<TClient, TUser> refetched =
+        service.getByDeviceCode(auth.deviceCode().expose());
     assertFalse(refetched != null && refetched.denied());
   }
 
@@ -684,10 +696,10 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
           + " concurrent approvals"
           + " [contract:device-authorization-service/approve-takes-effect-exactly-n]")
   default void approveRace() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
+    DeviceAuthorizationService<TClient, TUser> service = newService();
     for (Shape shape : Shape.values()) {
-      Saved<C, U> saved = saved(service);
-      List<@Nullable DeviceAuthorization<C, U>> results =
+      Saved<TClient, TUser> saved = saved(service);
+      List<@Nullable DeviceAuthorization<TClient, TUser>> results =
           AuthRequestFixtures.race(
               CONCURRENT_CALLERS,
               i -> {
@@ -703,12 +715,12 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
                   return null;
                 }
               });
-      List<DeviceAuthorization<C, U>> approved = AuthRequestFixtures.winners(results);
+      List<DeviceAuthorization<TClient, TUser>> approved = AuthRequestFixtures.winners(results);
       assertEquals(
           1,
           approved.size(),
           shape + ": approval must be one conditional write on a pending record");
-      DeviceAuthorization<C, U> refetched =
+      DeviceAuthorization<TClient, TUser> refetched =
           service.getByDeviceCode(saved.auth().deviceCode().expose());
       assertNotNull(refetched);
       assertEquals(
@@ -728,10 +740,10 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "approve racing a claim never restores the claimed authorization"
           + " [contract:device-authorization-service/approve-racing-claim-never-restores]")
   default void approveRacingAClaim() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
+    DeviceAuthorizationService<TClient, TUser> service = newService();
     int approvals = CONCURRENT_CALLERS / 2;
     for (Lag lag : Lag.values()) {
-      Saved<C, U> saved = saved(service);
+      Saved<TClient, TUser> saved = saved(service);
       List<Boolean> claims =
           AuthRequestFixtures.race(
               CONCURRENT_CALLERS,
@@ -772,14 +784,14 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
       "updateLastPolled by device code stores the interval it is given"
           + " [contract:device-authorization-service/updatelastpolled-by-device-code]")
   default void updateLastPolledStoresTheInterval() throws Exception {
-    DeviceAuthorizationService<C, U> service = newService();
-    Saved<C, U> saved = saved(service);
+    DeviceAuthorizationService<TClient, TUser> service = newService();
+    Saved<TClient, TUser> saved = saved(service);
     Duration slower = saved.byDeviceCode().interval().plusSeconds(5);
-    DeviceAuthorization<C, U> updated =
+    DeviceAuthorization<TClient, TUser> updated =
         service.updateLastPolled(DeviceAuthorizationKey.of(saved.byDeviceCode()), slower);
     assertNotNull(updated.lastPolled());
     assertEquals(slower, updated.interval());
-    DeviceAuthorization<C, U> refetched =
+    DeviceAuthorization<TClient, TUser> refetched =
         service.getByDeviceCode(saved.auth().deviceCode().expose());
     assertNotNull(refetched);
     assertNotNull(refetched.lastPolled(), "the poll time must be visible to the next read");

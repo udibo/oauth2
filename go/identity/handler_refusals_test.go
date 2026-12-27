@@ -33,7 +33,7 @@ func TestNewHandlerRefusesInvalidOptions(t *testing.T) {
 
 func TestPasswordRoutesRefuseMalformedRequests(t *testing.T) {
 	const origin = "https://identity.example"
-	h, err := identity.NewHandler(&passwordAccounts{hasher: identity.PasswordHasher{Iterations: 2}}, identity.HandlerOptions{
+	h, err := identity.NewHandler(&passwordAccounts{hasher: identity.PBKDF2PasswordHasher{Iterations: 2}}, identity.HandlerOptions{
 		Origin:        origin,
 		SessionUserID: func(context.Context, *http.Request) (string, error) { return "", nil },
 		Authenticated: func(w http.ResponseWriter, _ *http.Request, _, _ string) { w.WriteHeader(204) },

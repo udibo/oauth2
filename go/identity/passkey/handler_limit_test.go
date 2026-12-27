@@ -21,7 +21,7 @@ func limitedHandler(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	limiter := &identity.RateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: clock, Limit: 2, Window: time.Minute}
+	limiter := &identity.DefaultRateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: clock, Limit: 2, Window: time.Minute}
 	s, err := passkey.New(passkey.Options{RPID: rp, Name: "Example", Origins: []string{origin}, Store: store, Challenges: store, Clock: clock, Limiter: limiter})
 	if err != nil {
 		t.Fatal(err)

@@ -9,9 +9,9 @@ module Udibo::OAuth2::Testing
     @devices: Hash[String,untyped]
     @codes: Hash[String,untyped]
     @lock: Mutex
-    attr_reader lifetime: Integer
-    attr_reader interval: Integer
-    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?lifetime: Integer, ?interval: Integer) -> void
+    attr_reader lifetime_seconds: Integer
+    attr_reader interval_seconds: Integer
+    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?lifetime_seconds: Integer, ?interval_seconds: Integer) -> void
     private
     def digest: (String) -> String
     def lookup: (String?, String?) -> [Hash[String,untyped], String]

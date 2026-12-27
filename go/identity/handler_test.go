@@ -14,7 +14,7 @@ import (
 
 type passwordAccounts struct {
 	credential     identity.PasswordCredential
-	hasher         identity.PasswordHasher
+	hasher         identity.PBKDF2PasswordHasher
 	resetRequested string
 	spent          bool
 }
@@ -66,7 +66,7 @@ func TestPasswordRoutes(t *testing.T) {
 	const origin = "https://identity.example"
 	var session string
 	var established []string
-	a := &passwordAccounts{hasher: identity.PasswordHasher{Iterations: 2}}
+	a := &passwordAccounts{hasher: identity.PBKDF2PasswordHasher{Iterations: 2}}
 	o := identity.HandlerOptions{Origin: origin, MaxBodyBytes: 150, SessionUserID: func(context.Context, *http.Request) (string, error) { return session, nil },
 		Authenticated: func(w http.ResponseWriter, _ *http.Request, user, action string) {
 			established = append(established, user+"/"+action)
