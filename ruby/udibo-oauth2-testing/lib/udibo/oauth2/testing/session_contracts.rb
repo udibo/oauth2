@@ -11,11 +11,12 @@ module Udibo
         def self.session_store(clock: Clock.new, &factory)
           now = clock.now
           refresh = Secret.new("refresh-1")
-          row = { created_at: now, sub: "abc", sid: "session", user: { "name" => "Ada" }.freeze,
+          row = { created_at: now, sub: "abc", sid: Secret.new("session"), user: { "name" => "Ada" }.freeze,
                   tokens: { "access_token" => Secret.new("access"), "refresh_token" => refresh }.freeze }.freeze
           changed = row.merge(tokens: { "access_token" => Secret.new("new"), "refresh_token" => Secret.new("rotated") })
           same = lambda do |actual, expected|
-            actual && actual.except(:tokens) == expected.except(:tokens) &&
+            actual && actual.except(:tokens, :sid) == expected.except(:tokens, :sid) &&
+              expected.fetch(:sid).matches?(actual.fetch(:sid).expose) &&
               expected.fetch(:tokens).all? { |key, secret| secret.matches?(actual.fetch(:tokens).fetch(key).expose) }
           end
           rejected = lambda do |action|
