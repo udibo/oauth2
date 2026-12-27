@@ -204,6 +204,7 @@ class _StoredToken:
     code_verifier_hash: str | None = None
     family_id: str | None = None
     family_created_at: datetime | None = None
+    refresh_scope: Scope | None = None
     rotated_at: datetime | None = None
 
 
@@ -590,6 +591,7 @@ class MemoryTokenStore(Generic[ClientT, UserT]):
                 refresh_token_expires_at=stored.refresh_token_expires_at,
                 family_id=stored.family_id,
                 family_created_at=stored.family_created_at,
+                refresh_scope=stored.refresh_scope,
                 rotated_at=stored.rotated_at,
             )
         return Token(
@@ -671,6 +673,7 @@ class MemoryTokenStore(Generic[ClientT, UserT]):
             stored.refresh_token_expires_at = token.refresh_token_expires_at
             stored.family_id = token.family_id
             stored.family_created_at = token.family_created_at
+            stored.refresh_scope = token.refresh_scope
         return stored
 
     def _store(self, stored: _StoredToken) -> None:

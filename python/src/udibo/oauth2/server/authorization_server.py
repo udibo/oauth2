@@ -530,6 +530,16 @@ class _ResolvedToken:
     token_type: TokenTypeHint
     token: Token[Any, Any]
 
+    def introspection_view(self) -> Token[Any, Any]:
+        token = self.token
+        if (
+            self.token_type == TokenTypeHint.REFRESH_TOKEN
+            and isinstance(token, RefreshToken)
+            and token.refresh_scope is not None
+        ):
+            return replace(token, scope=token.refresh_scope)
+        return token
+
 
 @dataclass(frozen=True, slots=True)
 class _Begun(Generic[ClientT, UserT]):
@@ -1221,6 +1231,8 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             async def prepare_response(issued: Token[Any, Any]) -> None:
                 # Sign the ID token before the grant commits, so a failure
                 # (user_claims, the budget, a missing key) leaves nothing saved.
+                if body.get("grant_type") == "refresh_token":
+                    self._assert_scope_supported(issued.scope, context.scopes_supported)
                 prepared.clear()
                 typed = cast("Token[ClientT, UserT]", issued)
                 id_token = await self._response_id_token(typed, context, grant)
@@ -1744,7 +1756,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         resolved = await self._resolve_token(context.services.token_service, value, hint)
         if resolved is None:
             return {"active": False}
-        token = resolved.token
+        token = resolved.introspection_view()
         expires_at: datetime | None = (
             token.refresh_token_expires_at
             if resolved.token_type == TokenTypeHint.REFRESH_TOKEN
