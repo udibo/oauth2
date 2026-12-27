@@ -504,6 +504,7 @@ module Udibo
         sub, sid = claims.values_at("sub", "sid")
         return invalid if !sub && !sid
         return invalid unless [sub, sid].compact.all? { |v| v.is_a?(String) && !v.empty? }
+        return invalid if Secret.placeholder?(sid)
 
         jti = claims["jti"]
         return invalid unless jti.is_a?(String) && !jti.empty?

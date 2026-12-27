@@ -45,6 +45,23 @@ class SessionStoreTest < Minitest::Test
     assert_raises(ArgumentError) { OAuth::SessionRecord.snapshot(row.merge(sid: "raw")) }
   end
 
+  def test_invalid_logout_session_ids_cannot_fall_back_to_the_subject
+    app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         backchannel_logout: {}, clock: OAuth::Testing::ManualClock.new(now: Time.at(100)))
+    request = OAuth::Request.new(method: "POST", url: "https://app.example/auth/backchannel",
+                                 headers: [%w[Content-Type application/x-www-form-urlencoded]],
+                                 body: "logout_token=example")
+    verifier = app.instance_variable_get(:@verifier)
+    ["", "[REDACTED]"].each do |sid|
+      refute OAuth::SessionRecord.matches_logout?({ sub: "user" }, sub: "user", sid: sid)
+      verifier.define_singleton_method(:logout_claims) do |_token|
+        { "sub" => "user", "sid" => sid, "jti" => "logout", "exp" => 160 }
+      end
+
+      assert_equal 400, app.call(request).status
+    end
+  end
+
   def test_session_options
     assert_raises(ArgumentError) { OAuth::MemorySessionStore.new(limit: 0) }
     assert_raises(ArgumentError) do

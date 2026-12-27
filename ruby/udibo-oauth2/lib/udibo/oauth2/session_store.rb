@@ -56,6 +56,7 @@ module Udibo
       # @example
       #   Udibo::OAuth2::SessionRecord.matches_logout?({sub: "op-user"}, sub: "op-user")
       def self.matches_logout?(row, sub: nil, sid: nil)
+        return false if sid && (sid.empty? || Secret.placeholder?(sid))
         return row[:sid].matches?(sid) if sid && row[:sid]
 
         !sub.nil? && sub == (row[:sub] || row.dig(:user, "sub"))
