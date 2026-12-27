@@ -1,3 +1,4 @@
+import { SecretBytes } from "../../models/_secret-bytes.ts";
 /**
  * TOTP primitives (RFC 6238 over RFC 4226 HOTP) built on Web Crypto — no
  * dependencies. Generate a secret, render the `otpauth://` URI an
@@ -80,7 +81,7 @@ export function decodeTotpSecret(base32: string): Uint8Array {
 /** A freshly generated TOTP secret, in both raw and shareable forms. */
 export interface GeneratedTotpSecret {
   /** The raw 20-byte (160-bit) secret key. */
-  secret: Uint8Array;
+  secret: SecretBytes;
   /**
    * The secret encoded as unpadded RFC 4648 base32 — the form authenticator
    * apps accept for manual entry and the `otpauth://` URI carries. Call
@@ -108,7 +109,7 @@ export interface GeneratedTotpSecret {
 export function generateTotpSecret(): GeneratedTotpSecret {
   const secret = crypto.getRandomValues(new Uint8Array(20));
   return {
-    secret,
+    secret: new SecretBytes(secret),
     base32: new Secret(encodeBase32(secret).replaceAll("=", "")),
   };
 }

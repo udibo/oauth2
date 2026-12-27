@@ -696,19 +696,19 @@ describe("DirectClient.verifyLogoutToken (OpenID Connect Back-Channel Logout 1.0
   }
 
   it("returns the sub and sid of a token signed by a published key", async () => {
-    expect(await clientFor(upstream()).verifyLogoutToken(jwt(logout))).toEqual({
-      sub: "user-1",
-      sid: "sid-1",
-    });
+    const subject = await clientFor(upstream()).verifyLogoutToken(jwt(logout));
+    expect(subject.sub).toBe("user-1");
+    expect(subject.sid?.expose()).toBe("sid-1");
+    expect(JSON.stringify(subject)).not.toContain("sid-1");
   });
 
   it("accepts a typ of logout+jwt and a token naming only a sid", async () => {
     const { sub: _sub, ...sidOnly } = logout;
-    expect(
-      await clientFor(upstream()).verifyLogoutToken(
-        jwt(sidOnly, { header: { typ: "logout+jwt" } }),
-      ),
-    ).toEqual({ sid: "sid-1" });
+    const subject = await clientFor(upstream()).verifyLogoutToken(
+      jwt(sidOnly, { header: { typ: "logout+jwt" } }),
+    );
+    expect(subject.sub).toBeUndefined();
+    expect(subject.sid?.expose()).toBe("sid-1");
   });
 
   it("verifies with explicit endpoints and the expected issuer", async () => {
@@ -762,6 +762,7 @@ describe("DirectClient.verifyLogoutToken (OpenID Connect Back-Channel Logout 1.0
       "neither",
     );
     await logoutRefusal(jwt({ ...logout, sid: "" }), "sid");
+    await logoutRefusal(jwt({ ...logout, sid: "[REDACTED]" }), "sid");
   });
 
   it("refuses an events claim that is missing, an array, or holds an array", async () => {

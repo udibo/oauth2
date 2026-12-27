@@ -118,9 +118,14 @@ describe("generateTotpCode", () => {
 describe("generateTotpSecret", () => {
   it("returns 20 random bytes with an unpadded base32 round-trip", () => {
     const { secret, base32 } = generateTotpSecret();
-    expect(secret.length).toStrictEqual(20);
+    const copy = secret.expose();
+    expect(copy.length).toStrictEqual(20);
+    copy.fill(0);
+    expect(JSON.stringify({ secret, base32 })).toBe(
+      '{"secret":"[REDACTED]","base32":"[REDACTED]"}',
+    );
     assert(/^[A-Z2-7]{32}$/.test(base32.expose()));
-    expect(decodeTotpSecret(base32.expose())).toStrictEqual(secret);
+    expect(decodeTotpSecret(base32.expose())).toStrictEqual(secret.expose());
   });
 
   it("returns a different secret each call", () => {
@@ -135,16 +140,16 @@ describe("decodeTotpSecret", () => {
   it("tolerates lowercase, whitespace, and missing padding", () => {
     const { secret, base32 } = generateTotpSecret();
     expect(decodeTotpSecret(base32.expose().toLowerCase())).toStrictEqual(
-      secret,
+      secret.expose(),
     );
     expect(
       decodeTotpSecret(
         `${base32.expose().slice(0, 4)} ${base32.expose().slice(4)}`,
       ),
-    ).toStrictEqual(secret);
+    ).toStrictEqual(secret.expose());
     expect(
       decodeTotpSecret(`${base32.expose()}========`.slice(0, 40)),
-    ).toStrictEqual(secret);
+    ).toStrictEqual(secret.expose());
   });
 
   it("rejects values that are not base32", () => {
