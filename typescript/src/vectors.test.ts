@@ -13,6 +13,7 @@ import {
 } from "vitest";
 
 import * as errors from "./errors.ts";
+import { isSubjectExpired } from "./utils/_expiry.ts";
 import { hasUpstreamMark } from "./_upstream.ts";
 import {
   checkPermissions,
@@ -113,6 +114,24 @@ describe("resource-indicator.json", () => {
         resourceIndicatorOf(new URLSearchParams([["resource", c.value]]));
       if (c.valid) expect(read()).toBe(c.value);
       else expect(read).toThrow(errors.InvalidTargetError);
+    });
+  }
+});
+
+describe("subject-expiry.json", () => {
+  const { cases } = vectors<{
+    cases: {
+      name: string;
+      claims: Record<string, unknown>;
+      allow?: string;
+      accepted: boolean;
+    }[];
+  }>("subject-expiry.json");
+  for (const row of cases) {
+    it(row.name, () => {
+      expect(isSubjectExpired(row.claims, 1_000_000, row.allow)).toBe(
+        !row.accepted,
+      );
     });
   }
 });

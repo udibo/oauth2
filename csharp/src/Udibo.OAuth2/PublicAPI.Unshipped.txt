@@ -1212,6 +1212,8 @@ Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope?
 Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.SubjectClientId.get -> string?
 Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.User.get -> TUser?
 Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.AllowMissingSubjectExpiryForIssuer.get -> string?
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.AllowMissingSubjectExpiryForIssuer.init -> void
 Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.AllowPublicClientAsync.get -> System.Func<TClient!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?
 Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.AllowPublicClientAsync.init -> void
 Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ImpersonationAsync.get -> System.Func<Udibo.OAuth2.TokenExchangeContext<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?

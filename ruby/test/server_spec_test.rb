@@ -74,6 +74,46 @@ class ServerSpecTest < Minitest::Test
     assert_equal "invalid_target", error.code
   end
 
+  def test_signed_subject_expiry
+    key = OAuth::SigningKey.generate
+    options = @base.merge(token_exchange: ->(*) { true }, clock: Kit::ManualClock.new(now: Time.at(1000)))
+    assert_raises(ArgumentError) do
+      OAuth::AuthorizationServer.new(**options, allow_missing_subject_expiry_for_issuer: "")
+    end
+    projections = [nil, { "exp" => 4_102_444_800 }]
+    SharedInputs.vector("subject-expiry").fetch("cases").each do |row|
+      claims = row.fetch("claims")
+      value = key.sign(claims, type: "at+jwt")
+      projections.each do |stored|
+        server = OAuth::AuthorizationServer.new(**options, signing_keys: [key],
+                                                           allow_missing_subject_expiry_for_issuer: row["allow"])
+        token = OAuth::Token.new(access_token: value, client: @client, user: @user, claims: stored)
+        check = -> { server.send(:check_delegation, token, { "sub" => "app" }) }
+        if row.fetch("accepted")
+          assert_nil check.call, row.fetch("name")
+        else
+          error = assert_raises(OAuth::Error, row.fetch("name"), &check)
+          assert_equal "invalid_request", error.code
+        end
+      end
+    end
+  end
+
+  def test_signed_and_stored_actor_restrictions_both_apply
+    key = OAuth::SigningKey.generate
+    server = OAuth::AuthorizationServer.new(**@base, token_exchange: ->(*) { true }, signing_keys: [key])
+    %i[signature signed stored].each do |blocked|
+      subject = blocked == :signed ? "other" : "app"
+      claims = { "exp" => 4_102_444_800, "may_act" => { "sub" => subject } }
+      signed = blocked == :signature ? OAuth::Secret.new("invalid.signed.token") : key.sign(claims, type: "at+jwt")
+      stored = { "may_act" => { "sub" => blocked == :stored ? "other" : "app" } }
+      token = OAuth::Token.new(access_token: signed, client: @client, user: @user, claims: stored)
+
+      error = assert_raises(OAuth::Error) { server.send(:check_delegation, token, { "sub" => "app" }) }
+      assert_equal "invalid_request", error.code
+    end
+  end
+
   def test_exchange_observer_and_storage_adapter
     events = []
     observer = lambda do |event|

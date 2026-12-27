@@ -40,6 +40,7 @@ PHPUnit replays the shared vectors. SpecTest checks defaults, response headers, 
 - `scope.json` (14 rows)
 - `scope.yaml`
 - `seal.json` (8 rows)
+- `subject-expiry.json` (8 rows)
 - `text.json` (56 rows)
 - `text.yaml`
 - `totp.json` (22 rows)

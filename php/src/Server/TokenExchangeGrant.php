@@ -31,7 +31,12 @@ final readonly class TokenExchangeGrant
         public ?\Closure $allowPublicClient = null,
         /** Audit the requesting client, actor and optional refusal code. */
         public ?\Closure $onExchange = null,
+        /** Permit a missing exp only for signed subjects with this exact verified issuer. */
+        public ?string $allowMissingSubjectExpiryForIssuer = null,
     ) {
+        if ($allowMissingSubjectExpiryForIssuer !== null && trim($allowMissingSubjectExpiryForIssuer) === '') {
+            throw new \InvalidArgumentException('Subject issuer must be nonempty');
+        }
         if ($maxActorDepth < 1 || $maxActorDepth > 8) {
             throw new \InvalidArgumentException('Maximum actor depth must be between 1 and 8');
         }

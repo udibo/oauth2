@@ -1469,6 +1469,83 @@ mod signed_subject_tokens {
     }
 
     #[test]
+    fn checks_signed_subject_expiry_with_or_without_stored_claims() {
+        assert!(
+            TokenExchangeGrant::<App>::new()
+                .with_allow_missing_subject_expiry_for_issuer("")
+                .is_err()
+        );
+        let rows: Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../conformance/vectors/subject-expiry.json"
+        )))
+        .unwrap();
+        for row in rows["cases"].as_array().unwrap() {
+            for stored in [true, false] {
+                let key = SigningKey::generate(SigningAlgorithm::Es256).unwrap();
+                let jwt = key.sign_jwt(&row["claims"], &Map::new()).unwrap();
+                let keys = Arc::new(StaticSigningKeyProvider::new([key]).unwrap());
+                let fixture = setup(|grant| {
+                    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+                    let clock = udibo_oauth2_testing::clock::ManualClock::new(now);
+                    let grant = grant.with_signing_keys(keys).with_clock(Arc::new(clock));
+                    if let Some(issuer) = row["allow"].as_str() {
+                        grant
+                            .with_allow_missing_subject_expiry_for_issuer(issuer)
+                            .unwrap()
+                    } else {
+                        grant
+                    }
+                });
+                let mut token = for_user("app", ADA);
+                token.access_token = jwt.into();
+                let subject = if stored {
+                    fixture.issue_with_claims(token, json!({"exp": 4_102_444_800_u64}))
+                } else {
+                    fixture.issue(token)
+                };
+                let result = fixture.exchange(&[("subject_token", &subject)]);
+                if row["accepted"] == true {
+                    assert!(result.is_ok(), "{}", row["name"]);
+                } else {
+                    refused(result, ErrorCode::InvalidRequest, None);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stored_claims_do_not_replace_signature_or_delegation_checks() {
+        let (fixture, subject) = signed(|grant, keys| grant.with_signing_keys(keys));
+        fixture
+            .context
+            .store
+            .claims
+            .lock()
+            .unwrap()
+            .insert(subject.clone(), Map::new());
+        refused(
+            fixture.exchange(&[("subject_token", &subject)]),
+            ErrorCode::InvalidRequest,
+            None,
+        );
+
+        let (fixture, subject) = signed(|grant, _| grant.with_signing_keys(provider()));
+        fixture
+            .context
+            .store
+            .claims
+            .lock()
+            .unwrap()
+            .insert(subject.clone(), Map::new());
+        refused(
+            fixture.exchange(&[("subject_token", &subject)]),
+            ErrorCode::InvalidRequest,
+            None,
+        );
+    }
+
+    #[test]
     fn enforces_may_act_from_a_signed_subject_token_the_store_returns_without_claims() {
         let (fixture, subject_token) = signed(|grant, keys| grant.with_signing_keys(keys));
 

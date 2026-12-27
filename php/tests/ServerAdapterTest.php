@@ -576,6 +576,61 @@ final class ServerAdapterTest extends TestCase
         self::assertSame([null,true], $events);
     }
 
+    public static function signedSubjects(): iterable
+    {
+        $rows = json_decode(file_get_contents(__DIR__ . '/../../conformance/vectors/subject-expiry.json'), flags: JSON_THROW_ON_ERROR);
+        foreach ($rows->cases as $index => $row) {
+            yield "subject-expiry/cases/$index" => [$row];
+        }
+    }
+
+    #[DataProvider('signedSubjects')]
+    public function testSignedSubjectExpiry(stdClass $row): void
+    {
+        $this->clock->set(new DateTimeImmutable('@1000'));
+        $keys = new SigningKeys([self::key()]);
+        foreach ([true,false] as $stored) {
+            $grant = new TokenExchangeGrant(allowMissingSubjectExpiryForIssuer: $row->allow ?? null);
+            $services = $this->services(keys: $keys, tokenExchange: $grant);
+            $claims = (object) (['jti' => (string) (int) $stored] + (array) $row->claims);
+            $value = $keys->sign($claims, 'at+jwt');
+            $this->tokens->save(new Token($value, $this->client, $this->user, $this->clock->now()->modify('+20 seconds'), new Scope('read'), claims: $stored ? (object) ['may_act' => (object) ['client_id' => 'app']] : null));
+            [$status,$body] = $this->post($services, [
+                'grant_type' => GrantType::TokenExchange->value,
+                'subject_token_type' => 'urn:ietf:params:oauth:token-type:access_token',
+                'subject_token' => $value->expose(),
+            ]);
+            self::assertSame($row->accepted ? 200 : 400, $status, $row->name);
+            if (!$row->accepted) {
+                self::assertSame('invalid_request', $body->error, $row->name);
+            }
+        }
+    }
+
+    public function testBlankSubjectIssuerIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new TokenExchangeGrant(allowMissingSubjectExpiryForIssuer: '');
+    }
+
+    public function testSignedAndStoredActorRestrictionsBothApply(): void
+    {
+        $keys = new SigningKeys([self::key()]);
+        $services = $this->services(keys: $keys, tokenExchange: new TokenExchangeGrant());
+        foreach (['signature','signed','stored'] as $blocked) {
+            $claims = (object) ['exp' => 4102444800,'may_act' => (object) ['client_id' => $blocked === 'signed' ? 'other' : 'app']];
+            $value = $blocked === 'signature' ? new Secret('invalid.signed.token') : $keys->sign($claims, 'at+jwt');
+            $stored = (object) ['may_act' => (object) ['client_id' => $blocked === 'stored' ? 'other' : 'app']];
+            $this->tokens->save(new Token($value, $this->client, $this->user, claims: $stored));
+            [$status,$body] = $this->post($services, [
+                'grant_type' => GrantType::TokenExchange->value,
+                'subject_token_type' => 'urn:ietf:params:oauth:token-type:access_token',
+                'subject_token' => $value->expose(),
+            ]);
+            self::assertSame([400,'invalid_request'], [$status,$body->error], $blocked);
+        }
+    }
+
     public function testDelegationPolicyAndAudit(): void
     {
         $type = 'urn:ietf:params:oauth:token-type:access_token';

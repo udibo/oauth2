@@ -39,3 +39,5 @@
 | `../conformance/vectors/seal.json` | CryptoVectors.SealedValues |
 | `../conformance/vectors/text.json` | ProtocolCases.TextRules |
 | `../conformance/vectors/totp.json` | MfaVectors.TotpCases |
+
+Signed subjects in `../conformance/vectors/subject-expiry.json` are replayed in `DelegationCallbacks.SignedSubjectExpiry`.

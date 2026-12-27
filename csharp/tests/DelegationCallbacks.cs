@@ -16,6 +16,39 @@ public sealed class DelegationCallbacks
     private static readonly Uri Endpoint = new("https://example.org/token");
 
     [Fact]
+    public async Task SignedSubjectExpiry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(1000));
+        var users = new MemoryUserService<Person>();
+        var clients = new MemoryClientService<App, Person>(users);
+        var person = new Person("person");
+        var app = new App("app");
+        users.Register(person, "person", new("password"));
+        clients.Register(app, new("secret"));
+        var key = SigningKey.Generate();
+        foreach (var item in JsonNode.Parse(Replay.Load("vectors", "subject-expiry.json"))!["cases"]!.AsArray())
+        {
+            var row = item!.AsObject();
+            var store = new MemoryTokenStore<App, Person>(clients, users, clock);
+            var jwt = key.Sign(row["claims"]!.AsObject(), "at+jwt");
+            await store.SaveAsync(new(jwt, app, person) { AccessTokenExpiresAt = clock.GetUtcNow().AddMinutes(1), Claims = new JsonObject() }, ct);
+            var server = new AuthorizationServer<App, Person>(new()
+            {
+                Clock = clock,
+                Services = new() { Issuer = new Uri("https://issuer.example"), SigningKeys = new([key]), Tokens = store, Clients = clients, Generator = new OpaqueTokenGenerator<App, Person>(), Policy = new DefaultTokenPolicy<App, Person>(clock) },
+                TokenExchange = new() { AllowMissingSubjectExpiryForIssuer = row["allow"]?.GetValue<string>() }
+            });
+            using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = new StringContent($"grant_type={GrantType.TokenExchange}&subject_token={jwt.Expose()}&subject_token_type=urn:ietf:params:oauth:token-type:access_token", Encoding.UTF8, "application/x-www-form-urlencoded") };
+            request.Headers.TryAddWithoutValidation("Authorization", new BasicAuth("app", new("secret")).Encode().Expose());
+            using var response = await server.HandleTokenRequestAsync(request, ct);
+            Assert.Equal(row["accepted"]!.GetValue<bool>() ? HttpStatusCode.OK : HttpStatusCode.BadRequest, response.StatusCode);
+            if (!response.IsSuccessStatusCode)
+                Assert.Equal("invalid_request", JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["error"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
     public async Task AuditFailureDoesNotMaskPolicyDecision()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new TokenExchangeGrant<App, Person> { MaxActorDepth = 9 });

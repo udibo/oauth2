@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Server;
 
 use Psr\Http\Message\ServerRequestInterface;
-use Udibo\OAuth2\{ActorClaim,DeviceAuthorization,AccessTokenExtensions,AccessTokenRequest,AuthorizationCode,AuthenticationContext,ClientInterface,ErrorCode,Expiry,GrantType,OAuth2Error,Pkce,RedirectUri,RefreshToken,RefreshTokenRequest,Scope,ScopeDecision,Secret,Token,TokenConfirmation,TokenTypeHint,UserInterface};
+use Udibo\OAuth2\{Absent,ActorClaim,DeviceAuthorization,AccessTokenExtensions,AccessTokenRequest,AuthorizationCode,AuthenticationContext,ClientInterface,ErrorCode,Expiry,GrantType,OAuth2Error,Pkce,RedirectUri,RefreshToken,RefreshTokenRequest,Scope,ScopeDecision,Secret,Token,TokenConfirmation,TokenTypeHint,UserInterface};
 use Udibo\OAuth2\Store\{DeviceCodeTokenStoreInterface,AuthorizationCodeTokenStoreInterface,Claimed,Refused,RefreshTokenStoreInterface};
 
 /**
@@ -377,7 +377,7 @@ final readonly class Exchange
             if ($s->resourceIndicatorsEnabled()) {
                 $s->checkResource($client, $user, $resource, $scope, GrantType::TokenExchange);
             }
-            $this->checkDelegation($subject, $actor);
+            $this->checkDelegation($subject, $actor, $grant->allowMissingSubjectExpiryForIssuer);
             if ($grant->mayAct !== null && ($grant->mayAct)($client, $subject, $actor, $scope, $resource, $other) !== true) {
                 throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
@@ -443,10 +443,10 @@ final readonly class Exchange
     }
 
     /** @param Token<TClient,TUser> $subject */
-    private function checkDelegation(#[\SensitiveParameter] Token $subject, ActorClaim $actor): void
+    private function checkDelegation(#[\SensitiveParameter] Token $subject, ActorClaim $actor, ?string $issuer): void
     {
-        $claims = $subject->claims;
-        if ($claims === null && substr_count($subject->accessToken->expose(), '.') === 2) {
+        if (substr_count($subject->accessToken->expose(), '.') === 2) {
+            $claims = null;
             $keys = $this->s->keys ?? throw new OAuth2Error(ErrorCode::ServerError);
             foreach ($keys->publicKeys() as $key) {
                 if (is_string($key->alg ?? null)) {
@@ -459,7 +459,18 @@ final readonly class Exchange
             if ($claims === null) {
                 throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
+            $exp = property_exists($claims, 'exp') ? $claims->exp : Absent::Value;
+            $required = $issuer === null || ($claims->iss ?? null) !== $issuer;
+            if (Expiry::jwt($exp, $this->s->clock->now()->getTimestamp(), required: $required)) {
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
+            }
+            $this->checkActor($claims, $actor);
         }
+        $this->checkActor($subject->claims, $actor);
+    }
+
+    private function checkActor(?\stdClass $claims, ActorClaim $actor): void
+    {
         if ($claims === null || !property_exists($claims, 'may_act')) {
             return;
         }

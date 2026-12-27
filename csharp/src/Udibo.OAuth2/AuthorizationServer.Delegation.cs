@@ -23,6 +23,8 @@ public sealed class TokenExchangeGrant<TClient, TUser> where TClient : class, IC
     public bool ResourceIndicators { get; init; }
     /// <summary>Maximum delegation depth, including the new actor.</summary>
     public int MaxActorDepth { get; init => field = value is >= 1 and <= ActorClaim.MaxDepth ? value : throw new ArgumentOutOfRangeException(nameof(value)); } = 4;
+    /// <summary>Allow a missing exp only on a verified signed subject with this exact issuer. A supplied exp is always checked.</summary>
+    public string? AllowMissingSubjectExpiryForIssuer { get; init; }
     /// <summary>Explicitly permit a caller without client authentication.</summary>
     public Func<TClient, CancellationToken, Task<bool>>? AllowPublicClientAsync { get; init; }
     /// <summary>Restrict delegation further after validating any may_act claim.</summary>
@@ -202,19 +204,28 @@ public sealed partial class AuthorizationServer<TClient, TUser>
 
     private void CheckMayAct(AuthorizationServices<TClient, TUser> services, Token<TClient, TUser> subject, string raw, ActorClaim actor)
     {
-        var claims = subject.Claims;
-        if (claims == null && raw.AsSpan().Count('.') == 2)
+        CheckActorClaims(services, subject.Claims, actor);
+        if (raw.AsSpan().Count('.') != 2) return;
+
+        var keys = services.SigningKeys ?? throw new OAuth2Exception(ErrorCode.ServerError);
+        foreach (var jwk in keys.PublicKeys)
         {
-            var keys = services.SigningKeys ?? throw new OAuth2Exception(ErrorCode.ServerError);
-            foreach (var jwk in keys.PublicKeys)
-            {
-                using var key = JwsKey.ImportPublic(jwk);
-                if (key.Verify(new(raw), options.Clock) is not { } payload) continue;
-                claims = JsonNode.Parse(payload.GetRawText())!.AsObject();
-                break;
-            }
-            if (claims == null) throw Invalid("invalid token exchange");
+            using var key = JwsKey.ImportPublic(jwk);
+            if (key.Verify(new(raw), options.Clock) is not { } payload) continue;
+            // Verify has already rejected malformed and expired claims.
+            var allowed = options.TokenExchange!.AllowMissingSubjectExpiryForIssuer;
+            if (!payload.TryGetProperty("exp", out _) &&
+                (string.IsNullOrWhiteSpace(allowed) || !payload.TryGetProperty("iss", out var issuer) ||
+                issuer.ValueKind != System.Text.Json.JsonValueKind.String || !issuer.ValueEquals(allowed)))
+                throw Invalid("invalid token exchange");
+            CheckActorClaims(services, JsonNode.Parse(payload.GetRawText())!.AsObject(), actor);
+            return;
         }
+        throw Invalid("invalid token exchange");
+    }
+
+    private static void CheckActorClaims(AuthorizationServices<TClient, TUser> services, JsonObject? claims, ActorClaim actor)
+    {
         if (claims == null || !claims.TryGetPropertyValue("may_act", out var constraint)) return;
         if (constraint is not JsonObject required) throw Invalid("invalid token exchange");
         foreach (var pair in required)

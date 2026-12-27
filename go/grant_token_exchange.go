@@ -27,6 +27,10 @@ type TokenExchangeContext struct {
 // TokenExchangeGrant serves RFC 8693 token exchange. The application's
 // exchanger decides which trades are allowed.
 type TokenExchangeGrant struct {
+	// AllowMissingSubjectExpiryForIssuer permits a signed subject token
+	// without exp only when its verified issuer matches this nonempty
+	// string exactly. A present exp must always be valid and in the future.
+	AllowMissingSubjectExpiryForIssuer string
 	// MaxActorDepth accepts 1 through 8. Zero selects the default of four.
 	MaxActorDepth int
 	// AllowPublicClient and Impersonate require an explicit policy decision.
@@ -96,7 +100,7 @@ func allowsActor(claim json.RawMessage, actor *Actor, issuer string) bool {
 	}
 	return true
 }
-func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Actor) error {
+func (g TokenExchangeGrant) validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Actor) error {
 	if !strings.Contains(raw, ".") {
 		return nil
 	}
@@ -112,7 +116,7 @@ func validateSubjectJWT(s ServerServices, raw string, subject *Token, actor *Act
 		if key.KeyID != kid || key.Algorithm != alg {
 			continue
 		}
-		fields, err := VerifyJWT(raw, key, JWTVerificationOptions{Clock: s.Clock, Type: typ, RequireExpiry: true})
+		fields, err := verifyJWT(raw, key, JWTVerificationOptions{Clock: s.Clock, Type: typ}, g.AllowMissingSubjectExpiryForIssuer)
 		if err != nil {
 			return err
 		}
@@ -209,7 +213,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 	if !allowsActor(subject.Claims["may_act"], actor, s.issuer) {
 		return nil, oauthFailure("invalid_request")
 	}
-	if err := validateSubjectJWT(s, value, subject, actor); err != nil {
+	if err := g.validateSubjectJWT(s, value, subject, actor); err != nil {
 		return nil, err
 	}
 	scope := subject.Scope

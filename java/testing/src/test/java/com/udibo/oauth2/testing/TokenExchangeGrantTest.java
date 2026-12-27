@@ -48,6 +48,8 @@ import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.internal.Json;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -335,6 +337,40 @@ class TokenExchangeGrantTest {
             .user(USER)
             .accessTokenExpiresAt(clock.instant().plus(Duration.ofHours(1)))
             .build());
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<Map<String, Object>> cases(String file) throws Exception {
+    Path path =
+        Path.of(System.getProperty("udibo.repository.dir", "../.."))
+            .resolve("conformance/vectors/" + file);
+    return (List<Map<String, Object>>) Json.parseObject(Files.readAllBytes(path)).get("cases");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void checksSignedExpiryEvenWhenTheStoreSuppliesClaims() throws Exception {
+    for (Map<String, Object> row : cases("subject-expiry.json")) {
+      String name = (String) row.get("name");
+      String signed = KEY.signJwt((Map<String, @Nullable Object>) row.get("claims"), Map.of());
+      String raw =
+          saved(
+              Token.<App, Person>builder(Secret.of(signed), SUBJECT_CLIENT)
+                  .user(USER)
+                  .claims(Map.of("exp", 4102444800L))
+                  .build());
+      TokenExchangeGrant.Builder<App, Person> grant =
+          builder().clock(ManualClock.at(Instant.ofEpochSecond(1000))).signingKeys(KEYS);
+      if (row.get("allow") instanceof String issuer) {
+        grant.allowMissingSubjectExpiryForIssuer(issuer);
+      }
+      if (Boolean.TRUE.equals(row.get("accepted"))) {
+        assertNotNull(exchange(grant.build(), subject(raw)).token().actor(), name);
+      } else {
+        assertEquals(
+            ErrorCode.Standard.INVALID_REQUEST, refused(grant.build(), subject(raw)).code(), name);
+      }
+    }
   }
 
   @Test

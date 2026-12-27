@@ -51,6 +51,8 @@ module Udibo
       private_constant :LocalTransport
 
       # Resolve enabled grants and their store operations once, before accepting traffic.
+      # Signed exchange subjects need signing keys and a valid exp even when the store returns claims.
+      # allow_missing_subject_expiry_for_issuer: permits only a missing exp from that exact issuer.
       # end_session: and logout: run for every end-session request, cross-site GETs included,
       # so any page can sign a user out of the provider. Use end_session:, which receives the
       # request and the verified hint's subject, to decide what to end.
@@ -70,6 +72,7 @@ module Udibo
                      consent: nil, clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
                      access_token_claims: nil,
                      device_code: false, devices: nil, verification_uri: nil, token_exchange: nil,
+                     allow_missing_subject_expiry_for_issuer: nil,
                      resource_policy: nil, on_exchange: nil, impersonation: nil, max_actor_depth: 4,
                      extra_grants: {}, claims_supported: nil, acr_values: nil,
                      client_credentials: false, password: false, authorization_code: false, refresh_token: false,
@@ -184,6 +187,12 @@ module Udibo
         raise ArgumentError, "missing user service" if password && !@users
 
         @grants << "password" if password
+        issuer_exception = allow_missing_subject_expiry_for_issuer
+        unless issuer_exception.nil? || (token_exchange && issuer_exception.is_a?(String) && !issuer_exception.strip.empty?)
+          raise ArgumentError, "a nonempty subject issuer and token exchange policy are required"
+        end
+
+        @allow_missing_subject_expiry_for_issuer = issuer_exception&.dup&.freeze
         @exchange_policy = token_exchange
         @grants << EXCHANGE if token_exchange
         @claims_supported = claims_supported&.map { |item| item.dup.freeze }&.freeze

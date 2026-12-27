@@ -13,10 +13,13 @@ rules:
     reference: https://www.rfc-editor.org/rfc/rfc7519#section-4.1.4
   - id: jwt-exp-required
     rule: >-
-      A JWT read as an access token or an ID token must carry exp; one
-      without it has expired. Only the general JWT verifier (verifyJwt, used
-      for id_token_hint and a signed subject_token, whose profiles let exp be
-      omitted) treats a missing exp as no expiry.
+      A JWT read as an access token or an ID token must carry exp.
+      A signed subject_token in token exchange also requires exp by default.
+      Only an explicit exception for one named issuer permits a missing exp
+      on a subject whose verified iss matches that name exactly. It cannot
+      admit an expired or malformed exp. Refuse an invalid subject with
+      invalid_request. The general JWT verifier may still accept a missing
+      exp for uses such as id_token_hint.
     reference: https://openid.net/specs/openid-connect-core-1_0.html#IDToken
   - id: stored-expiry-inclusive
     rule: >-

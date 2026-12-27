@@ -38,6 +38,12 @@ type JWTVerificationOptions struct {
 // (conformance/vectors/jws.json pins this split in every language).
 // A malformed or invalid token returns nil claims and a nil error.
 func VerifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions) (map[string]json.RawMessage, error) {
+	return verifyJWT(compact, key, o, "")
+}
+
+// Only a token exchange grant can name an issuer whose signed subject may
+// omit exp. Verify the signature before relying on the issuer claim.
+func verifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions, allowMissingExpiryForIssuer string) (map[string]json.RawMessage, error) {
 	if o.Clock == nil {
 		return nil, errors.New("JWT verification requires a clock")
 	}
@@ -75,7 +81,8 @@ func VerifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions) (m
 		return nil, nil
 	}
 	claims, err := readMembers(payload)
-	required := o.RequireExpiry || normalizeJWTType(typ) == "at+jwt"
+	allowMissing := allowMissingExpiryForIssuer != "" && memberString(claims, "iss") == allowMissingExpiryForIssuer
+	required := o.RequireExpiry || normalizeJWTType(typ) == "at+jwt" && !allowMissing
 	if err != nil || JWTExpired(o.Clock(), claims["exp"], 0, required) {
 		return nil, nil
 	}

@@ -26,6 +26,7 @@ import { ResourceServer } from "../resource-server.ts";
 import {
   jwtTokenGenerator,
   generateSigningKey,
+  signJwt,
   StaticSigningKeyProvider,
   verifyJwt,
 } from "../signing-keys.ts";
@@ -862,6 +863,33 @@ describe("TokenExchangeGrant", () => {
       });
       return { ...context, subjectToken };
     }
+
+    it.each([false, true])(
+      "checks signed expiry even with stored claims (issuer exception %s)",
+      async (allow) => {
+        const key = await generateSigningKey();
+        const iss = "https://issuer.example";
+        const { exchange, tokenService } = await setup({
+          signingKeys: new StaticSigningKeyProvider([key]),
+          ...(allow ? { allowMissingSubjectExpiryForIssuer: iss } : {}),
+        });
+        const raw = await signJwt(
+          key,
+          { iss, sub: user.id },
+          { typ: "at+jwt" },
+        );
+        await tokenService.save({
+          accessToken: new Secret(raw),
+          accessTokenExpiresAt: new Date(Date.now() + 60_000),
+          claims: { exp: 4102444800 },
+          client: app,
+          user,
+        });
+        const result = exchange({ subject_token: raw });
+        if (allow) expect((await result).user?.id).toBe(user.id);
+        else await expect(result).rejects.toThrow(InvalidRequestError);
+      },
+    );
 
     it("enforces may_act from a signed subject token the store returns without claims", async () => {
       const { exchange, subjectToken } = await signedSetup((signingKeys) => ({
