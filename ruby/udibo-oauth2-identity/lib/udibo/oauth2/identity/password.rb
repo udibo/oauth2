@@ -207,6 +207,9 @@ module Udibo
           end
           raise ArgumentError, "conflicting migration directions" if write_argon2id && migrate_from_argon2id
 
+          raise ArgumentError, "mixed budget exceeds 10,000,000 iterations" if iterations > 10_000_000
+
+          @pb = PasswordHasher.new(iterations: iterations)
           @write = write_argon2id
           @reverse = migrate_from_argon2id
           @argon = Argon2idPasswordHasher.new
@@ -218,16 +221,31 @@ module Udibo
         #   password = Udibo::OAuth2::Secret.new("example")
         #   hasher.create(password)
         def create(password)
-          @write ? @argon.create(password) : super
+          pb = @pb.create(password)
+          check_profile?(password, nil, 19_456)
+          argon = @argon.create(password)
+          check_profile?(password, nil, 65_536)
+          @write ? argon : pb
         end
 
-        # Dispatch on the stored algorithm.
+        # Spend the same work on every native profile and dummy sign-in.
         # @example
         #   hasher = Udibo::OAuth2::Identity::MixedPasswordHasher.new
         #   password = Udibo::OAuth2::Secret.new("example")
         #   hasher.verify?(password, hasher.create(password))
         def verify?(password, credential)
-          credential.algorithm == "argon2id" ? @argon.verify?(password, credential) : super
+          return false if password.expose.empty?
+
+          cost = credential.iterations || LEGACY_PBKDF2_ITERATIONS
+          if credential.algorithm == "pbkdf2-sha256" && credential.settings.nil? &&
+             cost.is_a?(Integer) && cost.between?(1, @iterations)
+            pb = @pb.verify?(password, credential)
+          else
+            @pb.create(password)
+            pb = false
+          end
+          checks = [19_456, 32_768, 65_536].map { |memory| check_profile?(password, credential, memory) }
+          pb || checks.any?
         end
 
         # Check the migration direction after successful verification.
@@ -239,6 +257,21 @@ module Udibo
           return @reverse || (@write && @argon.needs_rehash?(credential)) if credential.algorithm == "argon2id"
 
           credential.algorithm == "pbkdf2-sha256" && (@write || super)
+        end
+
+        private
+
+        def check_profile?(password, row, memory)
+          settings = "v=19,m=#{memory},p=1"
+          if row && row.algorithm == "argon2id" && row.iterations == 2 &&
+             row.settings == settings && row.salt.match?(/\A[a-f0-9]{32}\z/)
+            return @argon.verify?(password, row)
+          end
+
+          dummy = PasswordCredential.new(salt: "0" * 32, digest: Secret.new("0" * 32),
+                                         algorithm: "argon2id", settings: settings, iterations: 2)
+          @argon.verify?(password, dummy)
+          false
         end
       end
     end
