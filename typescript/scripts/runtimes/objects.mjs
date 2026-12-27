@@ -3,6 +3,7 @@ import { SessionObject as Base } from "./sessions.mjs";
 export class SessionObject extends Base {
   async fetch(request) {
     const op = request.headers.get("test");
+    if (op === "alarm") return Response.json(await this.storage.getAlarm());
     if (op === "exists")
       return Response.json(!!(await this.storage.get("record")));
     if (op === "expire") {
