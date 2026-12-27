@@ -1311,7 +1311,12 @@ impl Bff {
                 .flatten(),
             None => inner.client.verify_logout_token(&logout_token).await.ok(),
         }
-        .filter(|subject| subject.sub.is_some() || subject.sid.is_some());
+        .filter(|subject| {
+            (subject.sub.is_some() || subject.sid.is_some())
+                && subject.sid.as_ref().is_none_or(|sid| {
+                    !sid.is_empty() && !crate::secret::is_secret_placeholder(sid.expose_secret())
+                })
+        });
         let Some(subject) = subject else {
             return Ok(bad("invalid logout_token"));
         };

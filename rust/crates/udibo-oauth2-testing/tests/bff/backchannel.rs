@@ -118,6 +118,17 @@ fn is_not_mounted_unless_backchannel_logout_is_configured() {
 }
 
 #[test]
+fn refuses_an_invalid_session_id_from_the_custom_verifier() {
+    for sid in ["", udibo_oauth2::secret::SECRET_PLACEHOLDER] {
+        let it = backchannel(Verdict::Subject(Some("user-1"), Some(sid)));
+        let value = seed(&it.store, "user-1", None);
+        let response = post(&it.app, "logout_token=tok");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(live(&it.store, &value));
+    }
+}
+
+#[test]
 fn destroys_all_of_a_subjects_sessions_for_a_sub_only_logout_token() {
     let it = backchannel(Verdict::Subject(Some("user-1"), None));
     let a = seed(&it.store, "user-1", None);

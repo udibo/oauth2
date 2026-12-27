@@ -226,7 +226,7 @@ fn a_lease_refuses_empty_and_redacted_refresh_tokens() {
     let store = MemorySessionStore::new();
     for token in ["", crate::secret::SECRET_PLACEHOLDER] {
         let value = block_on(store.create(session(token))).unwrap();
-        let destroyed = block_on(with_refresh_lock(&store, &value, |lease| async move {
+        let destroyed = block_on(with_refresh_lock(&store, &value, move |lease| async move {
             lease.destroy(token).await
         }))
         .unwrap()
