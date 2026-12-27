@@ -16,6 +16,12 @@ class AuthorizationCodeTest < Minitest::Test
   end
   Kit.minitest(self, CASES)
 
+  def test_code_lifetime_rejects_the_old_keyword
+    service = Udibo::OAuth2::AuthorizationCodeService
+    assert_raises(ArgumentError) { service.new(lifetime: 42) }
+    assert_equal CLOCK.now + 42, service.new(clock: CLOCK, lifetime_seconds: 42).expires_at
+  end
+
   def test_fixture_errors_and_snapshots
     store = Testing::MemoryAuthorizationCodeService.new(users: USERS, clients: CLIENTS)
     assert_raises(ArgumentError) { Udibo::OAuth2::AuthorizationCodeService.new(lifetime_seconds: 0) }
