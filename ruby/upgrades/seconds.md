@@ -15,7 +15,11 @@ and these names by hand.
 | JWT generator and authorization code service | `lifetime` |
 | Device service and its custom implementations | `lifetime`, `interval` |
 
-For example, replace `timeout: 10` with `timeout_seconds: 10` when creating
+Change `Udibo::OAuth2::AuthorizationCodeService.new(lifetime: 300)` to
+`Udibo::OAuth2::AuthorizationCodeService.new(lifetime_seconds: 300)`.
+The old keyword raises `ArgumentError`.
+
+Replace `timeout: 10` with `timeout_seconds: 10` when creating
 a client. The transport's `call` still accepts `timeout:`. Keep the device
 record's `interval`, the `update_last_polled(interval:)` keyword and wire
 and persistence keys unchanged.

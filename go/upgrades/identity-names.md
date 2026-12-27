@@ -4,7 +4,9 @@ From the new source checkout's `go/` directory, run
 `go build -o /path/to/migrate-identity ./cmd/migrate-identity`. Choose an
 output path outside your app. In the directory containing the application's
 `go.mod`, with a clean working tree and the **old** dependency installed,
-run that binary without flags to preview. Run it once with `-w` to edit.
+run that binary without flags to preview file names and edit counts.
+Run it once with `-w` to edit. Use `git diff` to check the changes before
+updating the dependency.
 
 | Old name | New name |
 | --- | --- |
