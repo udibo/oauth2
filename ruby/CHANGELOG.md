@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- fix!: require expiry by default for signed token exchange subjects (#1855)
+- fix(ruby)!: wrap held session identifiers (#1859)
+- fix(ruby)!: keep up to 1,000 pending sign-ins per client store (#1868)
+
 ## 0.7.0
 
 - fix(ruby)!: preserve the refresh grant across narrower access requests (#1846)
