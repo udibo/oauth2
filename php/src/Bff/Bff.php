@@ -336,7 +336,7 @@ final readonly class Bff implements RequestHandlerInterface
 
     private function state(?SessionData $session): SessionState
     {
-        return $session === null ? SessionState::signedOut() : SessionState::signedIn($session->user, $this->expires($session), $this->paths->logout);
+        return $session === null ? SessionState::signedOut() : SessionState::signedIn($session->userClaims(), $this->expires($session), $this->paths->logout);
     }
 
     /** @phpstan-impure A concurrent worker can replace or remove the session between reads. */
