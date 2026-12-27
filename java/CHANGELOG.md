@@ -7,6 +7,15 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.9.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.9.0) (2026-12-27)
+
+### Breaking changes
+
+- preserve the refresh grant across narrower access requests (#1862) (03d7bd2e)
+- require expiry by default for signed token exchange subjects (#1855) (38088f37)
+- return closeable subscriptions and require explicit device lifetimes (#1835) (b48c27ce)
+- wrap held session identifiers and generated key bytes (#1864) (23f0c493)
+
 ## [0.8.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.8.1) (2026-12-26)
 
 ### Bug fixes
