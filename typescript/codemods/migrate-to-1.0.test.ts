@@ -77,6 +77,51 @@ describe("migrate-to-1.0", () => {
     );
   });
 
+  it("keeps separate type and value aliases for the same class", () => {
+    expect(
+      run(
+        'import type { RateLimiter as T } from "@udibo/oauth2/identity";\n' +
+          'import { RateLimiter as L } from "@udibo/oauth2/identity";\n' +
+          "const x: T = new L(params);\n",
+      ),
+    ).toBe(
+      'import type { DefaultRateLimiter as T } from "@udibo/oauth2/identity";\n' +
+        'import { DefaultRateLimiter as L } from "@udibo/oauth2/identity";\n' +
+        "const x: T = new L(params);\n",
+    );
+  });
+
+  it("keeps both local names when the default class name is taken", () => {
+    const body =
+      "const DefaultRateLimiter = 0;\n" +
+      "const x: RateLimiterLike = new RateLimiter(params);\n";
+    expect(
+      run(
+        'import { RateLimiter, type RateLimiterLike } from "@udibo/oauth2/identity";\n' +
+          body,
+      ),
+    ).toBe(
+      'import { DefaultRateLimiter as RateLimiter, type RateLimiter as RateLimiterLike } from "@udibo/oauth2/identity";\n' +
+        body,
+    );
+  });
+
+  it("skips pre-0.104 generics and scope operations alongside a rename", () => {
+    const current =
+      'import type { Token } from "@udibo/oauth2/server";\n' +
+      "type T = Token<MyApp>;\n";
+    expect(run(current)).toBe(current);
+    const mixed =
+      current +
+      'import { BasicScope } from "@udibo/oauth2/server";\n' +
+      'import type { PasswordHasherLike } from "@udibo/oauth2/identity";\n' +
+      "BasicScope.union(a, b);\n" +
+      's.has(new BasicScope("read"));\n';
+    expect(run(mixed)).toBe(
+      mixed.replace("PasswordHasherLike", "PasswordHasher"),
+    );
+  });
+
   it("leaves a type-only RateLimiter alone, since it reads the same on 1.0", () => {
     const src =
       'import type { RateLimiter } from "@udibo/oauth2/identity";\n' +

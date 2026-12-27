@@ -39,6 +39,7 @@ export function migrateTo1(src) {
     renames: renamesFor,
     removed: {},
     renameUnimported: false,
+    namesOnly: true,
   });
 }
 

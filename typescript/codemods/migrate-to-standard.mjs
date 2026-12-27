@@ -252,9 +252,11 @@ function splitTop(tokens, open, close) {
 /**
  * Rewrites one file's source; returns { text, notes }. `options.renames` and
  * `options.removed` replace this release's tables; `options.renameUnimported`
- * false renames only names the file imports from the package.
+ * false renames only names the file imports from the package. The 1.0
+ * migration sets `namesOnly` to skip the older scope and generic changes.
  */
 export function migrate(src, options = {}) {
+  const namesOnly = options.namesOnly ?? false;
   const removed = options.removed ?? REMOVED;
   const renameUnimported = options.renameUnimported ?? true;
   const tokens = tokenize(src);
@@ -277,6 +279,7 @@ export function migrate(src, options = {}) {
       exportOf.set(spec.local, spec.imported);
   }
 
+  const legacyExports = namesOnly ? new Map() : exportOf;
   const importedLocals = new Set(exportOf.keys());
   const mentioned = new Set();
   for (let i = 0; i < tokens.length; i++) {
@@ -284,6 +287,21 @@ export function migrate(src, options = {}) {
     const before = previous(tokens, i);
     if (before >= 0 && [".", "?."].includes(tokens[before].text)) continue;
     mentioned.add(tokens[i].text);
+  }
+
+  // A class can free its name for an interface only if it can itself move.
+  // Resolve the 1.0 rename chain before editing, regardless of import order.
+  function available(target) {
+    if (!mentioned.has(target)) return true;
+    const occupant = exportOf.get(target);
+    if (namesOnly) {
+      return (
+        occupant === target && !!renames[target] && available(renames[target])
+      );
+    }
+    return (
+      importedLocals.has(target) && (occupant === target || renames[occupant])
+    );
   }
 
   const localRename = new Map();
@@ -299,19 +317,13 @@ export function migrate(src, options = {}) {
       const target = renames[spec.imported];
       if (!target) continue;
       const key = `${declaration.module}\0${target}`;
-      if (takenScope.has(key)) {
+      if (!namesOnly && takenScope.has(key)) {
         dropped.add(spec);
         localRename.set(spec.local, takenScope.get(key));
         continue;
       }
       let local = spec.local;
-      if (spec.local === spec.imported) {
-        const freed =
-          importedLocals.has(target) &&
-          (exportOf.get(target) === target || renames[exportOf.get(target)]);
-        const collides = mentioned.has(target) && !freed;
-        local = collides ? spec.local : target;
-      }
+      if (spec.local === spec.imported && available(target)) local = target;
       takenScope.set(key, local);
       if (local !== spec.local) localRename.set(spec.local, local);
       const prefix = spec.type ? "type " : "";
@@ -348,7 +360,7 @@ export function migrate(src, options = {}) {
   };
 
   const scopeLocals = new Set(
-    [...exportOf]
+    [...legacyExports]
       .filter(([, imported]) => imported === "BasicScope")
       .map(([local]) => local),
   );
@@ -449,7 +461,7 @@ export function migrate(src, options = {}) {
           continue;
         }
       }
-      const imported = isMember ? undefined : exportOf.get(name);
+      const imported = isMember ? undefined : legacyExports.get(name);
       out += renamed;
       if (imported && TABLE[imported]) {
         const lt = next(tokens, i);
@@ -480,6 +492,14 @@ export function migrate(src, options = {}) {
   for (const declaration of ordered) {
     const startIndex = tokens.findIndex((t) => t.start === declaration.start);
     text += emit(tokenIndex, startIndex);
+    if (
+      namesOnly &&
+      !declaration.specifiers.some((spec) => specifierText.has(spec))
+    ) {
+      text += src.slice(declaration.start, declaration.end);
+      tokenIndex = declaration.tokenEnd + 1;
+      continue;
+    }
     const kept = declaration.specifiers
       .filter((spec) => !dropped.has(spec))
       .map((spec) => {
@@ -539,7 +559,7 @@ export function migrate(src, options = {}) {
     text = `${before}${before === "" || before.endsWith("\n") ? "" : "\n"}${lines}\n${text.slice(insertAt)}`;
   }
 
-  for (const [local, imported] of exportOf) {
+  for (const [local, imported] of legacyExports) {
     if (imported === "BasicScope" || imported === "ScopeInterface") {
       const pattern = new RegExp(`\\.(add|remove|clear)\\(`);
       if (pattern.test(src) && mentioned.has(local)) {
