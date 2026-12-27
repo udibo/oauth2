@@ -7,7 +7,7 @@ module Udibo::OAuth2
     @transport: _Transport
     @timeout: Integer | Float
     @limit: Integer
-    def initialize: (get_client: client_mapper, ?get_user: user_mapper?, ?transport: _Transport, ?timeout: Integer | Float, max_response_bytes: Integer) -> void
+    def initialize: (get_client: client_mapper, ?get_user: user_mapper?, ?transport: _Transport, ?timeout_seconds: Integer | Float, max_response_bytes: Integer) -> void
     private
     def endpoint: (String) -> URI::HTTPS
     def fetch_json: (Request) -> parameters
@@ -27,7 +27,7 @@ module Udibo::OAuth2
     @answers: Hash[String, [Float, Time, parameters]]
     @lock: Mutex
     @secret: Secret
-    def initialize: (introspection_endpoint: String, client_id: String, client_secret: Secret, ?clock: _CacheClock, ?cache_ttl_ms: Integer, ?cache_max_entries: Integer, get_client: client_mapper, ?get_user: user_mapper?, ?transport: _Transport, ?timeout: Integer | Float, ?max_response_bytes: Integer) -> void
+    def initialize: (introspection_endpoint: String, client_id: String, client_secret: Secret, ?clock: _CacheClock, ?cache_ttl_ms: Integer, ?cache_max_entries: Integer, get_client: client_mapper, ?get_user: user_mapper?, ?transport: _Transport, ?timeout_seconds: Integer | Float, ?max_response_bytes: Integer) -> void
     def get_token: (String) -> Token?
     private
     def cached_answer: (String) -> parameters
@@ -53,7 +53,7 @@ module Udibo::OAuth2
     @keys: Array[parameters]
     @attempt: Time?
     @loaded: Time?
-    def initialize: (issuer: String, audience: String | Array[String], get_client: client_mapper, ?get_user: user_mapper?, ?jwks_uri: String?, ?algorithms: Array[String], ?types: Array[String], ?client_id_claim: String, ?token_id_claim: String, ?clock: Jwt::_Clock, ?clock_skew: Integer, ?cache_max_age: Integer, ?max_stale: Integer, ?min_fetch_interval: Integer, ?transport: _Transport, ?timeout: Integer | Float, ?max_response_bytes: Integer) -> void
+    def initialize: (issuer: String, audience: String | Array[String], get_client: client_mapper, ?get_user: user_mapper?, ?jwks_uri: String?, ?algorithms: Array[String], ?types: Array[String], ?client_id_claim: String, ?token_id_claim: String, ?clock: Jwt::_Clock, ?clock_skew_seconds: Integer, ?cache_max_age_seconds: Integer, ?max_stale_seconds: Integer, ?min_fetch_interval_seconds: Integer, ?transport: _Transport, ?timeout_seconds: Integer | Float, ?max_response_bytes: Integer) -> void
     def get_token: (String) -> Token?
     private
     def verify: (String, String, Array[parameters]) -> parameters?

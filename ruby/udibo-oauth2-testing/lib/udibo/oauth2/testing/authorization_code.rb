@@ -13,8 +13,10 @@ module Udibo
         # @example
         #   kit = Udibo::OAuth2::Testing
         #   kit::MemoryAuthorizationCodeService.new(clients: kit::MemoryClientService.new, users: kit::MemoryUserService.new)
-        def initialize(clients:, users:, clock: Clock.new, lifetime: 600)
-          super(clock: clock, lifetime: lifetime)
+        def initialize(clients:, users:, clock: Clock.new, lifetime_seconds: 600, **removed)
+          raise ArgumentError, "unknown keyword. Use lifetime_seconds:" unless removed.empty?
+
+          super(clock: clock, lifetime_seconds: lifetime_seconds)
           @clients = clients
           @users = users
           @codes = {}
