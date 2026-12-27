@@ -157,11 +157,11 @@ class _AppleProvider(ClosingConnector):
             params.append(("response_mode", "form_post"))
         return with_query(_AUTHORIZE_URL, params)
 
-    async def _exchange(self, callback: ExternalProfileInput) -> str:
+    async def _exchange(self, callback: ExternalProfileInput) -> Secret:
         secret = await self._client_secret()
         body = URLSearchParams("")
         body.set("grant_type", "authorization_code")
-        body.set("code", callback.code)
+        body.set("code", callback.code.expose())
         body.set("redirect_uri", callback.redirect_uri)
         body.set("client_id", self._client_id)
         body.set("client_secret", secret)
@@ -199,7 +199,7 @@ class _AppleProvider(ClosingConnector):
             provider=self.id, iss=callback.iss, issuer=_ISSUER, required=False
         )
         id_token = await self._exchange(callback)
-        return _profile(await self._verify(id_token, callback.nonce))
+        return _profile(await self._verify(id_token.expose(), callback.nonce))
 
 
 def apple_provider(

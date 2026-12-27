@@ -238,12 +238,12 @@ class _OAuth2Provider(ClosingConnector):
     async def _exchange(self, callback: ExternalProfileInput) -> OAuth2TokenResult:
         body = URLSearchParams("")
         body.set("grant_type", "authorization_code")
-        body.set("code", callback.code)
+        body.set("code", callback.code.expose())
         body.set("redirect_uri", callback.redirect_uri)
         body.set("client_id", self._client_id)
         body.set("client_secret", self._client_secret.expose())
         if callback.code_verifier:
-            body.set("code_verifier", callback.code_verifier)
+            body.set("code_verifier", callback.code_verifier.expose())
         result = await run_token_exchange(
             transport=self._transport.get(),
             provider=self.id,
@@ -257,7 +257,7 @@ class _OAuth2Provider(ClosingConnector):
             ),
             token_error_hint=_token_error_hint,
         )
-        return OAuth2TokenResult(access_token=Secret(result.value), raw=result.raw)
+        return OAuth2TokenResult(access_token=result.value, raw=result.raw)
 
     async def _user_info(self, endpoint: str, access_token: Secret) -> dict[str, object]:
         source = f"the {self.display_name} profile endpoint"

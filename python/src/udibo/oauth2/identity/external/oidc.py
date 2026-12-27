@@ -320,12 +320,12 @@ class _OidcProvider(ClosingConnector):
         await storage.set(
             key,
             AuthRequestRecord(
-                code_verifier=Secret(callback.code_verifier or ""), created_at=self._clock.now()
+                code_verifier=callback.code_verifier or Secret(""), created_at=self._clock.now()
             ),
         )
         try:
             result = await self._client.exchange_authorization_code(
-                callback.code,
+                callback.code.expose(),
                 key,
                 redirect_uri=callback.redirect_uri,
                 auth_request_storage=storage,

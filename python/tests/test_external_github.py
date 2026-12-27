@@ -22,6 +22,7 @@ from udibo.oauth2.identity.external import (
     github_provider,
 )
 from udibo.oauth2.pkce import s256_challenge
+from udibo.oauth2.secret import Secret
 
 from ._external import RouteTransport, form_of, json_response, text_response
 
@@ -117,7 +118,9 @@ async def test_sends_no_pkce_parameters_for_an_attempt_without_a_verifier() -> N
     query = URLSearchParams(url.search)
     assert not query.has("code_challenge")
     assert not query.has("code_challenge_method")
-    await provider.fetch_profile(ExternalProfileInput(code="gh-code", redirect_uri=REDIRECT_URI))
+    await provider.fetch_profile(
+        ExternalProfileInput(code=Secret("gh-code"), redirect_uri=REDIRECT_URI)
+    )
     assert "code_verifier" not in form_of(stub.token_request)
 
 

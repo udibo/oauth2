@@ -1153,7 +1153,7 @@ class TestSessionAndRefresh:
         bff = make_bff(Idp(), session_store=store)
         upstream = Upstream(answer())
         proxy = mount(bff, upstream)
-        value = await seed(store, sid="op-session-1", **_expiring())
+        value = await seed(store, sid=Secret("op-session-1"), **_expiring())
 
         await proxy.handle(request("/api/things", cookie(value), CSRF))
 

@@ -76,18 +76,18 @@ def test_refuses_a_naive_time() -> None:
 
 def test_generates_twenty_random_bytes_with_an_unpadded_base32() -> None:
     generated = generate_totp_secret()
-    assert len(generated.secret) == 20
+    assert len(generated.expose_bytes()) == 20
     assert re.fullmatch("[A-Z2-7]{32}", generated.base32.expose())
-    assert decode_totp_secret(generated.base32.expose()) == generated.secret
+    assert decode_totp_secret(generated.base32.expose()) == generated.expose_bytes()
     assert generate_totp_secret().base32.expose() != generated.base32.expose()
 
 
 def test_decode_tolerates_lowercase_whitespace_and_missing_padding() -> None:
     generated = generate_totp_secret()
     text = generated.base32.expose()
-    assert decode_totp_secret(text.lower()) == generated.secret
-    assert decode_totp_secret(f"{text[:4]} {text[4:]}") == generated.secret
-    assert decode_totp_secret(f"{text}========"[:40]) == generated.secret
+    assert decode_totp_secret(text.lower()) == generated.expose_bytes()
+    assert decode_totp_secret(f"{text[:4]} {text[4:]}") == generated.expose_bytes()
+    assert decode_totp_secret(f"{text}========"[:40]) == generated.expose_bytes()
     with pytest.raises(ValueError, match="invalid character"):
         decode_totp_secret("not base32!")
 

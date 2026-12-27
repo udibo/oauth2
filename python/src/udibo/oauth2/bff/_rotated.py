@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from udibo.oauth2.clock import Clock
 from udibo.oauth2.crypto import sha256_hash
+from udibo.oauth2.secret import Secret
 
 
 @dataclass(slots=True, eq=False)
@@ -19,7 +20,7 @@ class PendingReplacement:
 
 @dataclass(frozen=True, slots=True)
 class _Successor:
-    cookie_value: str = field(repr=False)
+    cookie_value: Secret = field(repr=False)
     digest: str
     expires_at: datetime
 
@@ -61,7 +62,7 @@ class RotatedCookies:
             return
         self._successors.pop(pending.key, None)
         self._successors[pending.key] = _Successor(
-            successor, sha256_hash(successor), self._clock.now() + self._ttl
+            Secret(successor), sha256_hash(successor), self._clock.now() + self._ttl
         )
         self._evict()
 
@@ -74,7 +75,7 @@ class RotatedCookies:
         if entry.expires_at <= self._clock.now():
             del self._successors[key]
             return None
-        return entry.cookie_value
+        return entry.cookie_value.expose()
 
     def forget(self, cookie_value: str) -> None:
         """Drop every entry on the chain of replacements ``cookie_value`` belongs to."""

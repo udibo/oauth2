@@ -492,9 +492,11 @@ def test_totp_vectors(case: dict[str, Any]) -> None:
 
 def test_totp_verification_window_and_refusals() -> None:
     generated = totp.generate_totp_secret()
-    assert len(generated.secret) == 20
-    assert totp.decode_totp_secret(generated.base32.expose()) == generated.secret
-    secret = generated.secret
+    assert len(generated.expose_bytes()) == 20
+    assert generated.base32.expose() not in repr(generated)
+    assert repr(generated.expose_bytes()) not in repr(generated)
+    assert totp.decode_totp_secret(generated.base32.expose()) == generated.expose_bytes()
+    secret = generated.expose_bytes()
     now = 1_700_000_000_000
     previous = totp.generate_totp_code(secret, timestamp_ms=now - 30_000)
     assert totp.verify_totp_code(secret, previous, timestamp_ms=now) == now // 30_000 - 1

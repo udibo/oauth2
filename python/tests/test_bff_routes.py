@@ -339,11 +339,11 @@ class TestBackChannelLogout:
         self, fixture: Fixture
     ) -> None:
         async def verify(_token: str) -> BackchannelLogoutSubject:
-            return BackchannelLogoutSubject(sub="user-1", sid="S1")
+            return BackchannelLogoutSubject(sub="user-1", sid=Secret("S1"))
 
         bff, store = self.make_bc_bff(fixture, verify)
-        target = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid="S1")
-        kept = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid="S2")
+        target = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid=Secret("S1"))
+        kept = await store_session(store, fixture.clock, user={"sub": "user-1"}, sid=Secret("S2"))
         response = await self.post(bff, {"logout_token": "tok"})
         assert response.status == 200
         assert await store.read(target) is None

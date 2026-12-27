@@ -94,7 +94,7 @@ from udibo.oauth2.errors import (
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.presence import ABSENT
 from udibo.oauth2.scope import Scope
-from udibo.oauth2.secret import Secret, same_secret
+from udibo.oauth2.secret import Secret, is_secret_placeholder, same_secret
 from udibo.oauth2.server._form import Form
 from udibo.oauth2.server.dpop import DpopReplayStore
 from udibo.oauth2.server.resource_server import ResourceServer
@@ -245,12 +245,12 @@ class _RequestedParams:
 @dataclass(slots=True)
 class _LoginState:
     hashes: list[str]
-    session: str | None = None
+    session: Secret | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class _Entry:
-    cookie_value: str
+    cookie_value: Secret
     data: SessionData
 
 
@@ -1481,7 +1481,7 @@ class Bff:
         needs_refresh = expires_at is not None and expires_at - self._refresh_skew < (
             self._clock.now()
         )
-        entry = _Entry(cookie_value, data)
+        entry = _Entry(Secret(cookie_value), data)
         if not needs_refresh or data.refresh_token is None:
             return entry
         outcome = await self._refresh_session_entry(request, jar, entry)
@@ -1494,21 +1494,23 @@ class Bff:
     ) -> _RefreshOutcome:
         outcome = await self._shared_refresh(entry, self._origin(request))
         if isinstance(outcome, _Entry):
-            if outcome.cookie_value != entry.cookie_value:
-                too_large = self._session_cookie_too_large(outcome.cookie_value)
+            if not outcome.cookie_value.equals(entry.cookie_value):
+                too_large = self._session_cookie_too_large(outcome.cookie_value.expose())
                 if too_large is not None:
                     self._delete_session_cookie(jar)
                     raise SessionCookieTooLargeError(
                         too_large.size, too_large.limit, set_cookie_headers=jar.set_cookie_headers
                     )
-                self._set_session_cookie(jar, outcome.cookie_value)
-                self._follow_recorded_session(jar, entry.cookie_value, outcome.cookie_value)
+                self._set_session_cookie(jar, outcome.cookie_value.expose())
+                self._follow_recorded_session(
+                    jar, entry.cookie_value.expose(), outcome.cookie_value.expose()
+                )
         elif outcome == "revoked":
             self._delete_session_cookie(jar)
         return outcome
 
     async def _shared_refresh(self, entry: _Entry, origin: str | None) -> _RefreshOutcome:
-        key = entry.cookie_value
+        key = entry.cookie_value.expose()
         in_flight = self._refreshes.get(key)
         if in_flight is None:
             # A fresh context: the refresh serves every waiting request, not
@@ -1532,24 +1534,24 @@ class Bff:
         memo = self._rotated
         if memo is None:
             return await self._locked_refresh(entry, origin)
-        latest = entry.cookie_value
+        latest = entry.cookie_value.expose()
         for _ in range(_MAX_ROTATED_COOKIE_HOPS):
             successor = memo.successor(latest)
             if successor is None:
                 break
             latest = successor
-        if latest != entry.cookie_value:
+        if not entry.cookie_value.equals(latest):
             try:
                 data = await self._store.read(latest)
             except Exception:  # noqa: BLE001 - an unreadable store keeps the session
                 return "unavailable"
-            return "revoked" if data is None else _Entry(latest, data)
-        pending = memo.start(entry.cookie_value)
+            return "revoked" if data is None else _Entry(Secret(latest), data)
+        pending = memo.start(entry.cookie_value.expose())
         replaced_by: str | None = None
         try:
             outcome = await self._locked_refresh(entry, origin)
-            if isinstance(outcome, _Entry) and outcome.cookie_value != entry.cookie_value:
-                replaced_by = outcome.cookie_value
+            if isinstance(outcome, _Entry) and not outcome.cookie_value.equals(entry.cookie_value):
+                replaced_by = outcome.cookie_value.expose()
             return outcome
         finally:
             memo.finish(pending, replaced_by)
@@ -1559,15 +1561,17 @@ class Bff:
         locker = store
         if not supports_refresh_lock(locker):
             return await self._exchange_refresh(entry, origin, None)
-        cookie_value = entry.cookie_value
+        cookie_value = entry.cookie_value.expose()
 
         async def refresh(lease: RefreshLease) -> _RefreshOutcome:
             current = await store.read(cookie_value)
             if current is None:
                 return "revoked"
             if _refreshed_since(entry.data, current):
-                return _Entry(cookie_value, current)
-            return await self._exchange_refresh(_Entry(cookie_value, current), origin, lease)
+                return _Entry(Secret(cookie_value), current)
+            return await self._exchange_refresh(
+                _Entry(Secret(cookie_value), current), origin, lease
+            )
 
         try:
             return await locker.with_refresh_lock(cookie_value, refresh)
@@ -1577,7 +1581,7 @@ class Bff:
     async def _exchange_refresh(
         self, entry: _Entry, origin: str | None, lease: RefreshLease | None
     ) -> _RefreshOutcome:
-        cookie_value, data = entry.cookie_value, entry.data
+        cookie_value, data = entry.cookie_value.expose(), entry.data
         refresh_token = data.refresh_token
         if refresh_token is None:
             return "unavailable"
@@ -1607,7 +1611,7 @@ class Bff:
                 new_cookie_value = await self._store.update(cookie_value, refreshed)
         except Exception as error:  # noqa: BLE001 - classified below
             return await self._after_refused_refresh(error, cookie_value, refresh_token, lease)
-        return _Entry(new_cookie_value, refreshed)
+        return _Entry(Secret(new_cookie_value), refreshed)
 
     def _held_id_token_claims(self, data: SessionData) -> UserInfoClaims | None:
         if data.tokens.id_token is None or (data.sub is not None and data.iss is not None):
@@ -1638,7 +1642,7 @@ class Bff:
             return "unavailable"
         current = await self._store.read(cookie_value)
         if current is not None and not same_secret(current.refresh_token, refresh_token):
-            return _Entry(cookie_value, current)
+            return _Entry(Secret(cookie_value), current)
         if lease is None:
             await self._destroy_session(cookie_value)
             return "revoked"
@@ -1655,15 +1659,15 @@ class Bff:
         if current is None:
             return "revoked"
         if not same_secret(current.refresh_token, refresh_token):
-            return _Entry(cookie_value, current)
+            return _Entry(Secret(cookie_value), current)
         return "unavailable"
 
     def _follow_recorded_session(self, jar: CookieJar, previous: str, successor: str) -> None:
         login_state = self._login_state(jar)
-        if login_state.session != previous:
+        if login_state.session is None or not login_state.session.equals(previous):
             return
         login_state.session = (
-            successor if self._records_session_for_pending_sign_ins(successor) else None
+            Secret(successor) if self._records_session_for_pending_sign_ins(successor) else None
         )
         self._write_login_state(jar, login_state)
 
@@ -1773,8 +1777,8 @@ class Bff:
         for part in value.split(_LOGIN_STATE_SEPARATOR):
             if part.startswith(_LOGIN_STATE_SESSION_PREFIX):
                 session = _decode_recorded_session(part)
-                if session is not None:
-                    state.session = session
+                if session is not None and not is_secret_placeholder(session):
+                    state.session = Secret(session)
             elif part:
                 state.hashes.append(part)
         return state
@@ -1785,7 +1789,7 @@ class Bff:
             return
         parts = state.hashes[-_MAX_PENDING_LOGIN_STATES:]
         if state.session is not None:
-            parts.append(_encode_recorded_session(state.session))
+            parts.append(_encode_recorded_session(state.session.expose()))
         set_cookie(
             jar,
             self._login_state_cookie_name,
@@ -1977,7 +1981,7 @@ class Bff:
             tokens=exchanged.tokens,
             refresh_token=exchanged.refresh_token,
             user=user,
-            sid=sid_claim if isinstance(sid_claim, str) else None,
+            sid=Secret(sid_claim) if isinstance(sid_claim, str) else None,
             sub=sub_claim if isinstance(sub_claim, str) else None,
             iss=iss_claim if isinstance(iss_claim, str) else None,
             created_at=now,
@@ -1992,7 +1996,9 @@ class Bff:
                     None
                     if exchanged.replaces_session is None
                     else exchanged.replaces_session.expose(),
-                    login_state.session if self._session_mode is SessionMode.OWN else None,
+                    login_state.session.expose()
+                    if self._session_mode is SessionMode.OWN and login_state.session is not None
+                    else None,
                 ]
             )
             for value in replaced:
@@ -2010,7 +2016,7 @@ class Bff:
                 raise too_large
             self._set_session_cookie(jar, cookie_value)
         if not existing and self._records_session_for_pending_sign_ins(cookie_value):
-            outcome.session = cookie_value
+            outcome.session = Secret(cookie_value)
         return exchanged.return_to
 
     def _check_auth_time(
@@ -2146,7 +2152,9 @@ class Bff:
         if refused is not None:
             response = _refused("invalid_request", refused)
             return replace(response, headers=response.headers + no_store)
-        await store.destroy_by_logout(sub=subject.sub, sid=subject.sid)
+        await store.destroy_by_logout(
+            sub=subject.sub, sid=None if subject.sid is None else subject.sid.expose()
+        )
         return Response(status=200, headers=no_store)
 
     def __repr__(self) -> str:
