@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- fix(identity): use a fixed mixed password budget in Ruby (#1903)
+
 ## 0.10.0
 
 - feat(identity): stage Argon2id and PBKDF2 password migration in Ruby (#1897)
