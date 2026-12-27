@@ -2041,12 +2041,12 @@ describe("IdentityService password rehash on sign-in", () => {
         identifier: "a@b.co",
         password,
       });
-    const forward = PasswordIdentityService.mixed({ write: "argon2id" });
     if (typeof (await import("node:crypto")).argon2 !== "function") {
-      await expect(signIn(forward)).rejects.toThrow("Node 24.7");
-      expect(creds.get(user.id)).toStrictEqual(credential);
+      expect(() => PasswordIdentityService.mixed()).toThrow("Node 24.7");
+      expect((await signIn(new PasswordIdentityService()))?.id).toBe(user.id);
       return;
     }
+    const forward = PasswordIdentityService.mixed({ write: "argon2id" });
     expect(await signIn(forward, "incorrect")).toBeNull();
     expect(creds.get(user.id)).toStrictEqual(credential);
     expect((await signIn(forward))?.id).toBe(user.id);

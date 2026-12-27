@@ -56,9 +56,9 @@ export const PBKDF2_SHA256 = "pbkdf2-sha256";
  * self-describing and a later default change can tell old hashes from new.
  */
 export interface PasswordHashParams {
-  /** Algorithm identifier; {@link PasswordIdentityService} only mints {@link PBKDF2_SHA256}. */
+  /** Algorithm identifier, such as {@link PBKDF2_SHA256} or argon2id. */
   algorithm: string;
-  /** Iteration count the hash was derived with. */
+  /** Iteration count or number of passes. */
   iterations: number;
   /** Algorithm-specific settings preserved verbatim. Argon2id uses v, m (KiB) and p in that order. */
   settings?: string;
@@ -82,7 +82,7 @@ export interface PasswordCredential {
 
 /**
  * The password-hasher seam. {@link PasswordIdentityService} is the built-in
- * PBKDF2 implementation; implement this yourself to plug in argon2, scrypt, or
+ * PBKDF2 implementation. Use its mixed factory for Argon2id, or implement this for scrypt or
  * a hardware-backed hasher, and pass it as `IdentityService`'s `passwords`
  * option.
  *
@@ -213,7 +213,11 @@ export class PasswordIdentityService implements PasswordHasher {
    * New hashes use version 19, 32 MiB, two passes and one lane.
    */
   static argon2id(): PasswordHasher {
-    return new Argon2idPasswordHasher();
+    const derive =
+      globalThis.process?.getBuiltinModule?.("node:crypto")?.argon2;
+    if (typeof derive !== "function")
+      throw new Error("Argon2id requires Node 24.7 or later");
+    return new Argon2idPasswordHasher(derive);
   }
 
   /**
@@ -270,7 +274,7 @@ export class PasswordIdentityService implements PasswordHasher {
     if (
       !Number.isSafeInteger(this.#iterations) ||
       this.#iterations < 1 ||
-      this.#iterations > 10_000_000
+      this.#iterations > 0x7fffffff
     )
       throw new RangeError("Invalid PBKDF2 iterations");
   }
@@ -283,10 +287,11 @@ export class PasswordIdentityService implements PasswordHasher {
   /** Hashes a new password and spends the same two-derivation budget as verification. */
   async hash(password: string): Promise<PasswordCredential> {
     const salt = generateSalt();
-    const hash = await this.#slots.run(() =>
-      hashPassword(password, salt, this.#iterations),
-    );
-    await this.#spendRemainingWork(password, this.#iterations);
+    const hash = await this.#slots.run(async () => {
+      const digest = await hashPassword(password, salt, this.#iterations);
+      await this.#spendRemainingWork(password, this.#iterations);
+      return digest;
+    });
     return {
       salt,
       hash,
@@ -305,24 +310,29 @@ export class PasswordIdentityService implements PasswordHasher {
     password: string,
     credential: PasswordCredential,
   ): Promise<boolean> {
-    const params = credential.params;
-    if (
-      params &&
-      (params.algorithm !== PBKDF2_SHA256 ||
-        params.settings !== undefined ||
-        !Number.isSafeInteger(params.iterations) ||
-        params.iterations < 1 ||
-        params.iterations > 10_000_000)
-    ) {
-      await this.#spendRemainingWork(password, 0);
-      return false;
-    }
-    const iterations = params?.iterations ?? LEGACY_PBKDF2_ITERATIONS;
-    const verified = await this.#slots.run(() =>
-      verifyPassword(password, credential.salt, credential.hash, iterations),
-    );
-    await this.#spendRemainingWork(password, iterations);
-    return verified;
+    return await this.#slots.run(async () => {
+      const params = credential.params;
+      const iterations = params?.iterations ?? LEGACY_PBKDF2_ITERATIONS;
+      if (
+        params &&
+        (params.algorithm !== PBKDF2_SHA256 ||
+          params.settings !== undefined ||
+          !Number.isSafeInteger(iterations) ||
+          iterations < 1 ||
+          iterations > Math.max(10_000_000, this.#iterations))
+      ) {
+        await this.#spendRemainingWork(password, 0);
+        return false;
+      }
+      const verified = await verifyPassword(
+        password,
+        credential.salt,
+        credential.hash,
+        iterations,
+      );
+      await this.#spendRemainingWork(password, iterations);
+      return verified;
+    });
   }
 
   async #spendRemainingWork(
@@ -336,9 +346,7 @@ export class PasswordIdentityService implements PasswordHasher {
           ? 0
           : this.#iterations - completedIterations + 1;
     if (remainingIterations <= 0) return;
-    await this.#slots.run(() =>
-      hashPassword(password, PBKDF2_EQUALIZATION_SALT, remainingIterations),
-    );
+    await hashPassword(password, PBKDF2_EQUALIZATION_SALT, remainingIterations);
   }
 
   /**
@@ -350,7 +358,8 @@ export class PasswordIdentityService implements PasswordHasher {
     const params = credential.params;
     if (!params) return LEGACY_PBKDF2_ITERATIONS < this.#iterations;
     return (
-      params.algorithm !== PBKDF2_SHA256 || params.iterations < this.#iterations
+      params.algorithm !== PBKDF2_SHA256 ||
+      (params.iterations ?? LEGACY_PBKDF2_ITERATIONS) < this.#iterations
     );
   }
 }
@@ -377,20 +386,22 @@ const ARGON_SETTINGS = "v=19,m=32768,p=1";
 class Argon2idPasswordHasher implements PasswordHasher {
   readonly #slots = new PasswordSlots();
 
+  readonly #argon2: typeof import("node:crypto").argon2;
+  constructor(derive: typeof import("node:crypto").argon2) {
+    this.#argon2 = derive;
+  }
+
   async #derive(
     password: string,
     salt: string,
     memory: number,
   ): Promise<string> {
     return await this.#slots.run(async () => {
-      const { argon2 } = await import("node:crypto");
-      if (typeof argon2 !== "function")
-        throw new Error("Argon2id requires Node 24.7 or later");
       const nonce = new Uint8Array(16);
       for (let i = 0; i < nonce.length; i++)
         nonce[i] = Number.parseInt(salt.slice(i * 2, i * 2 + 2), 16);
       return await new Promise<string>((resolve, reject) => {
-        argon2(
+        this.#argon2(
           "argon2id",
           {
             message: encoder.encode(password),
@@ -446,9 +457,9 @@ class Argon2idPasswordHasher implements PasswordHasher {
       return false;
     }
     const actual = await this.#derive(password, salt, memory);
-    return (
-      password.length > 0 &&
-      (await passwordDigestsEqual(encoder.encode(actual), encoder.encode(hash)))
+    return await passwordDigestsEqual(
+      encoder.encode(actual),
+      encoder.encode(hash),
     );
   }
 

@@ -165,6 +165,10 @@ describe("mixed native credentials", () => {
         migrateFromArgon2id: true,
       }),
     ).toThrow(TypeError);
+    if (typeof (await import("node:crypto")).argon2 !== "function") {
+      expect(() => PasswordIdentityService.argon2id()).toThrow("Node 24.7");
+      return;
+    }
     const reader = PasswordIdentityService.mixed({ iterations: 1 });
     const password = "forest owl";
     const c = await reader.hash(password);
@@ -176,10 +180,6 @@ describe("mixed native credentials", () => {
       expect(await reader.verify(password, { ...c, params })).toBe(false);
     }
     const argon = PasswordIdentityService.argon2id();
-    if (typeof (await import("node:crypto")).argon2 !== "function") {
-      await expect(argon.hash(password)).rejects.toThrow("Node 24.7");
-      return;
-    }
     const row = await argon.hash(password);
     for (const settings of [
       "v=19,m=99999999,p=1",
@@ -197,4 +197,20 @@ describe("mixed native credentials", () => {
       await reader.verify(password, { ...row, salt: row.salt + "00" }),
     ).toBe(false);
   });
+});
+
+it("keeps both derivations in one slot and releases it on failure", async () => {
+  const hasher = new PasswordIdentityService({ iterations: 2 });
+  using derive = vi.spyOn(crypto.subtle, "deriveBits");
+  derive.mockRejectedValueOnce(new Error("test provider offline"));
+  await expect(hasher.hash("test")).rejects.toThrow("test provider offline");
+  derive.mockClear();
+  await Promise.all(
+    ["one", "two", "three"].map((password) => hasher.hash(password)),
+  );
+  expect(
+    derive.mock.calls
+      .map(([algorithm]) => (algorithm as Pbkdf2Params).iterations)
+      .slice(0, 3),
+  ).toStrictEqual([2, 2, 1]);
 });

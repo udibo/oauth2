@@ -5138,7 +5138,8 @@ Preserve `params.settings` exactly. Native Argon2id stores
 `v=19,m=32768,p=1` there and records the pass count in `iterations`.
 The reader also accepts 19456 and 65536 KiB at the same version, pass count
 and parallelism. The salt represents 16 raw bytes in hex. PBKDF2 uses the
-salt text as written. Reuse the hasher to limit active work to two calls per
+salt text as written. The PBKDF2 reader accepts up to 10 million iterations
+or the configured writer cost if higher. Reuse the hasher to limit active work to two calls per
 algorithm. Rate limit requests before lookup and set the failed-sign-in floor
 above your slowest refusal including queue time.
 
