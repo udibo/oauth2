@@ -10,7 +10,7 @@ export async function bridge(child, jar) {
     checked = false;
   try {
     for await (const line of createInterface({ input: child.stdout })) {
-      if (line.startsWith("api ")) {
+      if (line.startsWith("api ") && line.split(" ").length === 3) {
         const [, name, token] = line.split(" ");
         await probe(name, token);
         accepted = { name, token };
