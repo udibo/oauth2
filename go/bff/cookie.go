@@ -11,7 +11,7 @@ package bff
 
 import (
 	"bytes"
-	"cmp"
+
 	"encoding/json"
 	"errors"
 	"io"
@@ -73,7 +73,7 @@ func CookieValue(header, name string) (string, bool) {
 // store [TokenBundle.Stored].
 type TokenBundle struct {
 	AccessToken          oauth2.Secret
-	AccessTokenExpiresAt *int64
+	AccessTokenExpiresAt *time.Time
 	Scope                oauth2.Scope
 	TokenType            string
 	IDToken              oauth2.Secret
@@ -91,7 +91,7 @@ type StoredTokenBundle struct {
 
 // Stored exposes the bundle's secrets for a store to write.
 func (t TokenBundle) Stored() StoredTokenBundle {
-	return StoredTokenBundle{AccessToken: t.AccessToken.Expose(), AccessTokenExpiresAt: t.AccessTokenExpiresAt, Scope: t.Scope, TokenType: t.TokenType, IDToken: t.IDToken.Expose()}
+	return StoredTokenBundle{AccessToken: t.AccessToken.Expose(), AccessTokenExpiresAt: storedMillis(t.AccessTokenExpiresAt), Scope: t.Scope, TokenType: t.TokenType, IDToken: t.IDToken.Expose()}
 }
 
 // Restore wraps the stored secrets again, refusing [oauth2.SecretPlaceholder].
@@ -104,7 +104,7 @@ func (t StoredTokenBundle) Restore() (TokenBundle, error) {
 	if err != nil {
 		return TokenBundle{}, err
 	}
-	return TokenBundle{AccessToken: access, AccessTokenExpiresAt: t.AccessTokenExpiresAt, Scope: t.Scope, TokenType: t.TokenType, IDToken: id}, nil
+	return TokenBundle{AccessToken: access, AccessTokenExpiresAt: restoreMillis(t.AccessTokenExpiresAt), Scope: t.Scope, TokenType: t.TokenType, IDToken: id}, nil
 }
 
 // Session is one signed-in browser session. To write it as JSON, store
@@ -122,8 +122,8 @@ type Session struct {
 	// session.
 	Issuer    string
 	Subject   string
-	CreatedAt int64
-	UpdatedAt int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // StoredSession is the JSON form of a [Session], with its secrets as plain
@@ -142,7 +142,7 @@ type StoredSession struct {
 
 // Stored exposes the session's secrets for a store to write.
 func (s Session) Stored() StoredSession {
-	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
+	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt.UnixMilli(), UpdatedAt: s.UpdatedAt.UnixMilli()}
 }
 
 // Restore wraps the stored secrets again, refusing [oauth2.SecretPlaceholder].
@@ -155,7 +155,7 @@ func (s StoredSession) Restore() (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
+	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: time.UnixMilli(s.CreatedAt), UpdatedAt: time.UnixMilli(s.UpdatedAt)}, nil
 }
 
 func encodeSession(s Session) ([]byte, error) { return json.Marshal(s.Stored()) }
@@ -336,7 +336,7 @@ func (k *CookieKeys) sealPendingOrdered(name string, order []string, p map[strin
 func newestFirst(p map[string]Pending) []string {
 	order := slices.Collect(maps.Keys(p))
 	slices.SortFunc(order, func(a, b string) int {
-		if c := cmp.Compare(p[b].CreatedAt, p[a].CreatedAt); c != 0 {
+		if c := p[b].CreatedAt.Compare(p[a].CreatedAt); c != 0 {
 			return c
 		}
 		return strings.Compare(a, b)
@@ -388,7 +388,7 @@ func (k *CookieKeys) readPending(data []byte) ([]string, map[string]Pending, err
 		if err != nil {
 			return nil, nil, ErrCookie
 		}
-		if state == "" || row.CodeVerifier.IsEmpty() || now.Before(time.UnixMilli(row.CreatedAt)) || !now.Before(row.Expiry()) {
+		if state == "" || row.CodeVerifier.IsEmpty() || now.Before(row.CreatedAt) || !now.Before(row.Expiry()) {
 			continue
 		}
 		p[state] = row
@@ -401,4 +401,17 @@ func (k *CookieKeys) readPending(data []byte) ([]string, map[string]Pending, err
 		return nil, nil, ErrCookie
 	}
 	return order, p, nil
+}
+
+func storedMillis(value *time.Time) *int64 {
+	if value == nil {
+		return nil
+	}
+	return new(value.UnixMilli())
+}
+func restoreMillis(value *int64) *time.Time {
+	if value == nil {
+		return nil
+	}
+	return new(time.UnixMilli(*value))
 }

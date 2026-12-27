@@ -24,11 +24,11 @@ type TestSessions struct{ Handler *bff.Handler }
 func (f TestSessions) Create(ctx context.Context, s bff.Session) (*http.Cookie, error) {
 	h := f.Handler
 	now := access.Clock(h)
-	if s.CreatedAt == 0 {
-		s.CreatedAt = now.UnixMilli()
+	if s.CreatedAt.IsZero() {
+		s.CreatedAt = now
 	}
-	if s.UpdatedAt == 0 {
-		s.UpdatedAt = now.UnixMilli()
+	if s.UpdatedAt.IsZero() {
+		s.UpdatedAt = now
 	}
 	if s.Tokens.AccessToken.IsEmpty() {
 		s.Tokens.AccessToken = oauth2.MustSecret(access.NewID())
@@ -37,7 +37,7 @@ func (f TestSessions) Create(ctx context.Context, s bff.Session) (*http.Cookie, 
 		s.Tokens.TokenType = "Bearer"
 	}
 	if s.Tokens.AccessTokenExpiresAt == nil {
-		end := now.Add(time.Hour).UnixMilli()
+		end := now.Add(time.Hour)
 		s.Tokens.AccessTokenExpiresAt = &end
 	}
 	value, err := access.Store(h, nil).Create(ctx, s)
@@ -69,9 +69,8 @@ func (f TestSessions) CreateAuthenticated(ctx context.Context, o AuthenticatedSe
 		o.Lifetime = time.Hour
 	}
 	end := access.Clock(f.Handler).Add(o.Lifetime)
-	ms := end.UnixMilli()
 	token := oauth2.Token{AccessToken: oauth2.MustSecret(access.NewID()), AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: o.Subject, ExpiresAt: &end}}
-	cookie, err := f.Create(ctx, bff.Session{User: o.Claims, Tokens: bff.TokenBundle{AccessToken: token.AccessToken, AccessTokenExpiresAt: &ms, Scope: o.Subject.Scope}})
+	cookie, err := f.Create(ctx, bff.Session{User: o.Claims, Tokens: bff.TokenBundle{AccessToken: token.AccessToken, AccessTokenExpiresAt: new(end), Scope: o.Subject.Scope}})
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +110,7 @@ func (f TestSessions) ForceTokenExpiry(ctx context.Context, cookie *http.Cookie,
 		if expires.IsZero() {
 			expires = now.Add(-time.Second)
 		}
-		ms := expires.UnixMilli()
-		s.Tokens.AccessTokenExpiresAt, s.UpdatedAt = &ms, now.UnixMilli()
+		s.Tokens.AccessTokenExpiresAt, s.UpdatedAt = new(expires), now
 		return lease.Update(ctx, *s)
 	})
 	if err != nil {

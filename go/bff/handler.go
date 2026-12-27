@@ -530,7 +530,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	now := h.opts.Clock().UnixMilli()
+	now := h.opts.Clock().Truncate(time.Millisecond)
 	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, Logout: binding, CreatedAt: now, UpdatedAt: now}
 	s.Issuer, s.Subject = idTokenPrincipal(token.IDToken)
 	attach := h.opts.SharedSessions != nil && (old != "" || store.replacesSession != "")
@@ -605,14 +605,14 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 func bundle(t *oauth2.ClientToken) TokenBundle {
 	b := TokenBundle{AccessToken: t.AccessToken, TokenType: t.TokenType, Scope: t.Scope, IDToken: t.IDToken}
 	if t.ExpiresAt != nil {
-		b.AccessTokenExpiresAt = new(t.ExpiresAt.UnixMilli())
+		b.AccessTokenExpiresAt = new(t.ExpiresAt.Truncate(time.Millisecond))
 	}
 	return b
 }
 func (s Session) token() *oauth2.ClientToken {
 	v := &oauth2.ClientToken{AccessToken: s.Tokens.AccessToken, TokenType: s.Tokens.TokenType, Scope: s.Tokens.Scope, IDToken: s.Tokens.IDToken, RefreshToken: s.RefreshToken}
 	if s.Tokens.AccessTokenExpiresAt != nil {
-		v.ExpiresAt = new(time.UnixMilli(*s.Tokens.AccessTokenExpiresAt))
+		v.ExpiresAt = new(s.Tokens.AccessTokenExpiresAt.Truncate(time.Millisecond))
 	}
 	return v
 }
@@ -626,7 +626,7 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) error {
 		out["user"] = s.User
 		out["logoutUrl"] = h.opts.Paths.Logout
 		if exp := s.Tokens.AccessTokenExpiresAt; exp != nil {
-			out["sessionExpiresIn"] = max(0, math.Round((float64(*exp)-float64(h.opts.Clock().UnixMilli()))/1000))
+			out["sessionExpiresIn"] = max(0, math.Round((float64(exp.UnixMilli())-float64(h.opts.Clock().UnixMilli()))/1000))
 		}
 	}
 	writeJSON(w, 200, out)

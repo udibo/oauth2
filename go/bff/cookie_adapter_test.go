@@ -25,7 +25,7 @@ func TestCookieSessionRotationAcrossHandlers(t *testing.T) {
 	var rotated []string
 	write := func(cookie string) { mu.Lock(); defer mu.Unlock(); rotated = append(rotated, cookie) }
 	store := cookieSessions{EncryptedCookieOptions: config, maxAge: time.Hour, write: write}
-	s := Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("access"), TokenType: "Bearer"}, RefreshToken: oauth2.MustSecret("first"), CreatedAt: clock().UnixMilli()}
+	s := Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("access"), TokenType: "Bearer"}, RefreshToken: oauth2.MustSecret("first"), CreatedAt: clock()}
 	cookie, err := store.Create(ctx, s)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestSealedPendingRecordsAreConsumedOnce(t *testing.T) {
 	}
 	config := EncryptedCookieOptions{Keys: keys, Uses: NewMemoryCookieUses(clock)}
 	start := cookieRequests{EncryptedCookieOptions: config, rows: map[string]Pending{}}
-	if err := start.Set(ctx, "bound-key", Pending{CodeVerifier: oauth2.MustSecret("verifier"), CreatedAt: clock().UnixMilli()}); err != nil {
+	if err := start.Set(ctx, "bound-key", Pending{CodeVerifier: oauth2.MustSecret("verifier"), CreatedAt: clock()}); err != nil {
 		t.Fatal(err)
 	}
 	sealed, err := keys.SealPending(start.rows)
@@ -144,8 +144,8 @@ func TestSealedPendingCustomDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	end := now.Add(20 * time.Minute).UnixMilli()
-	sealed, err := keys.SealPending(map[string]Pending{"state": {CodeVerifier: oauth2.MustSecret("verifier"), CreatedAt: now.UnixMilli(), ExpiresAt: &end}})
+	end := now.Add(20 * time.Minute)
+	sealed, err := keys.SealPending(map[string]Pending{"state": {CodeVerifier: oauth2.MustSecret("verifier"), CreatedAt: now, ExpiresAt: &end}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestSealedPendingCustomDeadline(t *testing.T) {
 			t.Fatal("incorrect replay boundary", i, err)
 		}
 	}
-	now = time.UnixMilli(end)
+	now = end
 	rows, err = keys.OpenPending(sealed)
 	if err != nil || len(rows) != 0 {
 		t.Fatal("accepted at custom expiry", err)
@@ -179,13 +179,13 @@ func TestSharedSessionAttachment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := Session{CreatedAt: now.UnixMilli(), User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}, Tokens: TokenBundle{AccessToken: oauth2.MustSecret("first")}}
+	v := Session{CreatedAt: now, User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}, Tokens: TokenBundle{AccessToken: oauth2.MustSecret("first")}}
 	id, err := s.Create(t.Context(), v)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Minute)
-	v.CreatedAt = now.UnixMilli()
+	v.CreatedAt = now
 	v.Tokens.AccessToken = oauth2.MustSecret("updated")
 	got, err := s.Attach(t.Context(), id, v)
 	if err != nil || got != id {

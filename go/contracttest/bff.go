@@ -31,7 +31,7 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 		t.Run("[contract:"+id+"]", func(t *testing.T) { s, advance := fresh(t); f(t, s, advance) })
 	}
 	value := func(user string) bff.Session {
-		return bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("opaque"), TokenType: "Bearer"}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"` + user + `"`)}, CreatedAt: 1000000, UpdatedAt: 1000000}
+		return bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("opaque"), TokenType: "Bearer"}, User: map[string]json.RawMessage{"sub": json.RawMessage(`"` + user + `"`)}, CreatedAt: time.UnixMilli(1000000), UpdatedAt: time.UnixMilli(1000000)}
 	}
 	create := func(t *testing.T, s BFFSessionStore, v bff.Session) string {
 		t.Helper()
@@ -63,18 +63,18 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 					t.Fatal("invented session")
 				}
 			case "create-read-round-trips-session":
-				if !reflect.DeepEqual(read(t, s, c), &v) {
+				if got := read(t, s, c); got == nil || !reflect.DeepEqual(got.Stored(), v.Stored()) {
 					t.Fatal("session round-trip")
 				}
 			case "preserves-createdat-which-carries-sessions", "update-reflects-changes-subsequent-read":
 				start := v.CreatedAt
-				v.UpdatedAt++
+				v.UpdatedAt = v.UpdatedAt.Add(time.Millisecond)
 				v.Tokens.AccessToken = oauth2.MustSecret("new")
 				if err := s.Update(ctx, c, v); err != nil {
 					t.Fatal(err)
 				}
 				got := read(t, s, c)
-				if got == nil || got.CreatedAt != start || got.UpdatedAt != v.UpdatedAt || got.Tokens.AccessToken.Expose() != "new" {
+				if got == nil || !got.CreatedAt.Equal(start) || !got.UpdatedAt.Equal(v.UpdatedAt) || got.Tokens.AccessToken.Expose() != "new" {
 					t.Fatal("session update changed birth time or lost changes")
 				}
 			case "destroy-removes-session":
@@ -228,10 +228,10 @@ func BFFSessions(t *testing.T, fresh func(*testing.T) (BFFSessionStore, func(tim
 		return SessionFixture{Revocation: store, Listing: store, User: "u", OtherUser: "v", Clock: func() time.Time { return now },
 			Seed: func(ctx context.Context, user string, summary identity.SessionSummary, state SessionState) (string, error) {
 				session := value(user)
-				session.CreatedAt = summary.CreatedAt.UnixMilli()
-				session.UpdatedAt = summary.LastSeenAt.UnixMilli()
+				session.CreatedAt = summary.CreatedAt
+				session.UpdatedAt = summary.LastSeenAt
 				if state == SessionExpired {
-					session.CreatedAt = now.Add(-store.MaxAge() + time.Millisecond).UnixMilli()
+					session.CreatedAt = now.Add(-store.MaxAge() + time.Millisecond)
 				}
 				cookie, err := store.Create(ctx, session)
 				if err != nil {
