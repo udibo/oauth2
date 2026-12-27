@@ -6,6 +6,7 @@ import asyncio
 import ipaddress
 import socket
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -288,7 +289,8 @@ async def test_times_out(server: str) -> None:
     async with AiohttpTransport(allow_private_network=True) as transport:
         with pytest.raises(TransportTimeoutError):
             await transport.send(
-                Request(method="GET", url=f"{server}/slow"), HttpLimits(timeout=0.2)
+                Request(method="GET", url=f"{server}/slow"),
+                HttpLimits(timeout=timedelta(seconds=0.2)),
             )
 
 
@@ -328,7 +330,7 @@ async def test_reopens_after_close(server: str) -> None:
 @pytest.mark.parametrize(("timeout", "size"), [(0, 1), (-1, 1), (1, 0), (1, True)])
 def test_refuses_limits_that_are_not_positive(timeout: float, size: int) -> None:
     with pytest.raises(ValueError, match="must be"):
-        HttpLimits(timeout=timeout, max_response_bytes=size)
+        HttpLimits(timeout=timedelta(seconds=timeout), max_response_bytes=size)
 
 
 async def test_never_decompresses_so_headers_match_the_body(server: str) -> None:
@@ -355,5 +357,6 @@ async def test_times_out_while_the_body_trickles(server: str) -> None:
     async with AiohttpTransport(allow_private_network=True) as transport:
         with pytest.raises(TransportTimeoutError):
             await transport.send(
-                Request(method="GET", url=f"{server}/trickle"), HttpLimits(timeout=0.2)
+                Request(method="GET", url=f"{server}/trickle"),
+                HttpLimits(timeout=timedelta(seconds=0.2)),
             )

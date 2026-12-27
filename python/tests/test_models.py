@@ -6,7 +6,7 @@ import copy
 import dataclasses
 import json
 import pickle
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -40,7 +40,7 @@ def _models() -> list[Any]:
             user_code=Secret(RAW),
             expires_at=LATER,
             client=CLIENT,
-            interval=5,
+            interval=timedelta(seconds=5),
         ),
     ]
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from datetime import timedelta
 from typing import TYPE_CHECKING, Final, TypeVar
 
 from udibo.oauth2 import _json
@@ -78,7 +79,7 @@ async def send(
     ``timeout`` bounds the whole exchange even for a transport that applies
     no deadline of its own.
     """
-    limits = HttpLimits(timeout=timeout, max_response_bytes=max_response_bytes)
+    limits = HttpLimits(timeout=timedelta(seconds=timeout), max_response_bytes=max_response_bytes)
     try:
         async with asyncio.timeout(timeout):
             return await transport.send(request, limits)

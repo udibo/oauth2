@@ -389,7 +389,9 @@ class TestSession:
     async def test_bounds_the_probe(self) -> None:
         client, stub, _ = client_for(json_answer({}, 401), timeout=timedelta(seconds=3))
         await client.get_session()
-        assert stub.limits[0] == HttpLimits(timeout=3, max_response_bytes=64 * 1024)
+        assert stub.limits[0] == HttpLimits(
+            timeout=timedelta(seconds=3), max_response_bytes=64 * 1024
+        )
 
 
 class TestFetch:
@@ -439,9 +441,12 @@ class TestFetch:
     async def test_sends_with_the_given_limits(self) -> None:
         client, stub, _ = client_for(json_answer({}), timeout=timedelta(seconds=4))
         await client.fetch(Request(method="GET", url=f"{BASE_URL}/api/items"))
-        limits = HttpLimits(timeout=2, max_response_bytes=10 * 1024 * 1024)
+        limits = HttpLimits(timeout=timedelta(seconds=2), max_response_bytes=10 * 1024 * 1024)
         await client.fetch(Request(method="GET", url=f"{BASE_URL}/api/items"), limits=limits)
-        assert stub.limits == [HttpLimits(timeout=4, max_response_bytes=64 * 1024), limits]
+        assert stub.limits == [
+            HttpLimits(timeout=timedelta(seconds=4), max_response_bytes=64 * 1024),
+            limits,
+        ]
 
     @pytest.mark.parametrize(
         "url",

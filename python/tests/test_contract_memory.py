@@ -106,7 +106,7 @@ class TestMemoryClientService(_MemoryRegistration, ClientServiceContract[Client,
 
 class TestDefaultTokenPolicy(TokenPolicyContract[Client, User]):
     async def make_policy(self) -> TokenPolicy[Client, User]:
-        return default_token_policy(refresh_token_max_lifetime=86_400 * 30)
+        return default_token_policy(refresh_token_max_lifetime=timedelta(seconds=86_400 * 30))
 
 
 class TestOpaqueTokenGenerator(TokenGeneratorContract[Client, User]):

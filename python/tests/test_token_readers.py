@@ -778,7 +778,9 @@ async def test_sends_the_limits_and_applies_the_deadline_around_any_transport() 
     r = reader(transport, fetch_timeout=timedelta(milliseconds=20), max_response_bytes=1000)
     with pytest.raises(TemporarilyUnavailableError):
         await r.get_token(sign(ES_A, claims()))
-    assert transport.limits == [HttpLimits(timeout=0.02, max_response_bytes=1000)]
+    assert transport.limits == [
+        HttpLimits(timeout=timedelta(seconds=0.02), max_response_bytes=1000)
+    ]
     assert transport.requests[0].header("accept") == "application/json"
     assert transport.requests[0].method == "GET"
 
@@ -1130,7 +1132,7 @@ async def test_introspection_unreachable_and_timeout() -> None:
     slow, transport = introspection(hang, fetch_timeout=timedelta(milliseconds=20))
     with pytest.raises(TemporarilyUnavailableError):
         await slow.get_token("opaque")
-    assert transport.limits[0].timeout == pytest.approx(0.02)
+    assert transport.limits[0].timeout == timedelta(seconds=0.02)
 
 
 @pytest.mark.parametrize(

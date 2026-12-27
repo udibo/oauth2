@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 
 import pytest
 
+from udibo.oauth2.clock import SystemClock
 from udibo.oauth2.identity import (
     DefaultRateLimiter,
     IdentityError,
@@ -331,3 +332,28 @@ class TestMalformedLimiterAnswers:
             await enforce_rate_limit(
                 _Counting(0), "k", message="m", enforce=True, event=_Events.event, emit=broken
             )
+
+
+async def test_local_windows_survive_wall_clock_jumps(monkeypatch: pytest.MonkeyPatch) -> None:
+
+    wall = _NOW
+    tick = 0
+
+    def wall_now(_: SystemClock) -> datetime:
+        return wall
+
+    monkeypatch.setattr(SystemClock, "now", wall_now)
+    monkeypatch.setattr("udibo.oauth2.identity.rate_limit.monotonic_ns", lambda: tick)
+    store = MemoryRateLimitStore()
+    a = DefaultRateLimiter(store=store, limit=1, window=_SECOND)
+    b = DefaultRateLimiter(store=store, limit=1, window=_SECOND)
+    assert (await a.check("ip")).allowed
+    wall += timedelta(days=2)
+    tick += 500_000_000
+    refused = await b.check("ip")
+    assert not refused.allowed
+    assert refused.retry_after == timedelta(milliseconds=500)
+    assert refused.reset_at == wall + refused.retry_after
+    wall -= timedelta(days=3)
+    tick += 500_000_000
+    assert (await a.check("ip")).allowed
