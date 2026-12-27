@@ -1,7 +1,7 @@
 # Changes on the way to 1.0
 
 Use this guide to upgrade from 0.104 or later. It covers changes to
-the application API, storage and protocol through 0.136.0. From 0.103 or
+the application API, storage and protocol through 0.137.0. From 0.103 or
 earlier, start with the [cross-language standard upgrade](upgrade-to-the-standard.md).
 
 **Upgrade in order**
@@ -9,6 +9,8 @@ earlier, start with the [cross-language standard upgrade](upgrade-to-the-standar
 1. Prepare [authorization code clients](../../docs/upgrades/authorization-code.md)
    and [issuers of signed subjects](../../docs/upgrades/signed-subjects.md)
    before updating servers. Keep a clean working tree and the old lockfile.
+   For native PBKDF2 records, check iteration counts against the
+   [reader limit](guides/add-login.md#password-hashing) before updating.
 2. **Before updating from 0.134.x or earlier**, run the
    [time property rewrite](../upgrades/numeric-units.md). It needs the old
    package declarations in your application and TypeScript 6 next to the
@@ -102,6 +104,7 @@ earlier, start with the [cross-language standard upgrade](upgrade-to-the-standar
 | 0.135.0 | [Wrap held session identifiers and TOTP bytes](../upgrades/held-secrets.md). [Persist refresh scope](../upgrades/refresh-scope.md) separately from a narrower access scope. |
 | 0.135.0 | [Verify signed exchange subjects and require expiry by default](../../docs/upgrades/signed-subjects.md). |
 | 0.136.0 | [Use S256 for all public clients](../../docs/upgrades/authorization-code.md). The exception requires an authenticated confidential OpenID Connect client and a verified nonce. |
+| 0.137.0 | PBKDF2 remains the default. To adopt Argon2id on Node 24.7 or later, preserve `params.settings`. Deploy [mixed readers](guides/add-login.md#password-hashing) everywhere, including the rollback build, before switching writes. |
 
 ## Error responses carry only the headers the spec allows
 
