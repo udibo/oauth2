@@ -1,5 +1,11 @@
 # Changes
 
+## [0.8.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.8.0) (2026-12-27)
+
+### Breaking changes
+
+- require PKCE or an authenticated OpenID Connect nonce for authorization codes (#1854) (1f968bd9)
+
 ## [0.7.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.7.0) (2026-12-27)
 
 ### Breaking changes
