@@ -153,12 +153,12 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if p.o.RequireIssuer && in.Issuer == nil || in.Issuer != nil && (p.o.Issuer == "" || *in.Issuer != p.o.Issuer) {
 		return nil, &Error{p.o.ID, InvalidCallback, "response issuer does not match the provider"}
 	}
-	if in.Code == "" || !callbackURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier) {
+	if in.Code.IsEmpty() || !callbackURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier.Expose()) {
 		return nil, &Error{p.o.ID, InvalidCallback, "callback lacks authorization code, redirect or required proof key"}
 	}
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}}
-	if in.CodeVerifier != "" {
-		form.Set("code_verifier", in.CodeVerifier)
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code.Expose()}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}}
+	if !in.CodeVerifier.IsEmpty() {
+		form.Set("code_verifier", in.CodeVerifier.Expose())
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.o.TokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {

@@ -12,10 +12,11 @@ import (
 // DeviceAuthorizationResponse contains the code to poll and the URI and code
 // to show the user. ExpiresAt and Interval can be passed directly to PollDeviceToken.
 type DeviceAuthorizationResponse struct {
-	DeviceCode, UserCode                     string
-	VerificationURI, VerificationURIComplete string
-	ExpiresAt                                time.Time
-	Interval                                 time.Duration
+	DeviceCode, UserCode    Secret
+	VerificationURI         string
+	VerificationURIComplete Secret
+	ExpiresAt               time.Time
+	Interval                time.Duration
 }
 
 func positiveSeconds(raw json.RawMessage) (time.Duration, bool) {
@@ -43,9 +44,11 @@ func (c *DirectClient) StartDeviceAuthorization(ctx context.Context, scope Scope
 	if err != nil {
 		return nil, err
 	}
-	grant := &DeviceAuthorizationResponse{DeviceCode: memberString(fields, "device_code"), UserCode: memberString(fields, "user_code"), VerificationURI: memberString(fields, "verification_uri"), Interval: 5 * time.Second}
+	device, deviceErr := NewSecret(memberString(fields, "device_code"))
+	user, userErr := NewSecret(memberString(fields, "user_code"))
+	grant := &DeviceAuthorizationResponse{DeviceCode: device, UserCode: user, VerificationURI: memberString(fields, "verification_uri"), Interval: 5 * time.Second}
 	lifetime, ok := positiveSeconds(fields["expires_in"])
-	if !ok || grant.DeviceCode == "" || grant.UserCode == "" || fields["error"] != nil || safeEndpoint(grant.VerificationURI, c.options.AllowLoopbackHTTP) != nil {
+	if !ok || deviceErr != nil || userErr != nil || device.IsEmpty() || user.IsEmpty() || fields["error"] != nil || safeEndpoint(grant.VerificationURI, c.options.AllowLoopbackHTTP) != nil {
 		return nil, errors.New("invalid device authorization response")
 	}
 	grant.ExpiresAt = started.Add(lifetime)
@@ -56,8 +59,8 @@ func (c *DirectClient) StartDeviceAuthorization(ctx context.Context, scope Scope
 		}
 	}
 	if _, present := fields["verification_uri_complete"]; present {
-		grant.VerificationURIComplete = memberString(fields, "verification_uri_complete")
-		if safeEndpoint(grant.VerificationURIComplete, c.options.AllowLoopbackHTTP) != nil {
+		grant.VerificationURIComplete, err = NewSecret(memberString(fields, "verification_uri_complete"))
+		if err != nil || safeEndpoint(grant.VerificationURIComplete.Expose(), c.options.AllowLoopbackHTTP) != nil {
 			return nil, errors.New("invalid complete verification URI")
 		}
 	}

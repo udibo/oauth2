@@ -114,8 +114,8 @@ type Session struct {
 	Logout       *LogoutBinding
 	Tokens       TokenBundle
 	RefreshToken oauth2.Secret
-	User         map[string]json.RawMessage
-	SID          string
+	User         map[string]json.RawMessage `json:"-"`
+	SID          oauth2.Secret
 	// Issuer and Subject are the iss and sub of the ID token the session
 	// signed in with. A refreshed ID token is checked against them when the
 	// session no longer holds that ID token, as in an encrypted-cookie
@@ -126,10 +126,24 @@ type Session struct {
 	UpdatedAt time.Time
 }
 
+// String omits user claims, which may also carry the OP session ID.
+func (Session) String() string { return "bff.Session{" + oauth2.SecretPlaceholder + "}" }
+
+// GoString redacts a session in a Go-syntax dump.
+func (s Session) GoString() string { return s.String() }
+
+// StoredLogoutBinding is the explicit JSON form of the verified logout binding.
+type StoredLogoutBinding struct {
+	Issuer   string `json:"iss"`
+	ClientID string `json:"aud"`
+	Subject  string `json:"sub,omitempty"`
+	SID      string `json:"sid,omitempty"`
+}
+
 // StoredSession is the JSON form of a [Session], with its secrets as plain
 // text. Treat it as a credential.
 type StoredSession struct {
-	Logout       *LogoutBinding             `json:"logout,omitempty"`
+	Logout       *StoredLogoutBinding       `json:"logout,omitempty"`
 	Tokens       StoredTokenBundle          `json:"tokens"`
 	RefreshToken string                     `json:"refreshToken,omitempty"`
 	User         map[string]json.RawMessage `json:"user,omitempty"`
@@ -142,7 +156,14 @@ type StoredSession struct {
 
 // Stored exposes the session's secrets for a store to write.
 func (s Session) Stored() StoredSession {
-	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt.UnixMilli(), UpdatedAt: s.UpdatedAt.UnixMilli()}
+	var logout *StoredLogoutBinding
+	if b := s.Logout; b != nil {
+		logout = &StoredLogoutBinding{Issuer: b.Issuer, ClientID: b.ClientID, Subject: b.Subject}
+		if b.SID != nil {
+			logout.SID = b.SID.Expose()
+		}
+	}
+	return StoredSession{Logout: logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID.Expose(), Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt.UnixMilli(), UpdatedAt: s.UpdatedAt.UnixMilli()}
 }
 
 // Restore wraps the stored secrets again, refusing [oauth2.SecretPlaceholder].
@@ -155,7 +176,22 @@ func (s StoredSession) Restore() (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: time.UnixMilli(s.CreatedAt), UpdatedAt: time.UnixMilli(s.UpdatedAt)}, nil
+	sid, err := oauth2.NewSecret(s.SID)
+	if err != nil {
+		return Session{}, err
+	}
+	var logout *LogoutBinding
+	if b := s.Logout; b != nil {
+		logout = &LogoutBinding{Issuer: b.Issuer, ClientID: b.ClientID, LogoutSubject: oauth2.LogoutSubject{Subject: b.Subject}}
+		if b.SID != "" {
+			value, err := oauth2.NewSecret(b.SID)
+			if err != nil {
+				return Session{}, err
+			}
+			logout.SID = &value
+		}
+	}
+	return Session{Logout: logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: sid, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: time.UnixMilli(s.CreatedAt), UpdatedAt: time.UnixMilli(s.UpdatedAt)}, nil
 }
 
 func encodeSession(s Session) ([]byte, error) { return json.Marshal(s.Stored()) }

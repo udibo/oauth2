@@ -52,7 +52,7 @@ func TestGitHubProfile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in := ProfileInput{Code: "code", RedirectURI: "https://app.example/cb", CodeVerifier: oauth2.NewVerifier()}
+			in := ProfileInput{Code: oauth2.MustSecret("code"), RedirectURI: "https://app.example/cb", CodeVerifier: oauth2.MustSecret(oauth2.NewVerifier())}
 			out, err := p.FetchProfile(t.Context(), in)
 			if err != nil || hits != 3 || out.Subject != "9007199254740993" || out.Provider != "github" || out.Email != tc.want || out.EmailVerified != tc.verified {
 				t.Fatal(out, hits, err)

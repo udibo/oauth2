@@ -48,7 +48,7 @@ func TestOAuth2ProviderExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := ProfileInput{Code: "code", RedirectURI: "https://app.example/cb", CodeVerifier: verifier}
+	in := ProfileInput{Code: oauth2.MustSecret("code"), RedirectURI: "https://app.example/cb", CodeVerifier: oauth2.MustSecret(verifier)}
 	target, err := p.AuthorizationURL(t.Context(), AuthorizationInput{RedirectURI: in.RedirectURI, State: "state", CodeChallenge: oauth2.S256Challenge(verifier), Scopes: []string{"identify", "email"}})
 	if err != nil {
 		t.Fatal(err)

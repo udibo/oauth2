@@ -21,7 +21,7 @@ func TestLogoutWhileRefreshing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{SID: "same-sid", Subject: "user"}}
+	binding := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{SID: new(oauth2.MustSecret("same-sid")), Subject: "user"}}
 	create := func(b LogoutBinding) string {
 		t.Helper()
 		cookie, err := store.Create(ctx, Session{Tokens: TokenBundle{AccessToken: oauth2.MustSecret("token")}, CreatedAt: now(), Logout: &b})
@@ -196,7 +196,16 @@ func TestStrictSignInRecordsASessionIDOfAtMost512UTF16Units(t *testing.T) {
 
 func TestLogoutBindingMatches(t *testing.T) {
 	at := func(sub, sid string) LogoutBinding {
-		return LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{Subject: sub, SID: sid}}
+		b := LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{Subject: sub}}
+		if sid != "" {
+			b.SID = new(oauth2.MustSecret(sid))
+		}
+		return b
+	}
+	invalid := at("op-1", "")
+	invalid.SID = new(oauth2.Secret)
+	if validLogoutSubject(invalid.LogoutSubject) {
+		t.Fatal("accepted empty SID")
 	}
 	other := at("op-1", "")
 	other.ClientID = "other"
@@ -205,6 +214,8 @@ func TestLogoutBindingMatches(t *testing.T) {
 		target, session LogoutBinding
 		want            bool
 	}{
+		{"empty SID never matches", invalid, invalid, false},
+		{"empty SID disables subject fallback", invalid, at("op-1", ""), false},
 		{"same sid", at("", "S1"), at("op-1", "S1"), true},
 		{"other sid", at("op-1", "S1"), at("op-1", "S2"), false},
 		{"sid against a session without one matches the subject", at("op-1", "S1"), at("op-1", ""), true},

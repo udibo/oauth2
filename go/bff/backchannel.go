@@ -23,6 +23,14 @@ type LogoutBinding struct {
 	oauth2.LogoutSubject
 }
 
+// Keep the stored binding independent of later changes to the supplied SID.
+func (b LogoutBinding) clone() LogoutBinding {
+	if b.SID != nil {
+		b.SID = new(*b.SID)
+	}
+	return b
+}
+
 // BackchannelLogoutStore atomically ends every matching live session (see
 // [LogoutBinding.Matches]). A SID limits the match to that SID even when a
 // subject is also present, except for sessions that recorded no SID, which
@@ -40,10 +48,15 @@ func (target LogoutBinding) Matches(binding LogoutBinding) bool {
 	if binding.Issuer != target.Issuer || binding.ClientID != target.ClientID {
 		return false
 	}
-	if target.SID != "" && binding.SID == target.SID {
-		return true
+	if target.SID != nil {
+		if target.SID.IsEmpty() {
+			return false
+		}
+		if binding.SID != nil {
+			return binding.SID.Equal(*target.SID)
+		}
 	}
-	return target.Subject != "" && binding.Subject == target.Subject && (target.SID == "" || binding.SID == "")
+	return target.Subject != "" && binding.Subject == target.Subject
 }
 
 // BackchannelLogoutOptions enables the server-to-server logout receiver.
@@ -84,7 +97,7 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 		return errRequest
 	}
 	subject, err := o.VerifyLogoutToken(r.Context(), tokens[0])
-	if err != nil || subject == (oauth2.LogoutSubject{}) {
+	if err != nil || !validLogoutSubject(subject) {
 		return errRequest
 	}
 	if o.Replay != nil {
@@ -101,6 +114,13 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(http.StatusOK)
 	return nil
+}
+
+func validLogoutSubject(subject oauth2.LogoutSubject) bool {
+	if subject.SID != nil {
+		return !subject.SID.IsEmpty()
+	}
+	return subject.Subject != ""
 }
 
 // spendLogoutToken spends a verified logout token's jti until its exp plus clock tolerance. It
@@ -129,7 +149,7 @@ func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token 
 // DestroyByLogout deletes every session bound to the issuer, client and subject
 // or sid of a back-channel logout token.
 func (s *MemorySessionStore) DestroyByLogout(ctx context.Context, target LogoutBinding) error {
-	if target.Issuer == "" || target.ClientID == "" || target.LogoutSubject == (oauth2.LogoutSubject{}) {
+	if target.Issuer == "" || target.ClientID == "" || !validLogoutSubject(target.LogoutSubject) {
 		return errors.New("missing issuer, client, or logout subject")
 	}
 	s.mu.Lock()

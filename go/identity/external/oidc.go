@@ -144,7 +144,7 @@ func (p *oidcProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Prof
 	if in.Issuer != nil && *in.Issuer != p.o.Issuer || requireIssuer && in.Issuer == nil || in.Nonce == "" {
 		return nil, &Error{p.o.ID, InvalidCallback, "missing or mismatched callback binding"}
 	}
-	token, err := p.client.ExchangeAuthorizationCode(ctx, in.Code, in.RedirectURI, in.CodeVerifier)
+	token, err := p.client.ExchangeAuthorizationCode(ctx, in.Code.Expose(), in.RedirectURI, in.CodeVerifier.Expose())
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
