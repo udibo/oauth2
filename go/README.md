@@ -18,6 +18,8 @@ Run the [Go quickstart](https://www.udibo.com/docs/oauth2/go/quickstart)
 to test a token request and a protected route. The [documentation](docs/index.md)
 and [index for coding agents](llms.txt) list the other examples.
 
+Before updating, follow the [0.x upgrade steps for Go](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Call an OAuth API from a service
 
 Create a `DirectClient` with the service's registered client ID and secret, the trusted issuer's token endpoint, and a clock. Request the scope the API requires. The

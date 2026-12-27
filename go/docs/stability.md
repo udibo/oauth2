@@ -2,6 +2,16 @@
 
 How the Go module is versioned, which Go versions it supports, and what counts as a breaking change.
 
+## Upgrade an existing application
+
+For 0.23.0 through 0.28.0, start with the [shared client and issuer changes](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
+1. Run the [identity rewrite](../upgrades/identity-names.md) against the old module. Use [named code fields](guides/host-an-authorization-server.md#migrating-positional-code-literals).
+2. Set the [device lifetime](../upgrades/device-lifetime.md) and check [store refusals](../upgrades/store-refusals.md).
+3. Convert [browser timestamps](../upgrades/browser-times.md), wrap [held values](../upgrades/held-values.md) and persist [refresh scope](../upgrades/refresh-scope.md).
+
+Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
+
 ## Releases
 
 Releases are tagged `go/vX.Y.Z` from `main` automatically. Each merged change that alters the module gets one, with the version picked from its Conventional Commit. Changes that touch only tests, CI or docs outside the module produce no release. Each tag's GitHub release lists what changed.
