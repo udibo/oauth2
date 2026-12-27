@@ -65,7 +65,14 @@ func (s ServerServices) GenerateToken(ctx context.Context, req AccessTokenReques
 		} else {
 			family = randomCredential()
 		}
-		familyLimit, err := s.Policy.RefreshTokenFamilyExpiresAt(ctx, req.GrantSubject, anchor)
+		refreshSubject := req.GrantSubject
+		if prior != nil && prior.Scope.Present() {
+			if !prior.Scope.Contains(req.Scope) {
+				return nil, oauthFailure("invalid_scope")
+			}
+			refreshSubject.Scope = prior.Scope
+		}
+		familyLimit, err := s.Policy.RefreshTokenFamilyExpiresAt(ctx, refreshSubject, anchor)
 		if err != nil {
 			return nil, err
 		}
@@ -73,11 +80,11 @@ func (s ServerServices) GenerateToken(ctx context.Context, req AccessTokenReques
 		if ceiling != nil && StoredExpired(s.Clock(), ceiling, 0) {
 			return nil, oauthFailure("invalid_grant")
 		}
-		expiry, err := s.Policy.RefreshTokenExpiresAt(ctx, req.GrantSubject)
+		expiry, err := s.Policy.RefreshTokenExpiresAt(ctx, refreshSubject)
 		if err != nil {
 			return nil, err
 		}
-		val, err := s.Generator.GenerateRefreshToken(ctx, req.GrantSubject)
+		val, err := s.Generator.GenerateRefreshToken(ctx, refreshSubject)
 		if err != nil {
 			return nil, err
 		}
@@ -89,6 +96,9 @@ func (s ServerServices) GenerateToken(ctx context.Context, req AccessTokenReques
 			return nil, fmt.Errorf("refresh token generator: %w", err)
 		}
 		t.Refresh = &RefreshCredential{Value: refresh, FamilyID: family, FamilyCreatedAt: &anchor, ExpiresAt: copyPtr(earlier(expiry, ceiling))}
+		if !req.Scope.Equal(refreshSubject.Scope) {
+			t.Refresh.Scope = refreshSubject.Scope
+		}
 	}
 	t.ExpiresAt = copyPtr(earlier(t.ExpiresAt, ceiling))
 	access, err := s.Generator.GenerateAccessToken(ctx, t.AccessTokenRequest)
