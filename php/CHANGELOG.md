@@ -1,5 +1,11 @@
 # Changes
 
+## [0.9.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.9.0) (2026-12-27)
+
+### Features
+
+- stage Argon2id and PBKDF2 password migration in PHP (#1896) (7a853384)
+
 ## [0.8.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.8.0) (2026-12-27)
 
 ### Breaking changes
