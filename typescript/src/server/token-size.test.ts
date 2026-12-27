@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { Scope } from "../models/scope.ts";
 import { mlDsaSupported } from "../_test_ml-dsa.ts";
 import {
+  testVerifier,
+  testChallenge,
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -108,6 +110,7 @@ async function createServer(options: {
   const exchange = async (): Promise<Response> => {
     const code = await grant.generateAuthorizationCode(
       {
+        challenge: testChallenge,
         client: testClient,
         user: testUser,
         scope: new Scope("openid"),
@@ -119,6 +122,7 @@ async function createServer(options: {
       tokenRequest(
         {
           grant_type: "authorization_code",
+          code_verifier: testVerifier,
           code: code.code.expose(),
           redirect_uri: "https://example.com/callback",
         },

@@ -135,6 +135,13 @@ using an in-memory issuer and a server-side client. In Rails,
 [test the authorization endpoint](rails.md#test-the-oauth-authorization-endpoint-in-rails)
 with both a refusal and an approval.
 
+Keep S256 PKCE enabled. Public clients always need a challenge. Setting
+`require_pkce: false` allows a confidential client to omit it only with
+a signed ID token. Configure signing keys, request and grant `openid`,
+and send a fresh nonce at authorization. Save the nonce in the browser's
+session. Authenticate the client at redemption, then verify the ID token
+and compare its nonce with the saved value before using any tokens.
+
 Register exact callbacks. Authenticate the user, bind the pending request
 to the initiating browser and require consent before returning a login
 decision. Never derive the subject or approval from query fields. Provide

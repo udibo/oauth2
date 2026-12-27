@@ -275,6 +275,13 @@ load the credential from secret storage and [require the right scope
 at the API](protect-an-api.md). Use [authorization code with PKCE](add-sign-in.md)
 for browser sign-in.
 
+Keep S256 PKCE enabled. Public clients always need a challenge. Setting
+`requirePkce: false` allows a confidential client to omit it only with
+a signed ID token. Configure signing keys, request and grant `openid`,
+and send a fresh nonce at authorization. Save the nonce in the browser's
+session. Authenticate the client at redemption, then verify the ID token
+and compare its nonce with the saved value before using any tokens.
+
 ## Bind a code to a DPoP key
 
 When the server has a DPoP verifier, send one `dpop_jkt` alongside PKCE

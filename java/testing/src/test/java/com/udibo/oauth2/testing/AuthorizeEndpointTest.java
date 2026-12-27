@@ -411,9 +411,9 @@ class AuthorizeEndpointTest {
                     .requirePkce(false)
                     .build())
             .build();
-    assertTrue(
-        redirectParams(optional.handleAuthorizeRequest(get(base), alice, null))
-            .containsKey("code"));
+    assertRedirectError(
+        optional.handleAuthorizeRequest(get(base + "&scope=openid&nonce=n-1"), alice, null),
+        ErrorCode.Standard.INVALID_REQUEST);
   }
 
   @Test

@@ -45,7 +45,9 @@ from udibo.oauth2.server.services import AccessTokenRequest
 from udibo.oauth2.testing import ManualClock
 
 from ._server_fixtures import (
+    CHALLENGE,
     ISSUER,
+    VERIFIER,
     TestServices,
     basic_auth_header,
     body_of,
@@ -92,7 +94,7 @@ async def create_oidc_server(
     await services.client_service.add(client, "secret", TEST_USER.id)
     signing_key = generate_signing_key()
     grant: AuthorizationCodeGrant[Client, User] = AuthorizationCodeGrant(
-        allow_refresh_token=True, require_pkce=False, clock=services.clock
+        allow_refresh_token=True, clock=services.clock
     )
 
     def resolve(_request: Request) -> AuthorizationServerContext[Client, User]:
@@ -131,12 +133,14 @@ async def exchange_code(
         scope=Scope(scope),
         redirect_uri=CALLBACK,
         nonce=nonce,
+        challenge=CHALLENGE,
     )
     return await setup.server.handle_token_request(
         token_request(
             {
                 "grant_type": "authorization_code",
                 "code": code.code.expose(),
+                "code_verifier": VERIFIER,
                 "redirect_uri": CALLBACK,
             },
             basic_auth_header(client.id, "secret"),

@@ -818,6 +818,7 @@ module Udibo
         Scope.parse(data["scope"]) if data["scope"] && !data["scope"].empty?
         wrapped = wrap(data, %w[access_token refresh_token id_token])
         raise Error.upstream(code: "login_required") if !max_age.nil? && !data.key?("id_token")
+        raise TransportError, "missing ID token" if nonce && !data.key?("id_token")
 
         if data.key?("id_token")
           verified = verify_id(data.fetch("id_token"), nonce, max_age)

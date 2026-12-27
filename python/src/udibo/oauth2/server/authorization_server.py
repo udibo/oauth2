@@ -74,11 +74,11 @@ from udibo.oauth2.models import (
     User,
     UserT,
 )
-from udibo.oauth2.pkce import validate_code_challenge
 from udibo.oauth2.scope import Scope, ScopePredicate
 from udibo.oauth2.secret import is_secret_placeholder
 from udibo.oauth2.server._asgi_routes import AuthorizationServerApp
 from udibo.oauth2.server._claims import actor_json, check_clock_skew, copy_actor, resolve
+from udibo.oauth2.server._code_request import validate_code_request
 from udibo.oauth2.server._endpoint import (
     NO_STORE,
     fixed_answer,
@@ -112,7 +112,9 @@ from udibo.oauth2.server.dpop import (
     DpopProofTarget,
     verify_dpop_proof,
 )
-from udibo.oauth2.server.grants.authorization_code import AuthorizationCodeGrant
+from udibo.oauth2.server.grants.authorization_code import (
+    AuthorizationCodeGrant,
+)
 from udibo.oauth2.server.grants.grant import (
     Grant,
     TokenRequest,
@@ -178,10 +180,6 @@ _SLOT_GRANT_TYPES: Final = {
     "token_exchange": GrantType.TOKEN_EXCHANGE,
 }
 _TOKEN_AUTH_METHODS: Final = ("client_secret_basic", "client_secret_post", "none")
-_VERIFIER_SYNTAX: Final = (
-    "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~"
-)
-
 # The advertised endpoints: key, context attribute, and whether it is OpenID Connect.
 _ADVERTISED: Final = (
     (Endpoint.AUTHORIZATION, "authorization_endpoint", False),
@@ -1012,12 +1010,17 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         token: Token[ClientT, UserT],
         context: AuthorizationServerContext[ClientT, UserT],
         grant: Grant[ClientT, Any] | None,
+        *,
+        require_nonce: bool = False,
     ) -> str | None:
         if grant is not None and not grant.issues_id_token:
             return None
         if grant is not None and grant.grant_type == GrantType.REFRESH_TOKEN:
             return await self._refreshed_id_token(token, context)
-        return await self.mint_id_token(token, context)
+        signed = await self.mint_id_token(token, context)
+        if require_nonce and (not signed or not token.nonce):
+            raise InvalidGrantError("ID token with nonce required without PKCE")
+        return signed
 
     # OpenID Connect -------------------------------------------------------
 
@@ -1226,6 +1229,10 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             grant = cast("Grant[ClientT, Any]", begun.grant)
             self._assert_scope_supported(parse_scope(body.get("scope")), context.scopes_supported)
             binding = await self._token_request_binding(request, client.client, context)
+            needs_id_token = (
+                grant.grant_type == GrantType.AUTHORIZATION_CODE
+                and body.get("code_verifier") is None
+            )
             prepared: list[tuple[object, str | None]] = []
 
             async def prepare_response(issued: Token[Any, Any]) -> None:
@@ -1235,7 +1242,9 @@ class AuthorizationServer(Generic[ClientT, UserT]):
                     self._assert_scope_supported(issued.scope, context.scopes_supported)
                 prepared.clear()
                 typed = cast("Token[ClientT, UserT]", issued)
-                id_token = await self._response_id_token(typed, context, grant)
+                id_token = await self._response_id_token(
+                    typed, context, grant, require_nonce=needs_id_token
+                )
                 prepared.append((_id_token_basis(typed), id_token))
 
             token = await grant.token(
@@ -1248,7 +1257,9 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             if prepared and prepared[0][0] == _id_token_basis(token):
                 id_token = prepared[0][1]
             else:
-                id_token = await self._response_id_token(token, context, grant)
+                id_token = await self._response_id_token(
+                    token, context, grant, require_nonce=needs_id_token
+                )
             return self._token_response(token, grant, id_token)
         except Exception as error:  # noqa: BLE001 - every failure is answered
             return self._endpoint_error(error, self._prepare_client_auth_error(request))
@@ -1449,7 +1460,17 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             raise UnsupportedResponseTypeError("response_type not supported")
         requested_scope = parse_scope(params.scope)
         self._assert_scope_supported(requested_scope, context.scopes_supported)
-        self._validate_challenge(grant, params)
+        await validate_code_request(
+            grant,
+            services.client_service,
+            client_id=client.id,
+            scope=requested_scope,
+            challenge=params.challenge,
+            method=params.challenge_method,
+            nonce=params.nonce,
+        )
+        if not params.challenge and (not self.oidc_enabled or not context.issuer):
+            raise InvalidRequestError("OpenID Connect signing and issuer required without PKCE")
         dpop_jkt = query.get("dpop_jkt") if self._dpop is not None else None
         if dpop_jkt is not None and (
             len(query.get_all("dpop_jkt")) != 1
@@ -1509,6 +1530,8 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         if isinstance(consented, Response):
             return consented
         scope = consented[0]
+        if not params.challenge and (scope is None or "openid" not in scope):
+            raise InvalidRequestError("openid scope required without PKCE")
         if resource_policy is not None:
             accepted = await resource_policy.accepted_resource(
                 client,
@@ -1592,20 +1615,6 @@ class AuthorizationServer(Generic[ClientT, UserT]):
                 "redirect_uri required when every registered redirect_uri is a pattern"
             )
         return only
-
-    @staticmethod
-    def _validate_challenge(
-        grant: AuthorizationCodeGrant[ClientT, UserT], params: AuthorizeParameters
-    ) -> None:
-        challenge, method = params.challenge, params.challenge_method
-        if grant.require_pkce and not challenge:
-            raise InvalidRequestError("code_challenge required (PKCE is required for this grant)")
-        if method and not challenge:
-            raise InvalidRequestError("code_challenge required when code_challenge_method is set")
-        if challenge and not grant.validate_challenge_method(method):
-            raise InvalidRequestError("unsupported code_challenge_method")
-        if challenge and not validate_code_challenge(challenge, method):
-            raise InvalidRequestError(_VERIFIER_SYNTAX)
 
     async def _resolve_scope_and_consent(
         self,

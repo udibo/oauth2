@@ -300,12 +300,13 @@ describe("dev identity provider", () => {
     });
   });
 
-  it("completes the code flow without PKCE when requirePKCE is false", async () => {
+  it("accepts a confidential OIDC client with a nonce when requirePKCE is false", async () => {
     await withIdp({ config: { requirePKCE: false } }, async (idp) => {
       const browser = new Browser();
       const begin = new URL(authorizeUrl(idp, "unused"));
       begin.searchParams.delete("code_challenge");
       begin.searchParams.delete("code_challenge_method");
+      begin.searchParams.set("nonce", "dev-nonce");
       const code = await authorizationCodeFor(
         browser,
         idp,

@@ -238,6 +238,7 @@ class TestAuthorizationCodeFailures:
             client=CLIENT,
             user=ALICE,
             scope=Scope("read offline_access"),
+            challenge=s256_challenge(generate_code_verifier()),
             actor=SUPPORT,
         )
         assert code.scope == Scope("read")
@@ -282,7 +283,11 @@ class TestAuthorizationCodeFailures:
         )
         with caplog.at_level(logging.ERROR), pytest.raises(ServerError, match="actor"):
             await grant.generate_authorization_code(
-                services, client=CLIENT, user=ALICE, actor=SUPPORT
+                services,
+                client=CLIENT,
+                user=ALICE,
+                actor=SUPPORT,
+                challenge=s256_challenge(generate_code_verifier()),
             )
         assert "could not revoke a code whose store dropped its actor" in caplog.text
 

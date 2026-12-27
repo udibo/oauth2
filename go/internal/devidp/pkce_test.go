@@ -46,7 +46,7 @@ func TestRequirePKCEFalseAndAutomaticConsentServePromptConsentWithoutAChallenge(
 			return res, string(raw)
 		}
 		redirect := c.Clients[0].Redirects[0]
-		q := url.Values{"client_id": {"dev-client"}, "scope": {"openid offline_access"}, "prompt": {"consent"}, "response_type": {"code"}, "redirect_uri": {redirect}, "state": {"s"}}
+		q := url.Values{"client_id": {"dev-client"}, "scope": {"openid offline_access"}, "nonce": {"login-nonce"}, "prompt": {"consent"}, "response_type": {"code"}, "redirect_uri": {redirect}, "state": {"s"}}
 		target := "/authorize?" + q.Encode()
 		res, raw := send("GET", target, "")
 		if requirePKCE {
@@ -82,7 +82,7 @@ func TestRequirePKCEFalseAndAutomaticConsentServePromptConsentWithoutAChallenge(
 		}
 		body, _ := io.ReadAll(tok.Body)
 		tok.Body.Close()
-		if tok.StatusCode != 200 || !strings.Contains(string(body), `"refresh_token"`) {
+		if tok.StatusCode != 200 || !strings.Contains(string(body), `"refresh_token"`) || !strings.Contains(string(body), `"id_token"`) {
 			t.Fatalf("exchange without a verifier: %d %s", tok.StatusCode, body)
 		}
 		ts.Close()

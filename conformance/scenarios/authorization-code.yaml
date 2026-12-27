@@ -141,14 +141,56 @@ scenarios:
             url: https://rp.example/callback
             query: { error: invalid_request, state: s1, iss: "${issuer}", code: { $absent: true } }
 
-  - id: authorization-code.pkce-optional.code-without-challenge-exchanges
-    title: With PKCE optional, a code requested without code_challenge exchanges without code_verifier
+  - id: authorization-code.pkce-optional.public
+    title: A public client still needs PKCE with a nonce
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: spa, redirect_uri: https://spa.example/callback, scope: openid, state: s1, nonce: n1 }
+        expect:
+          status: 302
+          location:
+            url: https://spa.example/callback
+            query: { error: invalid_request, state: s1, code: { $absent: true } }
+
+  - id: authorization-code.pkce-optional.missing-nonce
+    title: A confidential client without a challenge needs a nonce
     seed:
       options: { require_pkce: false }
     steps:
       - request:
           path: /authorize
           query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_request, state: s1, code: { $absent: true } }
+
+  - id: authorization-code.pkce-optional.missing-openid
+    title: A nonce alone cannot bind an OAuth-only code
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: email, state: s1, nonce: n1 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_request, state: s1, code: { $absent: true } }
+
+  - id: authorization-code.pkce-optional.code-without-challenge-exchanges
+    title: A confidential client can omit PKCE only with a nonce bound to the ID token
+    seed:
+      options: { require_pkce: false }
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1, nonce: n1 }
         expect:
           status: 302
           location:
@@ -161,7 +203,7 @@ scenarios:
           form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback }
         expect:
           status: 200
-          json: { access_token: { $type: string } }
+          json: { access_token: { $type: string }, id_token: { $jwt: { claims: { nonce: n1 } } } }
 
   - id: authorization-code.pkce-optional.verifier-for-code-without-challenge-rejected
     title: With PKCE optional, a code_verifier sent for a code issued without code_challenge answers invalid_grant
@@ -171,7 +213,7 @@ scenarios:
       - call: pkce
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s1, nonce: n1 }
         expect: { status: 302 }
         capture: { code: location.query.code }
       - request:

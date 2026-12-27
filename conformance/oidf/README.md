@@ -46,7 +46,9 @@ submission to the Foundation, and this package has not been submitted.
   `pkce-optional` runs the same file with `"requirePKCE": false`. The Basic
   plan's code flow sends no PKCE challenge, so only the second profile tests
   the flows behind the first authorization request. Each profile has its own
-  expected-failures file.
+  expected-failures file. Even with the override, the confidential client
+  must supply a nonce when omitting the challenge. Public clients always
+  need PKCE for the code grant.
 - **Network:** the suite reaches the provider as `https://idp`, through an
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
@@ -104,6 +106,26 @@ The script exits non-zero when a result differs from the expected files,
 including an expected failure that no longer happens. The suite's own
 interface stays at `https://localhost.emobix.co.uk:8443` while the stack runs.
 Results land in `/tmp/oauth2-conformance/results`.
+
+## Code binding policy, 2026-12-27
+
+The [optional profile run](https://github.com/udibo/oauth2/actions/runs/52055290692/job/160955587050)
+on the code binding change produced one additional refusal. Basic module
+`oidcc-ensure-request-without-nonce-succeeds-for-code-flow` uses a static,
+confidential client and sends neither a PKCE challenge nor a nonce.
+OpenID Connect Core permits omission of the nonce in the code flow. Our
+policy requires one when a confidential client omits PKCE, so authorization
+returns `invalid_request`. The exception in the results file names that
+single variant and authorization response check. The shared scenario
+`authorization-code.pkce-optional.missing-nonce` requires the refusal.
+
+For this run Config passed. In Basic, 25 modules passed, four produced
+warnings, four needed review, one was skipped and one failed as described
+above. In RP-Initiated Logout three passed and eight required review.
+The default profile retains its separate PKCE requirements. A match to
+these recorded results does not establish OpenID certification.
+
+The dated runs below describe earlier versions of the provider.
 
 ## Go, recorded on 2026-12-06
 

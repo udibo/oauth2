@@ -104,10 +104,9 @@ type AuthorizationCodeGrant struct {
 	OnReuse   func(context.Context, CodeReuseEvent)
 	// ExtraChallengeMethods extends the default S256-only PKCE configuration.
 	ExtraChallengeMethods ChallengeMethods
-	// PKCEOptional lets an authorization request omit code_challenge. PKCE is
-	// required by default for every client, confidential ones included, as
-	// OAuth 2.1 requires; set it only for legacy clients that cannot send a
-	// challenge. A code issued with a challenge still needs its verifier.
+	// PKCEOptional lets a confidential OpenID Connect client use a nonce
+	// instead of PKCE. The client must verify the nonce in the signed ID token
+	// before using any token. A challenge always requires its verifier.
 	PKCEOptional bool
 	// Approve authenticates the resource owner and obtains their consent using
 	// the application's session. It must respect the requested prompt modes.
@@ -368,7 +367,8 @@ func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, 
 		if !s.options.AuthorizationCode.PKCEOptional {
 			return authorizationResult{}, authorizationError("invalid_request", "code_challenge required (PKCE is required for this grant)")
 		}
-		if q.Has("code_challenge_method") || q.Has("code_challenge") {
+		if q.Has("code_challenge_method") || q.Has("code_challenge") || reg.Public ||
+			!scope.Has("openid") || q.Get("nonce") == "" || s.options.SigningKeys == nil {
 			return authorizationResult{}, oauthFailure("invalid_request")
 		}
 		method = ""
@@ -506,6 +506,9 @@ func (s *AuthorizationServer) GenerateAuthorizationCode(ctx context.Context, app
 	if reg == nil || reg.Client == nil || reg.Client.ClientID() != approved.Client.ClientID() || !slices.Contains(reg.GrantTypes, AuthorizationCodeGrantType) {
 		return nil, oauthFailure("unauthorized_client")
 	}
+	if approved.Challenge == "" && reg.Public {
+		return nil, oauthFailure("invalid_request")
+	}
 	if safeRedirectURI(approved.RedirectURI, s.options.AllowLoopbackHTTP) != nil || approved.RedirectURIOmitted && approved.RedirectURI != soleRegisteredRedirect(reg) {
 		return nil, oauthFailure("invalid_request")
 	}
@@ -565,7 +568,9 @@ func (s *AuthorizationServer) saveApprovedCode(ctx context.Context, code Authori
 
 	grant := s.options.AuthorizationCode
 	if code.Challenge == "" && code.ChallengeMethod == "" && grant.PKCEOptional {
-		// The code carries no challenge; its exchange takes no verifier.
+		if !code.Scope.Has("openid") || code.Nonce == "" || s.options.SigningKeys == nil {
+			return nil, oauthFailure("invalid_request")
+		}
 	} else {
 		if code.ChallengeMethod == "" {
 			code.ChallengeMethod = "S256"
@@ -663,6 +668,9 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 		return refused(authorizationError("invalid_request", "code_verifier required"))
 	case !pkce && !g.PKCEOptional:
 		return refused(authorizationError("invalid_request", "PKCE is required for this grant"))
+	case !pkce && (c.Method == AuthNone || c.Method == "" || c.Registration.Public ||
+		!code.Scope.Has("openid") || code.Nonce == "" || r.prepareIDToken == nil):
+		return refused(oauthFailure("invalid_grant"))
 	}
 	redirectMatches := code.RedirectURI != "" && code.RedirectURI == r.Form.Get("redirect_uri")
 	if code.RedirectURIOmitted {
@@ -691,6 +699,9 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 		}
 		return refused(err)
 	}
+	if !pkce && !t.Scope.Has("openid") {
+		return refused(oauthFailure("invalid_grant"))
+	}
 	t.Code = secret(value)
 	if pkce {
 		t.CodeVerifierHash = digest(verifier)
@@ -713,7 +724,7 @@ func (g AuthorizationCodeGrant) Exchange(ctx context.Context, s ServerServices, 
 		return refused(outcome.Refusal)
 	default:
 		saved := outcome.Token
-		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !sub.Scope.Contains(saved.Scope) || !sameActor(actor, saved.Actor) || actor != nil && saved.Refresh != nil || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
+		if saved.User == nil || saved.Client == nil || saved.User.UserID() != code.User.UserID() || saved.Client.ClientID() != c.Registration.Client.ClientID() || !sub.Scope.Contains(saved.Scope) || !pkce && !saved.Scope.Has("openid") || !sameActor(actor, saved.Actor) || actor != nil && saved.Refresh != nil || saved.Resource != code.Resource || r.Confirmation != nil && (saved.Confirmation == nil || *saved.Confirmation != *r.Confirmation) {
 			id := c.Registration.Client.ClientID()
 			_, err := store.RevokeCode(ctx, value, &id, nil)
 			return nil, errors.Join(errors.New("exchange did not preserve the approved grant"), err)

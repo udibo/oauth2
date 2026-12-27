@@ -3,6 +3,8 @@ import type { AuthenticationContext } from "../models/authentication.ts";
 import { Scope } from "../models/scope.ts";
 import { systemClock } from "../utils/clock.ts";
 import {
+  testVerifier,
+  testChallenge,
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -113,7 +115,7 @@ describe("authentication event propagation", () => {
       };
       const authorize = await server.handleAuthorizeRequest(
         new Request(
-          "https://auth.example/authorize?client_id=context-client&response_type=code&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=openid&state=state",
+          `https://auth.example/authorize?client_id=context-client&response_type=code&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&scope=openid&state=state&code_challenge=${testChallenge}`,
         ),
         () => Promise.resolve({ user, authenticationContext: event }),
       );
@@ -132,6 +134,7 @@ describe("authentication event propagation", () => {
         tokenRequest(
           {
             grant_type: "authorization_code",
+            code_verifier: testVerifier,
             code,
             redirect_uri: "https://app.example/callback",
           },
@@ -241,7 +244,7 @@ describe("authentication event propagation", () => {
     });
     const parsed = server.parseAuthorizeParameters(
       new Request(
-        "https://auth.example/authorize?acr_values=single+mfa&max_age=0&prompt=login",
+        `https://auth.example/authorize?acr_values=single+mfa&max_age=0&prompt=login&code_challenge=${testChallenge}`,
       ),
     );
     expect(parsed.acrValues).toStrictEqual("single mfa");
@@ -249,7 +252,9 @@ describe("authentication event propagation", () => {
     expect(parsed.prompt).toStrictEqual("login");
     expect(
       server.parseAuthorizeParameters(
-        new Request("https://auth.example/authorize?max_age=garbage"),
+        new Request(
+          `https://auth.example/authorize?max_age=garbage&code_challenge=${testChallenge}`,
+        ),
       ).maxAge,
     ).toStrictEqual("garbage");
   });

@@ -61,7 +61,9 @@ module Udibo
           unless params["code_challenge_method"] == "S256" && /\A[A-Za-z0-9_-]{43,128}\z/.match?(challenge)
             reject!("invalid_request")
           end
-        elsif @pkce || params.key?("code_challenge_method")
+        elsif @pkce || params.key?("code_challenge_method") || nil.equal?(@keys) || params["nonce"].to_s.empty? ||
+              !scope&.include?("openid") || client.token_endpoint_auth_method == "none" ||
+              fixed_answer(true) { @clients.get_authenticated(client.id, nil) }
           reject!("invalid_request")
         end
         if @dpop && params.key?("dpop_jkt")
@@ -103,6 +105,7 @@ module Udibo
           reject!("access_denied")
         end
         scope -= Scope.new(["offline_access"]) if scope && actor
+        reject!("invalid_request") if !challenge && !scope&.include?("openid")
         check_resource(client, user, resource, scope, "authorization_code")
         data = { client: client, user: user, scope: scope }
         AuthorizationCode.new(client: client, user: user, scope: scope,
@@ -124,7 +127,7 @@ module Udibo
         reject!("server_error")
       end
 
-      def verify_code(client, params, jkt)
+      def verify_code(client, method, params, jkt)
         value = params["code"]
         reject!("invalid_request") if value.to_s.empty?
         reject!("invalid_grant") if Secret.placeholder?(value)
@@ -147,6 +150,8 @@ module Udibo
             end
           elsif record.challenge || @pkce
             reject!("invalid_request")
+          elsif method == "none" || nil.equal?(@keys) || record.nonce.to_s.empty? || !record.scope&.include?("openid")
+            reject!("invalid_grant")
           end
           reject!("invalid_grant") if record.client.id != client.id || record.redirect_uri != params["redirect_uri"]
           resource = read_resource(params)

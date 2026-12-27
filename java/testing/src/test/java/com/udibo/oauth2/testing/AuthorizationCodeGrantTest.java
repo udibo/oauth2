@@ -232,10 +232,10 @@ class AuthorizationCodeGrantTest {
             grant,
             GenerateAuthorizationCodeRequest.builder(CLIENT, USER)
                 .redirectUri("")
-                .challenge("", "")
+                .challenge(Pkce.codeChallenge(verifier), null)
                 .nonce(""));
     assertNull(code.redirectUri());
-    assertNull(code.challenge());
+    assertEquals(Pkce.codeChallenge(verifier), code.challenge());
     assertNull(code.challengeMethod());
     assertNull(code.nonce());
     assertNotNull(codes.get(code.code().expose()));
@@ -252,7 +252,11 @@ class AuthorizationCodeGrantTest {
     assertEquals(Scope.of("read"), code.scope());
     assertEquals(actor, code.actor());
     AuthorizationCode<App, Person> noScope =
-        code(grant, GenerateAuthorizationCodeRequest.builder(CLIENT, USER).actor(actor));
+        code(
+            grant,
+            GenerateAuthorizationCodeRequest.builder(CLIENT, USER)
+                .challenge(Pkce.codeChallenge(verifier), Pkce.S256)
+                .actor(actor));
     assertNull(noScope.scope());
   }
 
@@ -348,15 +352,76 @@ class AuthorizationCodeGrantTest {
   }
 
   @Test
-  void exchangesWithoutPkceWhenNotRequired() throws Exception {
+  void exchangesWithoutPkceForAConfidentialOidcClient() throws Exception {
     AuthorizationCodeGrant<App, Person> grant = builder().requirePkce(false).build();
     AuthorizationCode<App, Person> code =
-        code(grant, GenerateAuthorizationCodeRequest.builder(CLIENT, USER));
+        code(
+            grant,
+            GenerateAuthorizationCodeRequest.builder(CLIENT, USER)
+                .scope(Scope.of("openid"))
+                .nonce("n-1"));
     IssuedToken<App, Person> issued =
         exchange(
             grant, request(BasicAuth.encode("client-1", "s3cret"), "code", code.code().expose()));
     assertNull(issued.token().codeVerifierHash());
-    assertNull(issued.token().nonce());
+    assertEquals("n-1", issued.token().nonce());
+  }
+
+  @Test
+  void directIssuanceRequiresABinding() {
+    AuthorizationCodeGrant<App, Person> optional = builder().requirePkce(false).build();
+    for (App client : List.of(PUBLIC, new App("unknown"), CLIENT)) {
+      GenerateAuthorizationCodeRequest.Builder<App, Person> request =
+          GenerateAuthorizationCodeRequest.builder(client, USER)
+              .scope(Scope.of("openid"))
+              .nonce("n1");
+      AuthorizationCodeGrant<App, Person> grant =
+          client.equals(CLIENT) ? builder().build() : optional;
+      assertEquals(ErrorCode.Standard.INVALID_REQUEST, refused(() -> code(grant, request)).code());
+    }
+    assertEquals(
+        ErrorCode.Standard.INVALID_REQUEST,
+        refused(() ->
+                code(optional, GenerateAuthorizationCodeRequest.builder(CLIENT, USER).nonce("n1")))
+            .code());
+    assertEquals(
+        ErrorCode.Standard.INVALID_REQUEST,
+        refused(() ->
+                code(
+                    optional,
+                    GenerateAuthorizationCodeRequest.builder(CLIENT, USER)
+                        .scope(Scope.of("openid"))))
+            .code());
+  }
+
+  private AuthorizationCode<App, Person> storedWithoutPkce(
+      App client, @Nullable Scope scope, @Nullable String nonce) {
+    return codes.save(
+        AuthorizationCode.builder(
+                Secret.of(java.util.UUID.randomUUID().toString()),
+                clock.instant().plusSeconds(60),
+                client,
+                USER)
+            .scope(scope)
+            .nonce(nonce)
+            .build());
+  }
+
+  @Test
+  void refusesStoredCodesWithoutABindingWhenPkceIsOptional() throws Exception {
+    AuthorizationCodeGrant<App, Person> grant = builder().requirePkce(false).build();
+    for (AuthorizationCode<App, Person> code :
+        List.of(
+            storedWithoutPkce(CLIENT, Scope.of("openid"), null),
+            storedWithoutPkce(CLIENT, null, "n1"),
+            storedWithoutPkce(PUBLIC, Scope.of("openid"), "n1"))) {
+      AuthenticatedClient<App> client =
+          code.client().equals(PUBLIC) ? publicClient() : confidential();
+      refused(
+          ErrorCode.Standard.INVALID_GRANT,
+          "invalid OpenID Connect binding",
+          () -> exchange(grant, request(null, "code", code.code().expose()), client, services()));
+    }
   }
 
   @Test
@@ -434,15 +499,13 @@ class AuthorizationCodeGrantTest {
                     "redirect_uri",
                     "https://app.test/callback")));
 
-    AuthorizationCode<App, Person> noChallenge =
-        code(grant, GenerateAuthorizationCodeRequest.builder(CLIENT, USER));
+    AuthorizationCode<App, Person> noChallenge = storedWithoutPkce(CLIENT, null, null);
     refused(
         ErrorCode.Standard.INVALID_REQUEST,
         "PKCE is required for this grant",
         () -> exchange(grant, request(null, "code", noChallenge.code().expose())));
 
-    AuthorizationCode<App, Person> unchallenged =
-        code(grant, GenerateAuthorizationCodeRequest.builder(CLIENT, USER));
+    AuthorizationCode<App, Person> unchallenged = storedWithoutPkce(CLIENT, null, null);
     refused(
         ErrorCode.Standard.INVALID_GRANT,
         "code_verifier verification failed",

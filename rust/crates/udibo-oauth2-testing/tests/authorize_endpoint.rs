@@ -961,17 +961,21 @@ mod reported_to_the_redirect {
     }
 
     #[test]
-    fn issues_a_code_without_a_challenge_when_pkce_is_optional() {
+    fn requires_a_challenge_without_oidc_even_when_pkce_is_optional() {
         let fixture = fixture_with(Options {
             optional_pkce: true,
             ..Options::default()
         });
         let response = authorize(
             &fixture,
-            &get("response_type=code&client_id=app&state=xyz"),
+            &get("response_type=code&client_id=app&state=xyz&scope=openid&nonce=test"),
             &user(),
         );
-        assert_eq!(stored(&fixture, &code_of(&response)).challenge, None);
+        assert_error_redirect(
+            &response,
+            "invalid_request",
+            "code_challenge required without OpenID Connect",
+        );
     }
 
     #[test]

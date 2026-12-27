@@ -36,6 +36,8 @@ from udibo.oauth2.server._form import Form
 from udibo.oauth2.server.services import CodeRefused
 
 from ._server_fixtures import (
+    CHALLENGE,
+    VERIFIER,
     PassThrough,
     TestServices,
     basic_auth_header,
@@ -181,10 +183,37 @@ class TestVerifyCode:
 
 
 class TestGenerateAuthorizationCode:
+    @pytest.mark.parametrize(
+        ("required", "client", "scope", "nonce"),
+        [
+            (True, TEST_CLIENT, "openid", "n1"),
+            (False, PUBLIC_CLIENT, "openid", "n1"),
+            (False, Client(id="unknown"), "openid", "n1"),
+            (False, TEST_CLIENT, "read", "n1"),
+            (False, TEST_CLIENT, "openid", ""),
+        ],
+    )
+    async def test_direct_issuance_requires_a_binding(
+        self, required: bool, client: Client, scope: str, nonce: str
+    ) -> None:
+        setup = await create_test_grant(require_pkce=required)
+        with pytest.raises(InvalidRequestError):
+            await setup.grant.generate_authorization_code(
+                setup.services, client=client, user=TEST_USER, scope=Scope(scope), nonce=nonce
+            )
+
+    async def test_direct_issuance_allows_a_confidential_oidc_request(self) -> None:
+        setup = await create_test_grant(require_pkce=False)
+        code = await setup.grant.generate_authorization_code(
+            setup.services, client=TEST_CLIENT, user=TEST_USER, scope=Scope("openid"), nonce="n1"
+        )
+        assert code.challenge is None
+        assert code.nonce == "n1"
+
     async def test_generates_a_basic_code(self) -> None:
         setup = await create_test_grant()
         code = await setup.grant.generate_authorization_code(
-            setup.services, client=TEST_CLIENT, user=TEST_USER
+            setup.services, client=TEST_CLIENT, user=TEST_USER, challenge=CHALLENGE
         )
         assert isinstance(code.code.expose(), str)
         assert code.client.id == TEST_CLIENT.id
@@ -193,7 +222,11 @@ class TestGenerateAuthorizationCode:
     async def test_includes_the_scope(self) -> None:
         setup = await create_test_grant()
         code = await setup.grant.generate_authorization_code(
-            setup.services, client=TEST_CLIENT, user=TEST_USER, scope=Scope("read write")
+            setup.services,
+            client=TEST_CLIENT,
+            user=TEST_USER,
+            challenge=CHALLENGE,
+            scope=Scope("read write"),
         )
         assert str(code.scope) == "read write"
 
@@ -203,6 +236,7 @@ class TestGenerateAuthorizationCode:
             setup.services,
             client=TEST_CLIENT,
             user=TEST_USER,
+            challenge=CHALLENGE,
             redirect_uri="https://example.com/callback",
         )
         assert code.redirect_uri == "https://example.com/callback"
@@ -222,7 +256,7 @@ class TestGenerateAuthorizationCode:
     async def test_saves_the_code(self) -> None:
         setup = await create_test_grant()
         code = await setup.grant.generate_authorization_code(
-            setup.services, client=TEST_CLIENT, user=TEST_USER
+            setup.services, client=TEST_CLIENT, user=TEST_USER, challenge=CHALLENGE
         )
         saved = await setup.test.authorization_code_service.get(code.code.expose())
         assert saved is not None
@@ -341,22 +375,24 @@ class TestToken:
         setup = await create_test_grant()
         other = Client(id="other-client")
         await setup.test.client_service.add(other)
-        await setup.save_code("test-code", other)
+        await setup.save_code("test-code", other, challenge=CHALLENGE)
         with pytest.raises(InvalidGrantError, match=r": code was issued to another client$"):
-            await setup.exchange({"code": "test-code"})
+            await setup.exchange({"code": "test-code", "code_verifier": VERIFIER})
 
     async def test_exchanges_a_valid_code(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("valid-code")
-        token = await setup.exchange({"code": "valid-code"})
+        await setup.save_code("valid-code", challenge=CHALLENGE)
+        token = await setup.exchange({"code": "valid-code", "code_verifier": VERIFIER})
         assert isinstance(token.access_token.expose(), str)
         assert token.client.id == TEST_CLIENT.id
         assert token.user.id == TEST_USER.id
 
     async def test_binds_the_token_to_the_requests_dpop_key(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("bound-code")
-        request = token_request({"grant_type": "authorization_code", "code": "bound-code"})
+        await setup.save_code("bound-code", challenge=CHALLENGE)
+        request = token_request(
+            {"grant_type": "authorization_code", "code": "bound-code", "code_verifier": VERIFIER}
+        )
         token = await setup.grant.token(
             parts(request),
             setup.services,
@@ -370,8 +406,8 @@ class TestToken:
 
     async def test_keeps_the_codes_scope(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("scoped-code", scope=Scope("read write"))
-        token = await setup.exchange({"code": "scoped-code"})
+        await setup.save_code("scoped-code", challenge=CHALLENGE, scope=Scope("read write"))
+        token = await setup.exchange({"code": "scoped-code", "code_verifier": VERIFIER})
         assert str(token.scope) == "read write"
 
     async def test_verifies_the_pkce_verifier(self) -> None:
@@ -421,6 +457,27 @@ class TestToken:
         with pytest.raises(InvalidRequestError, match=r": code_verifier required$"):
             await setup.exchange({"code": "pkce-missing-verifier-code"})
 
+    @pytest.mark.parametrize(
+        ("client", "scope", "nonce"),
+        [
+            (PUBLIC_CLIENT, "openid", "n1"),
+            (TEST_CLIENT, "openid", None),
+            (TEST_CLIENT, "openid", ""),
+            (TEST_CLIENT, "read", "n1"),
+        ],
+    )
+    async def test_refuses_stored_codes_without_a_binding_when_pkce_is_optional(
+        self, client: Client, scope: str, nonce: str | None
+    ) -> None:
+        setup = await create_test_grant(require_pkce=False)
+        await setup.save_code("legacy", client, scope=Scope(scope), nonce=nonce)
+        request = token_request({"grant_type": "authorization_code", "code": "legacy"})
+        authenticated = AuthenticatedClient(
+            client=client, method="none" if client is PUBLIC_CLIENT else "client_secret_basic"
+        )
+        with pytest.raises(InvalidGrantError, match="invalid OpenID Connect binding"):
+            await setup.grant.token(parts(request), setup.services, authenticated, None)
+
     async def test_requires_pkce_by_default(self) -> None:
         """OAuth 2.1."""
         setup = await create_test_grant()
@@ -452,70 +509,88 @@ class TestToken:
 
     async def test_requires_the_redirect_uri_the_code_has(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("redirect-code", redirect_uri="https://example.com/callback")
+        await setup.save_code(
+            "redirect-code", challenge=CHALLENGE, redirect_uri="https://example.com/callback"
+        )
         with pytest.raises(InvalidGrantError, match=r": redirect_uri parameter required$"):
-            await setup.exchange({"code": "redirect-code"})
+            await setup.exchange({"code": "redirect-code", "code_verifier": VERIFIER})
 
     async def test_refuses_a_different_redirect_uri(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("redirect-code", redirect_uri="https://example.com/callback")
+        await setup.save_code(
+            "redirect-code", challenge=CHALLENGE, redirect_uri="https://example.com/callback"
+        )
         with pytest.raises(InvalidGrantError, match=r": incorrect redirect_uri$"):
             await setup.exchange(
-                {"code": "redirect-code", "redirect_uri": "https://different.com/callback"}
+                {
+                    "code": "redirect-code",
+                    "code_verifier": VERIFIER,
+                    "redirect_uri": "https://different.com/callback",
+                }
             )
 
     async def test_refuses_a_redirect_uri_when_the_code_has_none(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("no-redirect-code")
+        await setup.save_code("no-redirect-code", challenge=CHALLENGE)
         with pytest.raises(InvalidGrantError, match=r": did not expect redirect_uri parameter$"):
             await setup.exchange(
-                {"code": "no-redirect-code", "redirect_uri": "https://example.com/callback"}
+                {
+                    "code": "no-redirect-code",
+                    "code_verifier": VERIFIER,
+                    "redirect_uri": "https://example.com/callback",
+                }
             )
 
     async def test_accepts_the_matching_redirect_uri(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("redirect-code", redirect_uri="https://example.com/callback")
+        await setup.save_code(
+            "redirect-code", challenge=CHALLENGE, redirect_uri="https://example.com/callback"
+        )
         token = await setup.exchange(
-            {"code": "redirect-code", "redirect_uri": "https://example.com/callback"}
+            {
+                "code": "redirect-code",
+                "code_verifier": VERIFIER,
+                "redirect_uri": "https://example.com/callback",
+            }
         )
         assert isinstance(token.access_token.expose(), str)
 
     async def test_spends_the_code(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("single-use-code")
-        await setup.exchange({"code": "single-use-code"})
+        await setup.save_code("single-use-code", challenge=CHALLENGE)
+        await setup.exchange({"code": "single-use-code", "code_verifier": VERIFIER})
         assert await setup.test.authorization_code_service.get("single-use-code") is None
 
     async def test_saves_the_new_token(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("save-code")
-        token = await setup.exchange({"code": "save-code"})
+        await setup.save_code("save-code", challenge=CHALLENGE)
+        token = await setup.exchange({"code": "save-code", "code_verifier": VERIFIER})
         saved = await setup.test.token_service.get_token(token.access_token.expose())
         assert saved is not None
         assert saved.access_token.expose() == token.access_token.expose()
 
     async def test_includes_a_refresh_token_by_default(self) -> None:
         setup = await create_test_grant()
-        await setup.save_code("refresh-code")
-        token = await setup.exchange({"code": "refresh-code"})
+        await setup.save_code("refresh-code", challenge=CHALLENGE)
+        token = await setup.exchange({"code": "refresh-code", "code_verifier": VERIFIER})
         assert isinstance(token, RefreshToken)
         assert isinstance(token.refresh_token.expose(), str)
 
     async def test_omits_the_refresh_token_when_not_allowed(self) -> None:
         setup = await create_test_grant(allow_refresh_token=False)
-        await setup.save_code("no-refresh-code")
-        token = await setup.exchange({"code": "no-refresh-code"})
+        await setup.save_code("no-refresh-code", challenge=CHALLENGE)
+        token = await setup.exchange({"code": "no-refresh-code", "code_verifier": VERIFIER})
         assert not isinstance(token, RefreshToken)
 
     async def test_revokes_the_codes_tokens_when_it_is_replayed(self) -> None:
         """RFC 6819."""
         setup = await create_test_grant()
-        await setup.save_code("reused-code")
-        token = await setup.exchange({"code": "reused-code"})
+        await setup.save_code("reused-code", challenge=CHALLENGE)
+        token = await setup.exchange({"code": "reused-code", "code_verifier": VERIFIER})
         assert token.code.expose() == "reused-code"
         assert await setup.test.token_service.get_token(token.access_token.expose()) is not None
         replay = token_request(
-            {"grant_type": "authorization_code", "code": "reused-code"},
+            {"grant_type": "authorization_code", "code": "reused-code", "code_verifier": VERIFIER},
             basic_auth_header(TEST_CLIENT.id, "secret"),
         )
         with pytest.raises(InvalidGrantError, match=r": code already used$"):
@@ -588,6 +663,7 @@ class ReplaySetup:
             {
                 "grant_type": "authorization_code",
                 "code": "replayed-code",
+                "code_verifier": VERIFIER,
                 "redirect_uri": "https://app.example/callback",
                 **(fields or {}),
             },
@@ -654,6 +730,7 @@ async def create_replay_grant(
     await test.authorization_code_service.save(
         AuthorizationCode(
             code=Secret("replayed-code"),
+            challenge=CHALLENGE,
             expires_at=test.clock.now() + LIFETIME,
             client=TEST_CLIENT,
             user=TEST_USER,
@@ -992,7 +1069,18 @@ class TestCodeReplay:
         self,
     ) -> None:
         setup = await create_replay_grant()
-        issued = await setup.issue_public_code()
+        # Model a session minted before the server started requiring PKCE for public clients.
+        issued = await setup.test.token_service.save_refresh_token(
+            RefreshToken(
+                access_token=Secret("legacy-access"),
+                refresh_token=Secret("legacy-refresh"),
+                client=PUBLIC_APP,
+                user=TEST_USER,
+                code=Secret("public-code"),
+                family_id="legacy-family",
+                family_created_at=setup.test.clock.now(),
+            )
+        )
         with pytest.raises(InvalidGrantError):
             await setup.replay_public_code()
         with pytest.raises(InvalidGrantError):

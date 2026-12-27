@@ -156,7 +156,7 @@ import {
   subjectOf,
   verifyJwt,
 } from "./signing-keys.ts";
-import { validateCodeChallenge } from "../utils/pkce.ts";
+import { assertCodeChallenge } from "./_code-challenge.ts";
 import { isIdTokenType, jwtHeader } from "./_jwt-header.ts";
 import { oauth2ErrorResponse } from "./_error-response.ts";
 import { fixedAnswer } from "./_fixed-answer.ts";
@@ -1830,17 +1830,24 @@ class AuthorizationServerClass<
         context,
       );
       let prepared: { basis: string; idToken: string | undefined } | undefined;
+      const responseIdToken = async (issued: Token<App>) => {
+        const idToken = await this.#responseIdToken(issued, context, grant);
+        if (
+          grant.grantType === AUTHORIZATION_CODE_GRANT_TYPE &&
+          !body.has("code_verifier") &&
+          !idToken
+        ) {
+          throw new InvalidGrantError("invalid code");
+        }
+        return idToken;
+      };
       const prepareResponse = async (issued: Token<OAuth2Types>) => {
         if (body.get("grant_type") === "refresh_token")
           this.#assertScopeSupported(issued.scope ?? undefined, context);
         prepared = undefined;
         prepared = {
           basis: idTokenBasis(issued),
-          idToken: await this.#responseIdToken(
-            issued as Token<App>,
-            context,
-            grant,
-          ),
+          idToken: await responseIdToken(issued as Token<App>),
         };
       };
       const token = await grant.token(
@@ -1862,7 +1869,7 @@ class AuthorizationServerClass<
         grant,
         prepared?.basis === idTokenBasis(token)
           ? prepared.idToken
-          : await this.#responseIdToken(token, context, grant),
+          : await responseIdToken(token),
       );
     } catch (error) {
       return this.#handleEndpointError(
@@ -2528,7 +2535,28 @@ class AuthorizationServerClass<
     this.#validateResponseType(params.responseType);
     const requestedScope = parseScope(params.scope);
     this.#assertScopeSupported(requestedScope, { scopesSupported });
-    this.#validateChallenge(grant, params);
+    assertCodeChallenge(grant, params);
+    if (!params.challenge) {
+      if (
+        !params.nonce ||
+        !requestedScope?.has("openid") ||
+        !issuer ||
+        !this.signingKeys
+      ) {
+        throw new InvalidRequestError(
+          "code_challenge required without an OpenID Connect nonce",
+        );
+      }
+      // The client-service contract resolves public clients without a secret.
+      const probe = await fixedAnswer(() =>
+        services.clientService.getAuthenticated(client.id),
+      );
+      if (!probe || probe.value) {
+        throw new InvalidRequestError(
+          "code_challenge required for public clients",
+        );
+      }
+    }
     const thumbprints = this.#dpop
       ? new URL(request.url).searchParams.getAll("dpop_jkt")
       : [];
@@ -2594,6 +2622,9 @@ class AuthorizationServerClass<
       authentication: actor ? { ...authentication, actor } : authentication,
     });
     if (consented instanceof Response) return consented;
+    if (!params.challenge && !consented.scope?.has("openid")) {
+      throw new InvalidRequestError("code_challenge required without openid");
+    }
     if (
       resourcePolicy &&
       (await resourcePolicy.acceptedResource(
@@ -2729,31 +2760,6 @@ class AuthorizationServerClass<
     // RFC 6749 §4.1.2.1: unsupported response_type is unsupported_response_type, not invalid_request.
     if (responseType !== "code") {
       throw new UnsupportedResponseTypeError("response_type not supported");
-    }
-  }
-
-  #validateChallenge(
-    grant: AuthorizationCodeGrant<App>,
-    params: AuthorizeParameters,
-  ): void {
-    const { challenge, challengeMethod } = params;
-    if (grant.requirePKCE && !challenge) {
-      throw new InvalidRequestError(
-        "code_challenge required (PKCE is required for this grant)",
-      );
-    }
-    if (challengeMethod && !challenge) {
-      throw new InvalidRequestError(
-        "code_challenge required when code_challenge_method is set",
-      );
-    }
-    if (challenge && !grant.validateChallengeMethod(challengeMethod)) {
-      throw new InvalidRequestError("unsupported code_challenge_method");
-    }
-    if (challenge && !validateCodeChallenge(challenge, challengeMethod)) {
-      throw new InvalidRequestError(
-        "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~",
-      );
     }
   }
 

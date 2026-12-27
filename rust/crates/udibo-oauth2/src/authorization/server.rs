@@ -1997,6 +1997,15 @@ impl<T: OAuth2Types, R: Resolver<T>> PrepareResponse for ResponseStep<'_, T, R>
 where
     R::Context: ServerContext<T>,
 {
+    fn can_issue_id_token(&self) -> bool {
+        self.issues_id_token
+            && self.server.is_oidc_enabled()
+            && self
+                .context
+                .issuer()
+                .is_some_and(|issuer| !issuer.is_empty())
+    }
+
     async fn prepare(&self, token: &(dyn std::any::Any + Send + Sync)) -> Result<(), OAuth2Error> {
         let Some(token) = token.downcast_ref::<Token<T>>() else {
             return Err(OAuth2Error::new(

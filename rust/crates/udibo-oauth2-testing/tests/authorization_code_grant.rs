@@ -752,11 +752,19 @@ mod verify_code {
             ..Options::default()
         });
         let reversed: String = VERIFIER.chars().rev().collect();
-        let code = seed(&fixture, "app", |code| {
-            code.challenge = Some(reversed);
-            code.challenge_method = Some("reverse".to_owned());
-        });
-        assert!(app(&fixture, &form(&code, &pkce())).is_ok());
+        let client = TestClient("app".to_owned());
+        let user = TestUser("user-1".to_owned());
+        let mut options = GenerateAuthorizationCode::new(&client, &user);
+        options.redirect_uri = Some(REDIRECT);
+        options.challenge = Some(&reversed);
+        options.challenge_method = Some("reverse");
+        let code = block_on(
+            fixture
+                .grant
+                .generate_authorization_code(options, &fixture.context),
+        )
+        .unwrap();
+        assert!(app(&fixture, &form(code.code.expose_secret(), &pkce())).is_ok());
     }
 }
 
@@ -776,7 +784,8 @@ mod generating {
         let mut options = GenerateAuthorizationCode::new(&client, &user);
         options.scope = Some("read".parse().unwrap());
         options.redirect_uri = Some(REDIRECT);
-        options.challenge = Some("challenge");
+        let challenge = generate_code_challenge(VERIFIER);
+        options.challenge = Some(&challenge);
         options.challenge_method = Some("S256");
         options.nonce = Some("nonce-1");
         options.authentication_context = Some(&event);
@@ -796,11 +805,55 @@ mod generating {
             Some("read")
         );
         assert_eq!(stored.redirect_uri.as_deref(), Some(REDIRECT));
-        assert_eq!(stored.challenge.as_deref(), Some("challenge"));
+        assert_eq!(stored.challenge.as_deref(), Some(challenge.as_str()));
         assert_eq!(stored.challenge_method.as_deref(), Some("S256"));
         assert_eq!(stored.nonce.as_deref(), Some("nonce-1"));
         assert_eq!(stored.authentication_context, Some(event));
         assert_eq!(stored.resource, None);
+    }
+
+    #[test]
+    fn only_registered_confidential_clients_may_use_the_nonce_exception() {
+        let fixture = fixture_with(Options {
+            no_pkce: true,
+            ..Options::default()
+        });
+        let user = TestUser("user-1".to_owned());
+        for id in ["unknown", "spa", "app"] {
+            let client = TestClient(id.to_owned());
+            let mut options = GenerateAuthorizationCode::new(&client, &user);
+            options.scope = Some("openid".parse().unwrap());
+            options.nonce = Some("nonce-1");
+            let result = block_on(
+                fixture
+                    .grant
+                    .generate_authorization_code(options, &fixture.context),
+            );
+            if id == "app" {
+                assert_eq!(result.unwrap().nonce.as_deref(), Some("nonce-1"));
+            } else {
+                assert_eq!(result.unwrap_err().code(), ErrorCode::InvalidRequest);
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_challenges_and_unsupported_methods_on_custom_pages() {
+        let fixture = fixture();
+        let client = TestClient("app".to_owned());
+        let user = TestUser("user-1".to_owned());
+        for (challenge, method) in [("short", None), (VERIFIER, Some("unsupported"))] {
+            let mut options = GenerateAuthorizationCode::new(&client, &user);
+            options.challenge = Some(challenge);
+            options.challenge_method = method;
+            let error = block_on(
+                fixture
+                    .grant
+                    .generate_authorization_code(options, &fixture.context),
+            )
+            .unwrap_err();
+            assert_eq!(error.code(), ErrorCode::InvalidRequest);
+        }
     }
 
     #[test]
@@ -810,6 +863,7 @@ mod generating {
         let user = TestUser("user-1".to_owned());
         let mut options = GenerateAuthorizationCode::new(&client, &user);
         options.redirect_uri = Some("");
+        options.challenge = Some(VERIFIER);
         options.nonce = Some("");
         let code = block_on(
             fixture
@@ -851,6 +905,7 @@ mod generating {
         let user = TestUser("user-1".to_owned());
         let mut options = GenerateAuthorizationCode::new(&client, &user);
         options.resource = Some(RESOURCE);
+        options.challenge = Some(VERIFIER);
         let code = block_on(
             fixture
                 .grant
@@ -1186,7 +1241,7 @@ mod pkce {
     }
 
     #[test]
-    fn exchanges_a_code_without_a_challenge_when_pkce_is_optional() {
+    fn refuses_a_code_without_a_challenge_when_no_id_token_can_be_returned() {
         let fixture = fixture_with(Options {
             no_pkce: true,
             ..Options::default()
@@ -1194,9 +1249,14 @@ mod pkce {
         let code = seed(&fixture, "app", |code| {
             code.challenge = None;
             code.challenge_method = None;
+            code.scope = Some("openid".parse().unwrap());
+            code.nonce = Some("request".to_owned());
         });
-        let issued = app(&fixture, &form(&code, &format!("&redirect_uri={REDIRECT}"))).unwrap();
-        assert_eq!(issued.token().code_verifier_hash, None);
+        assert_refused(
+            app(&fixture, &form(&code, &format!("&redirect_uri={REDIRECT}"))),
+            ErrorCode::InvalidGrant,
+            "invalid code",
+        );
     }
 
     #[test]

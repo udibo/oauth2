@@ -293,7 +293,7 @@ class ServerSpecTest < Minitest::Test
     request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token")
 
     assert_raises(OAuth::Error) { server.send(:issue, request, client, "none", params) }
-    assert_raises(OAuth::Error) { @server.send(:verify_code, @client, { "code" => placeholder }, nil) }
+    assert_raises(OAuth::Error) { @server.send(:verify_code, @client, "none", { "code" => placeholder }, nil) }
     assert_raises(OAuth::Error) { @server.send(:poll_device, @client, { "device_code" => placeholder }) }
     assert_raises(OAuth::Error) { @server.send(:lookup_refresh, @client, { "refresh_token" => placeholder }) }
     assert_raises(OAuth::Error) { @server.send(:read_subject, placeholder, nil) }
@@ -487,8 +487,9 @@ class ServerSpecTest < Minitest::Test
       action
     end
     server = OAuth::AuthorizationServer.new(**@base, authorization_code: true, codes: @codes, policy: policy,
-                                                     require_pkce: false, login: ->(*) { login }, consent: consent)
+                                                     login: ->(*) { login }, consent: consent)
     query = URI.encode_www_form(client_id: "web", response_type: "code", state: "example", acr_values: "mfa",
+                                code_challenge: "A" * 43, code_challenge_method: "S256",
                                 redirect_uri: "https://app.example/cb", scope: "read write")
     request = OAuth::Request.new(method: "GET", url: "#{ISSUER}/authorize?#{query}")
 

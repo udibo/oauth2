@@ -32,7 +32,7 @@ public sealed class AuthorizationCodeGrant
     private readonly IReadOnlyDictionary<string, Func<Secret, CancellationToken, Task<string>>> methods = new System.Collections.ObjectModel.ReadOnlyDictionary<string, Func<Secret, CancellationToken, Task<string>>>(
         new Dictionary<string, Func<Secret, CancellationToken, Task<string>>>(StringComparer.Ordinal) { ["S256"] = static (value, _) => Task.FromResult(Pkce.Challenge(value)) });
 
-    /// <summary>Require proof key binding for every client. A supplied challenge is always enforced.</summary>
+    /// <summary>Require PKCE for every client. Disabling this permits only confidential OpenID Connect clients checking a nonce to omit PKCE.</summary>
     public bool RequirePkce { get; init; } = true;
     /// <summary>Permit refresh issuance for non-delegated resource owners.</summary>
     public bool AllowRefreshToken { get; init; } = true;
@@ -172,6 +172,9 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         try
         {
             await CheckCodeAsync(code, client, verifier, Single(form, "redirect_uri"), grant, cancellationToken).ConfigureAwait(false);
+            if (code.Challenge == null && (caller.Method == ClientAuthenticationMethod.None ||
+                string.IsNullOrEmpty(code.Nonce) || code.Scope?.Tokens.Contains("openid") != true))
+                throw InvalidGrant("invalid code");
             if (code.DpopJkt != null && code.DpopJkt != binding?.Jkt)
                 throw InvalidGrant("authorization code requires a matching DPoP proof");
             if (services.AcceptResourceAsync != null)
@@ -196,6 +199,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         }
         var before = Basis(issued.Token);
         var id = await PrepareAsync(services, issued.Token, code.Nonce, false, cancellationToken).ConfigureAwait(false);
+        if (code.Challenge == null && id is null) throw InvalidGrant("invalid code");
         if (before != Basis(issued.Token)) throw new OAuth2Exception(ErrorCode.ServerError);
         cancellationToken.ThrowIfCancellationRequested();
         CodeExchangeOutcome<TClient, TUser> result;
@@ -210,7 +214,11 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             case CodeExchangeOutcome<TClient, TUser>.Exchanged success:
                 var saved = success.Token;
                 await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken, replayCanRevoke: true).ConfigureAwait(false);
-                if (before != Basis(saved.Token)) id = await PrepareAsync(services, saved.Token, code.Nonce, false, cancellationToken).ConfigureAwait(false);
+                if (before != Basis(saved.Token))
+                {
+                    id = await PrepareAsync(services, saved.Token, code.Nonce, false, cancellationToken).ConfigureAwait(false);
+                    if (code.Challenge == null && id is null) throw new OAuth2Exception(ErrorCode.ServerError);
+                }
                 return TokenResponse(saved, id);
             default: throw new OAuth2Exception(ErrorCode.ServerError);
         }

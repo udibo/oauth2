@@ -48,6 +48,11 @@ impl<'a> TokenRequest<'a> {
         self
     }
 
+    pub(super) fn can_issue_id_token(&self) -> bool {
+        self.prepare
+            .is_some_and(PrepareResponse::can_issue_id_token)
+    }
+
     /// The request's headers.
     pub fn headers(&self) -> &'a HeaderMap {
         self.request.headers()
@@ -83,6 +88,8 @@ impl<'a> TokenRequest<'a> {
 
 #[async_trait]
 pub(crate) trait PrepareResponse: Send + Sync {
+    fn can_issue_id_token(&self) -> bool;
+
     async fn prepare(&self, token: &(dyn std::any::Any + Send + Sync)) -> Result<(), OAuth2Error>;
 }
 

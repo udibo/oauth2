@@ -29,7 +29,9 @@ from udibo.oauth2.server import (
 from udibo.oauth2.server.services import AccessTokenRequest
 
 from ._server_fixtures import (
+    CHALLENGE,
     ISSUER,
+    VERIFIER,
     basic_auth_header,
     body_of,
     create_test_services,
@@ -108,6 +110,7 @@ class IdTokenServer:
             client=TEST_CLIENT,
             user=TEST_USER,
             scope=Scope("openid"),
+            challenge=CHALLENGE,
             redirect_uri="https://example.com/callback",
         )
         return await self.server.handle_token_request(
@@ -115,6 +118,7 @@ class IdTokenServer:
                 {
                     "grant_type": "authorization_code",
                     "code": code.code.expose(),
+                    "code_verifier": VERIFIER,
                     "redirect_uri": "https://example.com/callback",
                 },
                 basic_auth_header(TEST_CLIENT.id, "secret"),

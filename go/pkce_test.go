@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/udibo/oauth2/go"
 )
@@ -159,6 +160,7 @@ func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
 	}{
 		{"required: no challenge", false, url.Values{}, nil, "invalid_request", 0, ""},
 		{"optional: no challenge, no verifier", true, url.Values{}, nil, "", 200, ""},
+		{"optional: no nonce", true, url.Values{"nonce": {""}}, nil, "invalid_request", 0, ""},
 		{"optional: method without challenge", true, url.Values{"code_challenge_method": {"S256"}}, nil, "invalid_request", 0, ""},
 		{"optional: empty challenge", true, url.Values{"code_challenge": {""}}, nil, "invalid_request", 0, ""},
 		{"optional: challenge still needs its verifier", true, url.Values{"code_challenge": {oauth2.S256Challenge(v)}}, nil, "", 400, "invalid_request"},
@@ -170,7 +172,7 @@ func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store, sub, now := memoryFixture(t)
 			server := pkceServer(t, store, sub.User, now, tc.optional)
-			q := url.Values{"state": {"test-state"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}}
+			q := url.Values{"state": {"test-state"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}, "scope": {"openid"}, "nonce": {"n1"}}
 			for k, values := range tc.authorize {
 				q[k] = values
 			}
@@ -192,6 +194,7 @@ func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
 			}
 			r := httptest.NewRequest("POST", "/token", strings.NewReader(form.Encode()))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.SetBasicAuth("app", "secret")
 			w = httptest.NewRecorder()
 			server.ServeHTTP(w, r)
 			var body struct{ Error string }
@@ -218,11 +221,35 @@ func TestAuthorizationRequestsIgnoreParametersTheServerDoesNotUse(t *testing.T) 
 	}
 }
 
+func TestOptionalPKCERejectsStoredCodesWithoutAnOIDCBinding(t *testing.T) {
+	for _, tc := range []struct{ scope, nonce string }{{"openid", ""}, {"read", "n1"}} {
+		t.Run(tc.scope, func(t *testing.T) {
+			store, sub, now := memoryFixture(t)
+			server := pkceServer(t, store, sub.User, now, true)
+			sub.Scope = testScope(t, tc.scope)
+			const redirect = "https://preview-one.example.org/cb"
+			code := oauth2.AuthorizationCode{GrantSubject: sub, Code: oauth2.MustSecret("legacy"), RedirectURI: redirect, Nonce: tc.nonce, ExpiresAt: now().Add(time.Minute)}
+			if err := store.SaveAuthorizationCode(t.Context(), code); err != nil {
+				t.Fatal(err)
+			}
+			form := url.Values{"grant_type": {"authorization_code"}, "code": {"legacy"}, "redirect_uri": {redirect}}
+			r := httptest.NewRequest("POST", "/token", strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.SetBasicAuth("app", "secret")
+			w := httptest.NewRecorder()
+			server.ServeHTTP(w, r)
+			if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_grant") {
+				t.Fatal(w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
 func TestTurningPKCEBackOnRefusesStoredCodesWithoutAChallenge(t *testing.T) {
 	const callback = "https://preview-one.example.org/cb"
 	store, sub, now := memoryFixture(t)
 	serverWith := func(optional bool) *oauth2.AuthorizationServer { return pkceServer(t, store, sub.User, now, optional) }
-	q := url.Values{"state": {"s"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}}
+	q := url.Values{"state": {"s"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}, "scope": {"openid"}, "nonce": {"n1"}}
 	w := httptest.NewRecorder()
 	serverWith(true).ServeHTTP(w, httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil))
 	u, err := w.Result().Location()
@@ -232,6 +259,7 @@ func TestTurningPKCEBackOnRefusesStoredCodesWithoutAChallenge(t *testing.T) {
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {callback}, "client_id": {"app"}}
 	r := httptest.NewRequest("POST", "/token", strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetBasicAuth("app", "secret")
 	w = httptest.NewRecorder()
 	serverWith(false).ServeHTTP(w, r)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_request") {
@@ -239,12 +267,34 @@ func TestTurningPKCEBackOnRefusesStoredCodesWithoutAChallenge(t *testing.T) {
 	}
 }
 
+type pkceClients struct{ browserClients }
+
+func (c *pkceClients) LookupClient(ctx context.Context, id string) (*oauth2.RegisteredClient, error) {
+	reg, err := c.browserClients.LookupClient(ctx, id)
+	if reg != nil {
+		reg.Public = false
+	}
+	return reg, err
+}
+
+func (*pkceClients) VerifyClientSecret(_ context.Context, c oauth2.Client, secret string) (bool, error) {
+	return c.ClientID() == "app" && secret == "secret", nil
+}
+
 func pkceServer(t *testing.T, store *oauth2.MemoryTokenStore, user oauth2.User, now oauth2.Clock, optional bool) *oauth2.AuthorizationServer {
 	t.Helper()
-	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
-		Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
-		AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: optional, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
-			return oauth2.AuthorizationApproval{User: user}, nil
+	key, err := oauth2.GenerateSigningKey("ES256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := oauth2.NewSigningKeys(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", SigningKeys: keys, IsPublicSuffix: oauth2.IsPublicSuffix,
+		Services: oauth2.ServerServices{Clock: now, Clients: &pkceClients{}, Tokens: store, AuthorizationCodes: store},
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: optional, Approve: func(_ context.Context, _ *http.Request, prompt oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+			return oauth2.AuthorizationApproval{User: user, Scope: prompt.Scope}, nil
 		}}})
 	if err != nil {
 		t.Fatal(err)

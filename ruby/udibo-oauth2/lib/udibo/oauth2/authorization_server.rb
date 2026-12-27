@@ -51,6 +51,8 @@ module Udibo
       private_constant :LocalTransport
 
       # Resolve enabled grants and their store operations once, before accepting traffic.
+      # require_pkce: false permits only confidential OpenID clients to omit a challenge.
+      # The client must check its nonce in the signed ID token before using any token.
       # end_session: and logout: run for every end-session request, cross-site GETs included,
       # so any page can sign a user out of the provider. Use end_session:, which receives the
       # request and the verified hint's subject, to decide what to end.
@@ -157,7 +159,7 @@ module Udibo
         @resources = resource_indicators&.map { |item| item.dup.freeze }&.freeze
         @can_introspect = can_introspect
         @extra_claims = introspection_claims
-        @pkce = require_pkce
+        @pkce = !false.equal?(require_pkce)
         @grants = []
         if authorization_code
           raise ArgumentError, "missing authorization services" unless login && codes && users
@@ -440,7 +442,7 @@ module Udibo
           reject!("invalid_grant") unless user
           scope = requested_scope
         when "authorization_code"
-          code = verify_code(client, params, jkt)
+          code = verify_code(client, method, params, jkt)
           user = code.user
           scope = code.scope
         when "refresh_token"
@@ -455,6 +457,7 @@ module Udibo
           scope = requested_scope
         end
         scope = accept_scope(client: client, user: user, scope: scope)
+        reject!("invalid_grant") if code && !code.challenge && !scope&.include?("openid")
         reject!("invalid_scope") if current && scope && @scopes && !Scope.satisfied?(granted: @scopes, required: scope)
         data = { client: client, user: user, scope: scope }
         source = code || current
@@ -468,6 +471,10 @@ module Udibo
           saved = exchange(client, params, token, code, device)
           unless saved.equal?(token)
             reject!("server_error") unless saved.actor == token.actor
+            if code && !code.challenge &&
+               (nil.equal?(saved.user) || saved.exchanged_from || !saved.scope&.include?("openid"))
+              reject!("server_error")
+            end
             response = token_response(saved, code&.nonce)
             token = saved
           end

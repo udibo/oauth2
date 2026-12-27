@@ -499,6 +499,9 @@ public final class AuthorizationServer<
       // token still has the same basis.
       AtomicReference<@Nullable PreparedIdToken> prepared = new AtomicReference<>();
       Grant<TClient, TUser, ? super TServices> issuing = grant;
+      boolean needsIdToken =
+          grant.grantType().equals(AuthorizationCodeGrant.GRANT_TYPE)
+              && body.first("code_verifier") == null;
       TokenRequest tokenRequest =
           new TokenRequest(
               request,
@@ -511,9 +514,12 @@ public final class AuthorizationServer<
                     if (issuing.grantType().equals(GrantType.Standard.REFRESH_TOKEN.value())) {
                       assertScopeSupported(typed.scope(), context);
                     }
-                    prepared.set(
-                        new PreparedIdToken(
-                            idTokenBasis(typed), responseIdToken(issuing, typed, context)));
+                    String signed = responseIdToken(issuing, typed, context);
+                    if (needsIdToken && signed == null) {
+                      throw OAuth2Exception.of(
+                          ErrorCode.Standard.INVALID_GRANT, "ID token required without PKCE");
+                    }
+                    prepared.set(new PreparedIdToken(idTokenBasis(typed), signed));
                   }
                   : null);
       AuthenticatedClient<TClient> client = grant.authenticateClient(tokenRequest, services);
@@ -533,6 +539,10 @@ public final class AuthorizationServer<
             ready != null && ready.basis().equals(idTokenBasis(issued.token()))
                 ? ready.idToken()
                 : responseIdToken(grant, issued.token(), context);
+      }
+      if (needsIdToken && idToken == null) {
+        throw OAuth2Exception.of(
+            ErrorCode.Standard.INVALID_GRANT, "ID token required without PKCE");
       }
       return noStoreJson(tokenResponse(issued, grant.issuedTokenType(), idToken));
     } catch (InterruptedException e) {
@@ -789,7 +799,12 @@ public final class AuthorizationServer<
     assertScopeSupported(requestedScope, context);
     String challenge = emptyToNull(params.first("code_challenge"));
     String challengeMethod = emptyToNull(params.first("code_challenge_method"));
-    validateChallenge(grant, challenge, challengeMethod);
+    String nonce = emptyToNull(params.first("nonce"));
+    grant.validateCodeRequest(
+        services.clientService(), clientId, requestedScope, challenge, challengeMethod, nonce);
+    if (challenge == null && (!isOidcEnabled() || context.issuer() == null)) {
+      throw invalidRequest("OpenID Connect signing and issuer required without PKCE");
+    }
     String dpopJkt = dpop == null ? null : params.first("dpop_jkt");
     if (dpopJkt != null
         && (params.all("dpop_jkt").size() != 1
@@ -856,6 +871,9 @@ public final class AuthorizationServer<
         }
       }
     }
+    if (challenge == null && (scope == null || !scope.contains("openid"))) {
+      throw invalidRequest("openid scope required without PKCE");
+    }
     if (resourcePolicy != null
         && !resourcePolicy.acceptedResource(
             client,
@@ -873,7 +891,7 @@ public final class AuthorizationServer<
                 .redirectUri(requestedRedirectUri)
                 .challenge(challenge, challengeMethod)
                 .dpopJkt(dpopJkt)
-                .nonce(emptyToNull(params.first("nonce")))
+                .nonce(nonce)
                 .resource(resource)
                 .authenticationContext(signedIn.authenticationContext())
                 .actor(actor)
@@ -912,25 +930,6 @@ public final class AuthorizationServer<
       throw invalidRequest("redirect_uri required when every registered redirect_uri is a pattern");
     }
     return only;
-  }
-
-  private static void validateChallenge(
-      AuthorizationCodeGrant<?, ?> grant,
-      @Nullable String challenge,
-      @Nullable String challengeMethod) {
-    if (grant.requirePkce() && challenge == null) {
-      throw invalidRequest("code_challenge required (PKCE is required for this grant)");
-    }
-    if (challengeMethod != null && challenge == null) {
-      throw invalidRequest("code_challenge required when code_challenge_method is set");
-    }
-    if (challenge != null && !grant.validateChallengeMethod(challengeMethod)) {
-      throw invalidRequest("unsupported code_challenge_method");
-    }
-    if (challenge != null && !Pkce.isValidCodeChallenge(challenge, challengeMethod)) {
-      throw invalidRequest(
-          "code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
-    }
   }
 
   private HttpResponse authorizeErrorResponse(Exception error, RedirectTarget target) {

@@ -38,6 +38,7 @@ from udibo.oauth2.pkce import (
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import Secret, is_secret_placeholder
 from udibo.oauth2.server._claims import copy_actor
+from udibo.oauth2.server._code_request import validate_code_request
 from udibo.oauth2.server._endpoint import fixed_answer
 from udibo.oauth2.server._resource_indicator import assert_stored_resource, resource_indicator_of
 from udibo.oauth2.server.authorization_services import (
@@ -157,7 +158,9 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
         Args:
             allow_refresh_token: Issue a refresh token with each access token.
             challenge_methods: The PKCE methods accepted; ``S256`` only by default.
-            require_pkce: Refuse an authorization request without a challenge.
+            require_pkce: Require a challenge for all clients. When disabled, only a
+                confidential OpenID Connect client may use a nonce instead. The client
+                must verify it in the signed ID token before using any token.
             require_client_authentication: When ``False``, a client that sends
                 a ``code_verifier`` needs no secret (a public client).
             on_code_reuse: Called after a replayed code's tokens are revoked;
@@ -287,6 +290,7 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
         """Issue and save a code.
 
         Raises:
+            InvalidRequestError: When PKCE is invalid or the code lacks a permitted binding.
             ServerError: For a resource without resource indicators, a
                 malformed actor, or a store that drops the resource, actor or DPoP key.
 
@@ -301,6 +305,15 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             raise ServerError("authorization code actor is malformed")
         if copied is not None and scope is not None and "offline_access" in scope:
             scope = scope - Scope("offline_access")
+        await validate_code_request(
+            self,
+            services.client_service,
+            client_id=client.id,
+            scope=scope,
+            challenge=challenge,
+            method=challenge_method,
+            nonce=nonce,
+        )
         authorization_code: AuthorizationCode[ClientT, UserT] = AuthorizationCode(
             code=Secret.of(await code_service.generate_code(client, user, scope)),
             expires_at=await code_service.expires_at(client, user, scope),
@@ -366,7 +379,7 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             raise InvalidGrantError("invalid code")
         resource = authorization_code.resource
         try:
-            await self._check_exchange(authorization_code, client.client, body, binding)
+            await self._check_exchange(authorization_code, client, body, binding)
             token = await generate_token(
                 allow_refresh_token=self.allow_refresh_token,
                 clock=self.clock,
@@ -419,22 +432,13 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
     async def _check_exchange(
         self,
         authorization_code: AuthorizationCode[ClientT, UserT],
-        client: ClientT,
+        client: AuthenticatedClient[ClientT],
         body: Form,
         binding: TokenRequestBinding | None,
     ) -> None:
         _check_dpop_jkt(authorization_code.dpop_jkt, binding)
-        code_verifier = body.get("code_verifier")
-        if code_verifier is not None:
-            if not validate_code_verifier(code_verifier):
-                raise InvalidRequestError(_VERIFIER_SYNTAX)
-            if not await self.verify_code(authorization_code, code_verifier):
-                raise InvalidGrantError("code_verifier verification failed")
-        elif authorization_code.challenge:
-            raise InvalidRequestError("code_verifier required")
-        elif self.require_pkce:
-            raise InvalidRequestError("PKCE is required for this grant")
-        if client.id != authorization_code.client.id:
+        await self._check_code_binding(authorization_code, client, body.get("code_verifier"))
+        if client.client.id != authorization_code.client.id:
             raise InvalidGrantError("code was issued to another client")
         redirect_uri = body.get("redirect_uri")
         expected = authorization_code.redirect_uri
@@ -449,6 +453,29 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             requested = resource_indicator_of(body.get_all("resource"))
             if requested is not None and requested != authorization_code.resource:
                 raise InvalidTargetError("invalid resource")
+
+    async def _check_code_binding(
+        self,
+        authorization_code: AuthorizationCode[ClientT, UserT],
+        client: AuthenticatedClient[ClientT],
+        code_verifier: str | None,
+    ) -> None:
+        if code_verifier is not None:
+            if not validate_code_verifier(code_verifier):
+                raise InvalidRequestError(_VERIFIER_SYNTAX)
+            if not await self.verify_code(authorization_code, code_verifier):
+                raise InvalidGrantError("code_verifier verification failed")
+        elif authorization_code.challenge:
+            raise InvalidRequestError("code_verifier required")
+        elif self.require_pkce:
+            raise InvalidRequestError("PKCE is required for this grant")
+        elif (
+            client.method == "none"
+            or not authorization_code.nonce
+            or authorization_code.scope is None
+            or "openid" not in authorization_code.scope
+        ):
+            raise InvalidGrantError("invalid OpenID Connect binding")
 
     async def _consume_failed_exchange(
         self,

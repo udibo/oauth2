@@ -3168,7 +3168,9 @@ These protections are on by default, deliberately stricter than RFC 6749:
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the
   `AuthorizationCodeGrant` only if you must support a legacy confidential client
-  that cannot send a challenge. `/authorize` refuses a request with no
+  that cannot send a challenge. It must request `openid`, send a fresh
+  `nonce` and check it in the verified ID token before using the tokens.
+  Public clients always need PKCE. By default, `/authorize` refuses a request with no
   `code_challenge` before it calls `authenticateUser`, so nobody signs in only
   to be sent back with `invalid_request`.
 - **An omitted `code_challenge_method` means `S256`.** RFC 7636 §4.3 defaults
@@ -11929,7 +11931,9 @@ change first:
 
 - **PKCE, `state` and grants.** The authorization code grant requires an S256
   `code_challenge` from every client, confidential ones included, unless you
-  construct it with `requirePKCE: false`. With PKCE required, the authorization
+  opt in to the confidential OpenID Connect exception with
+  `requirePKCE: false`. The client must send a fresh nonce and verify it in the
+  ID token before using the tokens. With PKCE required, the authorization
   endpoint refuses to issue a code without a challenge, and the token endpoint
   requires the matching `code_verifier` to redeem the code. The authorization
   endpoint refuses any request without `state` and accepts only `response_type=code`, so an
@@ -16011,6 +16015,9 @@ this behaviour for every language (`spec/identity.yaml`,
   (`invalid_request`). This is a deliberate CSRF-hardening choice. PKCE also
   defaults to required (`requirePKCE: true`, enforced at both the authorize and
   token endpoints), matching OAuth 2.1. Keep this default for new integrations.
+  Public code clients always need PKCE. A confidential client may omit it
+  only with the explicit override and an OpenID Connect nonce. See the
+  [authorization code upgrade](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md).
 - **Resource Owner Password grant ships but is discouraged.** It exists for
   migration paths; OAuth 2.1 drops it. Nothing in the adapters or examples wires
   it by default.
@@ -16214,7 +16221,10 @@ client registration is not implemented.
 - **Basic, with `requirePKCE: false`** (the second scheduled run): the
   claims a scope grants go in the ID token as well as UserInfo, the `claims`
   request parameter is not supported, and `idp dev` sends no `acr` claim. Each
-  of these is a warning, not a failure. Request objects are refused with
+  of these produces a warning. The code binding policy also refuses the
+  Basic module that sends neither a challenge nor a nonce. OpenID Connect
+  Core permits a code request without a nonce. This stricter policy is a
+  deliberate difference. Request objects are refused with
   `request_not_supported`, which the suite accepts.
 - **RP-Initiated Logout, with `requirePKCE: false`:** every module passes or
   asks for a screenshot of the error or signed-out page.

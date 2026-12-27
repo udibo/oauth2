@@ -23,6 +23,8 @@ import {
   MemoryUserService,
   type TestClient,
   type TestUser,
+  testChallenge,
+  testVerifier,
 } from "../src/testing/_test_fixtures.ts";
 import { AuthorizationServer } from "../src/server/authorization-server.ts";
 import { ClientCredentialsGrant } from "../src/server/grants/client-credentials.ts";
@@ -70,7 +72,6 @@ async function grants(name: string, count: number) {
     isPublicSuffix,
     grants: {
       authorizationCode: new AuthorizationCodeGrant({
-        requirePKCE: false,
         allowRefreshToken: true,
       }),
       clientCredentials: new ClientCredentialsGrant(),
@@ -84,11 +85,16 @@ async function grants(name: string, count: number) {
     if (name === "code") {
       await authorizationCodeService.save({
         code: new Secret(value),
+        challenge: testChallenge,
         user,
         client,
         expiresAt: new Date(Date.now() + 600000),
       });
-      fields = { grant_type: "authorization_code", code: value };
+      fields = {
+        grant_type: "authorization_code",
+        code: value,
+        code_verifier: testVerifier,
+      };
     } else if (name === "refresh") {
       await tokenService.saveRefreshToken({
         accessToken: new Secret(crypto.randomUUID()),

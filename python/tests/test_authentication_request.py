@@ -35,6 +35,8 @@ from udibo.oauth2.server import (
 from udibo.oauth2.testing import ManualClock
 
 from ._server_fixtures import (
+    CHALLENGE,
+    VERIFIER,
     TestServices,
     basic_auth_header,
     body_of,
@@ -64,7 +66,12 @@ class Setup:
         code = redirect_params(response)["code"][0]
         exchange = await self.server.handle_token_request(
             token_request(
-                {"grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK},
+                {
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": CALLBACK,
+                    "code_verifier": VERIFIER,
+                },
                 basic_auth_header(CLIENT.id, "secret"),
             )
         )
@@ -92,6 +99,7 @@ class Setup:
             "response_type": "code",
             "redirect_uri": CALLBACK,
             "scope": "openid",
+            "code_challenge": CHALLENGE,
             "state": "xyz",
             **(extra or {}),
         }
@@ -114,9 +122,7 @@ async def create_server(**options: Any) -> Setup:
 
     options.setdefault(
         "grants",
-        AuthorizationServerGrants(
-            authorization_code=AuthorizationCodeGrant(require_pkce=False, clock=test.clock)
-        ),
+        AuthorizationServerGrants(authorization_code=AuthorizationCodeGrant(clock=test.clock)),
     )
     key = generate_signing_key()
     options.setdefault("signing_keys", StaticSigningKeyProvider([key]))

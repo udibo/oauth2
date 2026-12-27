@@ -13,9 +13,11 @@ from typing import Any
 import pytest
 
 from tests._server_fixtures import (
+    CHALLENGE,
     ISSUER,
     TEST_CLIENT,
     TEST_USER,
+    VERIFIER,
     TestServer,
     TokenOnlyGrant,
     basic_auth_header,
@@ -520,6 +522,7 @@ class TestHandleTokenRequest:
         await setup.services.authorization_code_service.save(
             AuthorizationCode(
                 code=Secret("their-code"),
+                challenge=CHALLENGE,
                 expires_at=setup.services.clock.now() + timedelta(minutes=5),
                 client=OTHER_CLIENT,
                 user=TEST_USER,
@@ -527,7 +530,11 @@ class TestHandleTokenRequest:
         )
         response = await setup.server.handle_token_request(
             token_request(
-                {"grant_type": "authorization_code", "code": "their-code"},
+                {
+                    "grant_type": "authorization_code",
+                    "code": "their-code",
+                    "code_verifier": VERIFIER,
+                },
                 basic_auth_header("client-1", "secret"),
             )
         )
@@ -615,6 +622,7 @@ class TestHandleTokenRequest:
         await setup.services.authorization_code_service.save(
             AuthorizationCode(
                 code=Secret("auth-code-123"),
+                challenge=CHALLENGE,
                 expires_at=setup.services.clock.now() + timedelta(minutes=5),
                 client=TEST_CLIENT,
                 user=TEST_USER,
@@ -622,7 +630,11 @@ class TestHandleTokenRequest:
         )
         response = await setup.server.handle_token_request(
             token_request(
-                {"grant_type": "authorization_code", "code": "auth-code-123"},
+                {
+                    "grant_type": "authorization_code",
+                    "code": "auth-code-123",
+                    "code_verifier": VERIFIER,
+                },
                 basic_auth_header("client-1", "secret"),
             )
         )

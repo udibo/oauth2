@@ -282,6 +282,13 @@ final readonly class ServerServices
             }
         } elseif ($grant->requirePkce || $challengeMethod !== null) {
             throw new OAuth2Error(ErrorCode::InvalidRequest);
+        } else {
+            // A failed secretless authentication could also mean an unknown client.
+            $id = $client->registration()->id;
+            if (Exchange::lookup(fn() => $this->clients->get($id))?->registration()->id !== $id) {
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
+            }
+            Exchange::checkNonceGrant($this, $id, $scope, $nonce);
         }
         if ($actor !== null && $scope !== null) {
             $scope = $scope->difference(new Scope('offline_access'));

@@ -864,7 +864,9 @@ These protections are on by default, deliberately stricter than RFC 6749:
   including confidential ones, matching OAuth 2.1. The only challenge method
   registered by default is `S256`. Set `requirePKCE: false` on the
   `AuthorizationCodeGrant` only if you must support a legacy confidential client
-  that cannot send a challenge. `/authorize` refuses a request with no
+  that cannot send a challenge. It must request `openid`, send a fresh
+  `nonce` and check it in the verified ID token before using the tokens.
+  Public clients always need PKCE. By default, `/authorize` refuses a request with no
   `code_challenge` before it calls `authenticateUser`, so nobody signs in only
   to be sent back with `invalid_request`.
 - **An omitted `code_challenge_method` means `S256`.** RFC 7636 §4.3 defaults

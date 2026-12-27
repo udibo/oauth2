@@ -12,6 +12,8 @@ import {
   ServerError,
 } from "../../errors.ts";
 import {
+  testVerifier,
+  testChallenge,
   basicAuthHeader,
   exchangeToken,
   MemoryAuthorizationCodeService,
@@ -302,6 +304,7 @@ describe("AuthorizationCodeGrant", () => {
           grant.generateAuthorizationCode(
             {
               client: testClient,
+              challenge: testChallenge,
               user: testUser,
               dpopJkt: "A".repeat(43),
             },
@@ -314,6 +317,57 @@ describe("AuthorizationCodeGrant", () => {
       },
     );
 
+    it("revokes an unbound code when a fresh read loses its nonce", async () => {
+      const {
+        grant,
+        clientService,
+        authorizationCodeService: store,
+      } = await createTestGrant();
+      await clientService.add(testClient, "secret");
+      const get = store.get.bind(store);
+      using revoke = vi.spyOn(store, "revoke");
+      using _read = vi
+        .spyOn(store, "get")
+        .mockImplementationOnce(async (value) => {
+          const found = await get(value);
+          if (found) delete found.nonce;
+          return found;
+        });
+      await rejection(
+        grant.generateAuthorizationCode(
+          {
+            client: testClient,
+            user: testUser,
+            scope: new Scope("openid"),
+            nonce: "before-storage",
+          },
+          servicesOf(grant),
+        ),
+        ServerError,
+        "authorization code storage did not preserve nonce",
+      );
+      expect(revoke).toHaveBeenCalledOnce();
+    });
+
+    it("refuses direct issuance to a public client even with a nonce", async () => {
+      const { grant, clientService, authorizationCodeService } =
+        await createTestGrant();
+      await clientService.add(publicClient);
+      using save = vi.spyOn(authorizationCodeService, "save");
+      await expect(
+        grant.generateAuthorizationCode(
+          {
+            client: publicClient,
+            user: testUser,
+            scope: new Scope("openid"),
+            nonce: "direct",
+          },
+          servicesOf(grant),
+        ),
+      ).rejects.toThrow(InvalidRequestError);
+      expect(save).not.toHaveBeenCalled();
+    });
+
     it("should generate basic authorization code", async () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
@@ -321,6 +375,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
         },
         servicesOf(grant),
@@ -339,6 +394,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
           scope,
         },
@@ -355,6 +411,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
           redirectUri: "https://example.com/callback",
         },
@@ -392,6 +449,7 @@ describe("AuthorizationCodeGrant", () => {
       const code = await grant.generateAuthorizationCode(
         {
           client: testClient,
+          challenge: testChallenge,
           user: testUser,
         },
         servicesOf(grant),
@@ -664,6 +722,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("test-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: otherClient,
         user: testUser,
@@ -672,6 +731,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "test-code",
       });
 
@@ -689,6 +749,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("valid-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -697,6 +758,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "valid-code",
       });
 
@@ -713,12 +775,14 @@ describe("AuthorizationCodeGrant", () => {
       await clientService.add(testClient, "secret", testUser.id);
       await authorizationCodeService.save({
         code: new Secret("bound-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
       });
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "bound-code",
       });
 
@@ -743,6 +807,7 @@ describe("AuthorizationCodeGrant", () => {
       const scope = new Scope("read write");
       const code = {
         code: new Secret("scoped-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -752,6 +817,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "scoped-code",
       });
 
@@ -992,6 +1058,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("redirect-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1001,6 +1068,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "redirect-code",
       });
 
@@ -1018,6 +1086,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("redirect-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1027,6 +1096,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "redirect-code",
         redirect_uri: "https://different.com/callback",
       });
@@ -1045,6 +1115,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("no-redirect-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1053,6 +1124,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "no-redirect-code",
         redirect_uri: "https://example.com/callback",
       });
@@ -1071,6 +1143,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("redirect-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1080,6 +1153,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "redirect-code",
         redirect_uri: "https://example.com/callback",
       });
@@ -1096,6 +1170,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("single-use-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1104,6 +1179,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "single-use-code",
       });
 
@@ -1120,6 +1196,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("save-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1128,6 +1205,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "save-code",
       });
 
@@ -1146,6 +1224,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("refresh-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1154,6 +1233,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "refresh-code",
       });
 
@@ -1174,6 +1254,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("no-refresh-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1182,6 +1263,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const request = tokenRequest({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "no-refresh-code",
       });
 
@@ -1197,6 +1279,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const code = {
         code: new Secret("reused-code"),
+        challenge: testChallenge,
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1205,6 +1288,7 @@ describe("AuthorizationCodeGrant", () => {
 
       const body1 = new URLSearchParams({
         grant_type: "authorization_code",
+        code_verifier: testVerifier,
         code: "reused-code",
       });
       const request1 = tokenRequest(body1);
@@ -1347,6 +1431,8 @@ describe("AuthorizationCodeGrant", () => {
       );
       await authorizationCodeService.save({
         code: new Secret("replayed-code"),
+        nonce: "replay-nonce",
+        scope: new Scope("openid offline_access"),
         expiresAt: new Date(Date.now() + 300000),
         client: testClient,
         user: testUser,
@@ -1781,26 +1867,22 @@ describe("AuthorizationCodeGrant", () => {
         client: TestClient;
         user: TestUser;
       }>,
-      verifier?: string,
+      verifier: string,
     ): Promise<RefreshToken<{ client: TestClient; user: TestUser }>> {
       await authorizationCodeService.save({
         code: new Secret("public-code"),
         expiresAt: new Date(Date.now() + 300000),
         client: publicApp,
         user: testUser,
-        ...(verifier
-          ? {
-              challenge: await generateCodeChallenge(verifier),
-              challengeMethod: "S256",
-            }
-          : {}),
+        challenge: await generateCodeChallenge(verifier),
+        challengeMethod: "S256",
       });
       return (await exchangeToken(
         grant,
         tokenRequest({
           grant_type: "authorization_code",
           code: "public-code",
-          ...(verifier ? { code_verifier: verifier } : {}),
+          code_verifier: verifier,
         }),
         publicApp,
       )) as RefreshToken<{ client: TestClient; user: TestUser }>;
@@ -1976,24 +2058,36 @@ describe("AuthorizationCodeGrant", () => {
       ]);
     });
 
-    it(`revokes nothing when a public client replays a code issued without PKCE`, async () => {
-      const { grant, authorizationCodeService, tokenService, reuseEvents } =
+    it("refuses a stored public code without PKCE even when it has a nonce", async () => {
+      const { grant, authorizationCodeService, reuseEvents } =
         await createReplayGrant();
-      const issued = await issuePublicCode(grant, authorizationCodeService);
-
+      await authorizationCodeService.save({
+        code: new Secret("public-code"),
+        expiresAt: new Date(Date.now() + 300000),
+        client: publicApp,
+        user: testUser,
+        scope: new Scope("openid"),
+        nonce: "n1",
+      });
       await rejection(() => replayPublicCode(grant), InvalidGrantError);
+      expect(await authorizationCodeService.get("public-code")).toBeUndefined();
+      expect(reuseEvents).toStrictEqual([]);
+    });
+
+    it("refuses a confidential code whose store lost the nonce", async () => {
+      const { grant, authorizationCodeService } = await createReplayGrant();
+      const code = await authorizationCodeService.get("replayed-code");
+      assert.exists(code);
+      await authorizationCodeService.revoke("replayed-code");
+      await authorizationCodeService.save({
+        ...code,
+        code: new Secret("lost-nonce"),
+        nonce: undefined,
+      });
       await rejection(
-        () =>
-          replayPublicCode(grant, { code_verifier: generateCodeVerifier() }),
+        () => exchange(grant, testClient, { code: "lost-nonce" }),
         InvalidGrantError,
       );
-
-      expect(
-        await isLive(tokenService, issued),
-        "a code issued without PKCE binds no verifier, and a public " +
-          "client proves nothing else, so no replay of it can revoke",
-      ).toBe(true);
-      expect(reuseEvents).toStrictEqual([]);
     });
 
     it("gates a confidential client looked up by id on its code_verifier when client authentication is not required", async () => {
