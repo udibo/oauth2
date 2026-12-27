@@ -346,6 +346,7 @@ interface StoredToken {
   codeVerifierHash?: string;
   familyId?: string;
   familyCreatedAt?: Date;
+  refreshScope?: Scope;
   rotatedAt?: Date;
 }
 
@@ -478,6 +479,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
         refreshTokenExpiresAt: stored.refreshTokenExpiresAt,
         familyId: stored.familyId,
         familyCreatedAt: stored.familyCreatedAt,
+        ...(stored.refreshScope ? { refreshScope: stored.refreshScope } : {}),
         rotatedAt: stored.rotatedAt,
       } as RefreshToken<App>;
     }
@@ -576,6 +578,7 @@ class MemoryTokenStoreClass<App extends OAuth2Types<MemoryUserShape>>
       stored.refreshTokenExpiresAt = rt.refreshTokenExpiresAt;
       stored.familyId = rt.familyId;
       stored.familyCreatedAt = rt.familyCreatedAt;
+      stored.refreshScope = rt.refreshScope;
     }
     return stored;
   }

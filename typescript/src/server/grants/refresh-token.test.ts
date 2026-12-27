@@ -363,7 +363,68 @@ describe("RefreshTokenGrant", () => {
       const newToken = await exchangeToken(grant, request, testClient);
 
       expect(newToken.scope?.toString()).toBe("read write");
+      const next = (newToken as typeof existingToken).refreshToken.expose();
+      expect(
+        (await tokenService.getRefreshToken(next))?.refreshScope?.toString(),
+      ).toBe("read write delete");
+      const restored = await exchangeToken(
+        grant,
+        refreshRequest(next),
+        testClient,
+      );
+      expect(restored.scope?.toString()).toBe("read write delete");
     });
+
+    it.each(["drop", "widen access", "widen refresh"])(
+      "checks the store on rotation (%s)",
+      async (mode) => {
+        const { grant, tokenService } = await createTestGrant();
+        await tokenService.saveRefreshToken({
+          accessToken: new Secret("parent-access"),
+          refreshToken: new Secret("parent-refresh"),
+          familyId: "original",
+          familyCreatedAt: new Date(),
+          client: testClient,
+          user: testUser,
+          scope: new Scope("openid email offline_access"),
+        });
+        const rotate = tokenService.rotate.bind(tokenService);
+        vi.spyOn(tokenService, "rotate").mockImplementationOnce(
+          (current, next) => {
+            const saved = { ...next };
+            if (mode === "drop") delete saved.refreshScope;
+            if (mode === "widen access")
+              saved.scope = new Scope("openid email");
+            if (mode === "widen refresh")
+              saved.refreshScope = new Scope("admin");
+            return rotate(current, saved);
+          },
+        );
+        const request = tokenRequest({
+          grant_type: "refresh_token",
+          refresh_token: "parent-refresh",
+          scope: "openid",
+        });
+        const result = exchangeToken(grant, request, testClient);
+        if (mode !== "drop") {
+          await expect(result).rejects.toThrow(ServerError);
+          expect(await tokenService.hasLiveRefreshToken("original")).toBe(
+            false,
+          );
+          return;
+        }
+        const first = await result;
+        expect(first.scope?.toString()).toBe("openid");
+        const successor = first.refreshToken.expose();
+        expect(successor).not.toBe("parent-refresh");
+        const restored = await exchangeToken(
+          grant,
+          refreshRequest(successor),
+          testClient,
+        );
+        expect(restored.scope?.toString()).toBe("openid");
+      },
+    );
 
     it("rejects a requested scope outside the original grant", async () => {
       const { grant, tokenService } = await createTestGrant();
