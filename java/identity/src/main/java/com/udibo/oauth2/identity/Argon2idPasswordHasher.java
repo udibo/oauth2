@@ -15,7 +15,7 @@ public final class Argon2idPasswordHasher implements PasswordHasher {
   /** Write 32 MiB, two passes, one lane. */
   public Argon2idPasswordHasher() {}
 
-  private Secret derive(Secret password, String salt, int memory) throws InterruptedException {
+  Secret derive(Secret password, String salt, int memory) throws InterruptedException {
     slots.acquire();
     try {
       byte[] key = Passwords.utf8(password.expose());
