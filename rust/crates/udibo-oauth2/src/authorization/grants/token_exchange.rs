@@ -298,7 +298,11 @@ impl<T: OAuth2Types> TokenExchangeGrant<T> {
         issuer: impl Into<String>,
     ) -> Result<Self, OAuth2Error> {
         let issuer = issuer.into();
-        if issuer.trim().is_empty() {
+        // Use the text-whitespace set in spec/text.yaml only for the blank check.
+        if issuer
+            .chars()
+            .all(|c| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+        {
             return Err(OAuth2Error::new(
                 ErrorCode::Server,
                 "subject issuer is required",

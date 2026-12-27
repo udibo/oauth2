@@ -28,7 +28,7 @@ type TokenExchangeContext struct {
 // exchanger decides which trades are allowed.
 type TokenExchangeGrant struct {
 	// AllowMissingSubjectExpiryForIssuer permits a signed subject token
-	// without exp only when its verified issuer matches this nonempty
+	// without exp only when its verified issuer matches this nonblank
 	// string exactly. A present exp must always be valid and in the future.
 	AllowMissingSubjectExpiryForIssuer string
 	// MaxActorDepth accepts 1 through 8. Zero selects the default of four.

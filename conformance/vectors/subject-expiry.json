@@ -1,10 +1,11 @@
 {
-  "description": "Signed token-exchange subjects at Unix second 1000. Only a verified issuer that exactly matches allow may omit exp.",
+  "description": "Signed token-exchange subjects at Unix second 1000. Only a verified issuer that exactly matches a nonblank allow may omit exp.",
   "cases": [
     {"name":"valid","claims":{"iss":"https://issuer.example","exp":4102444800},"accepted":true},
     {"name":"missing","claims":{"iss":"https://issuer.example"},"accepted":false},
     {"name":"exception","claims":{"iss":"https://issuer.example"},"allow":"https://issuer.example","accepted":true},
     {"name":"different issuer","claims":{"iss":"https://issuer.example"},"allow":"https://issuer.example/","accepted":false},
+    {"name":"blank exception","claims":{"iss":" \t\u00a0\ufeff "},"allow":" \t\u00a0\ufeff ","blank":true,"accepted":false},
     {"name":"missing issuer","claims":{},"allow":"https://issuer.example","accepted":false},
     {"name":"null","claims":{"iss":"https://issuer.example","exp":null},"allow":"https://issuer.example","accepted":false},
     {"name":"expired","claims":{"iss":"https://issuer.example","exp":1},"allow":"https://issuer.example","accepted":false},

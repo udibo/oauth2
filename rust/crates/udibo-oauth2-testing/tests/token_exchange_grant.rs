@@ -1481,6 +1481,17 @@ mod signed_subject_tokens {
         )))
         .unwrap();
         for row in rows["cases"].as_array().unwrap() {
+            if row["blank"] == true {
+                assert_eq!(row["accepted"], false);
+                assert!(
+                    TokenExchangeGrant::<App>::new()
+                        .with_allow_missing_subject_expiry_for_issuer(
+                            row["allow"].as_str().unwrap()
+                        )
+                        .is_err()
+                );
+                continue;
+            }
             for stored in [true, false] {
                 let key = SigningKey::generate(SigningAlgorithm::Es256).unwrap();
                 let jwt = key.sign_jwt(&row["claims"], &Map::new()).unwrap();

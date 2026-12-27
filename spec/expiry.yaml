@@ -15,9 +15,11 @@ rules:
     rule: >-
       A JWT read as an access token or an ID token must carry exp.
       A signed subject_token in token exchange also requires exp by default.
-      Only an explicit exception for one named issuer permits a missing exp
-      on a subject whose verified iss matches that name exactly. It cannot
-      admit an expired or malformed exp. Refuse an invalid subject with
+      Only an explicit exception for one nonblank issuer permits a missing
+      exp. The name must contain a character outside the text-whitespace
+      set in text.yaml. Compare the verified iss to the original name
+      exactly, without trimming. The exception cannot admit an expired
+      or malformed exp. Refuse an invalid subject with
       invalid_request. The general JWT verifier may still accept a missing
       exp for uses such as id_token_hint.
     reference: https://openid.net/specs/openid-connect-core-1_0.html#IDToken

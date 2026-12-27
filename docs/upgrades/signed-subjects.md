@@ -12,7 +12,8 @@ The policy leaves opaque subjects, stored expiry fields, general JWT
 verification and logout hints unchanged.
 
 If an issuer cannot send expiry yet, name that single trusted issuer explicitly.
-Use its exact signed `iss` value. A trailing slash matters. Set this only while
+Use its exact signed `iss` value. The name must be nonblank. The comparison
+does not trim either value, and a trailing slash matters. Set this only while
 another control limits validity, and remove it when the issuer is ready.
 With no exception configured, an absent expiry fails. A null, malformed or
 expired value fails even for the named issuer.

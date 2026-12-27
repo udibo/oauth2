@@ -478,7 +478,11 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
         // verifyJwt checked the signature and any present exp.
         String allowed = allowMissingSubjectExpiryForIssuer;
         if (!claims.get().containsKey("exp")
-            && (allowed == null || allowed.isEmpty() || !allowed.equals(claims.get().get("iss")))) {
+            && (allowed == null
+                || allowed
+                    .codePoints()
+                    .allMatch(c -> (c >= 9 && c <= 13) || Character.isSpaceChar(c) || c == 0xfeff)
+                || !allowed.equals(claims.get().get("iss")))) {
           break;
         }
         return claims.get();
@@ -713,10 +717,10 @@ public final class TokenExchangeGrant<TClient extends Client, TUser extends User
     }
 
     /**
-     * Permits a signed subject token without {@code exp} only for an exact match to this nonempty
+     * Permits a signed subject token without {@code exp} only for an exact match to this nonblank
      * verified issuer. A present {@code exp} must be valid and in the future.
      *
-     * @param value the issuer, or an empty string to require expiry for every issuer
+     * @param value the issuer, or a blank string to require expiry for every issuer
      * @return this builder
      */
     public Builder<TClient, TUser> allowMissingSubjectExpiryForIssuer(String value) {

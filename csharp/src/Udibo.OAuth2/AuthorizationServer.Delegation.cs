@@ -23,7 +23,7 @@ public sealed class TokenExchangeGrant<TClient, TUser> where TClient : class, IC
     public bool ResourceIndicators { get; init; }
     /// <summary>Maximum delegation depth, including the new actor.</summary>
     public int MaxActorDepth { get; init => field = value is >= 1 and <= ActorClaim.MaxDepth ? value : throw new ArgumentOutOfRangeException(nameof(value)); } = 4;
-    /// <summary>Allow a missing exp only on a verified signed subject with this exact issuer. A supplied exp is always checked.</summary>
+    /// <summary>Allow a missing exp only on a verified signed subject with this exact nonblank issuer. A supplied exp is always checked.</summary>
     public string? AllowMissingSubjectExpiryForIssuer { get; init; }
     /// <summary>Explicitly permit a caller without client authentication.</summary>
     public Func<TClient, CancellationToken, Task<bool>>? AllowPublicClientAsync { get; init; }
@@ -215,7 +215,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             // Verify has already rejected malformed and expired claims.
             var allowed = options.TokenExchange!.AllowMissingSubjectExpiryForIssuer;
             if (!payload.TryGetProperty("exp", out _) &&
-                (string.IsNullOrWhiteSpace(allowed) || !payload.TryGetProperty("iss", out var issuer) ||
+                (allowed is null || allowed.All(c => c == '\ufeff' || c != '\u0085' && char.IsWhiteSpace(c)) ||
+                !payload.TryGetProperty("iss", out var issuer) ||
                 issuer.ValueKind != System.Text.Json.JsonValueKind.String || !issuer.ValueEquals(allowed)))
                 throw Invalid("invalid token exchange");
             CheckActorClaims(services, JsonNode.Parse(payload.GetRawText())!.AsObject(), actor);

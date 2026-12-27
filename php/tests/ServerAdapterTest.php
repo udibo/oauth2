@@ -623,10 +623,14 @@ final class ServerAdapterTest extends TestCase
     #[DataProvider('signedSubjects')]
     public function testSignedSubjectExpiry(stdClass $row): void
     {
+        if ($row->blank ?? false) {
+            self::assertFalse($row->accepted);
+            $this->expectException(InvalidArgumentException::class);
+        }
+        $grant = new TokenExchangeGrant(allowMissingSubjectExpiryForIssuer: $row->allow ?? null);
         $this->clock->set(new DateTimeImmutable('@1000'));
         $keys = new SigningKeys([self::key()]);
         foreach ([true,false] as $stored) {
-            $grant = new TokenExchangeGrant(allowMissingSubjectExpiryForIssuer: $row->allow ?? null);
             $services = $this->services(keys: $keys, tokenExchange: $grant);
             $claims = (object) (['jti' => (string) (int) $stored] + (array) $row->claims);
             $value = $keys->sign($claims, 'at+jwt');

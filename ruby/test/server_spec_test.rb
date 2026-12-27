@@ -111,6 +111,14 @@ class ServerSpecTest < Minitest::Test
     end
     projections = [nil, { "exp" => 4_102_444_800 }]
     SharedInputs.vector("subject-expiry").fetch("cases").each do |row|
+      if row["blank"]
+        refute row.fetch("accepted")
+        assert_raises(ArgumentError) do
+          OAuth::AuthorizationServer.new(**options, allow_missing_subject_expiry_for_issuer: row.fetch("allow"))
+        end
+        next
+      end
+
       claims = row.fetch("claims")
       value = key.sign(claims, type: "at+jwt")
       projections.each do |stored|

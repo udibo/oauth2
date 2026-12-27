@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Udibo\OAuth2\Server;
 
-use Udibo\OAuth2\{ActorClaim,ClientInterface,ErrorCode,Scope,Token,UserInterface};
+use Udibo\OAuth2\{ActorClaim,ClientInterface,ErrorCode,Scope,Text,Token,UserInterface};
 
 /**
  * RFC 8693 delegation using active local access tokens.
@@ -31,11 +31,11 @@ final readonly class TokenExchangeGrant
         public ?\Closure $allowPublicClient = null,
         /** Audit the requesting client, actor and optional refusal code. */
         public ?\Closure $onExchange = null,
-        /** Permit a missing exp only for signed subjects with this exact verified issuer. */
+        /** Permit a missing exp only for signed subjects with this exact nonblank verified issuer. */
         public ?string $allowMissingSubjectExpiryForIssuer = null,
     ) {
-        if ($allowMissingSubjectExpiryForIssuer !== null && trim($allowMissingSubjectExpiryForIssuer) === '') {
-            throw new \InvalidArgumentException('Subject issuer must be nonempty');
+        if ($allowMissingSubjectExpiryForIssuer !== null && Text::trim($allowMissingSubjectExpiryForIssuer) === '') {
+            throw new \InvalidArgumentException('Subject issuer must be nonblank');
         }
         if ($maxActorDepth < 1 || $maxActorDepth > 8) {
             throw new \InvalidArgumentException('Maximum actor depth must be between 1 and 8');

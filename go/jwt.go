@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"unicode"
 
 	jose "github.com/go-jose/go-jose/v4"
 )
@@ -81,7 +82,10 @@ func verifyJWT(compact string, key jose.JSONWebKey, o JWTVerificationOptions, al
 		return nil, nil
 	}
 	claims, err := readMembers(payload)
-	allowMissing := allowMissingExpiryForIssuer != "" && memberString(claims, "iss") == allowMissingExpiryForIssuer
+	// Test for a nonblank name using spec/text.yaml, but compare the original issuer.
+	allowMissing := strings.ContainsFunc(allowMissingExpiryForIssuer, func(r rune) bool {
+		return r != '\ufeff' && (r == '\u0085' || !unicode.IsSpace(r))
+	}) && memberString(claims, "iss") == allowMissingExpiryForIssuer
 	required := o.RequireExpiry || normalizeJWTType(typ) == "at+jwt" && !allowMissing
 	if err != nil || JWTExpired(o.Clock(), claims["exp"], 0, required) {
 		return nil, nil

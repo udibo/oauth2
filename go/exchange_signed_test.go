@@ -74,6 +74,7 @@ func TestSubjectExpiry(t *testing.T) {
 	var vector struct {
 		Cases []struct {
 			Name, Allow string
+			Blank       bool
 			Claims      map[string]any
 			Accepted    bool
 		}
@@ -87,7 +88,12 @@ func TestSubjectExpiry(t *testing.T) {
 				t.Fatal(err)
 			}
 			grant := TokenExchangeGrant{AllowMissingSubjectExpiryForIssuer: tc.Allow}
-			err = grant.validateSubjectJWT(s, raw, subject, actor)
+			// Exercise the expiry rule without an unrelated issuer mismatch.
+			services := s
+			if tc.Blank {
+				services.issuer = tc.Allow
+			}
+			err = grant.validateSubjectJWT(services, raw, subject, actor)
 			if (err == nil) != tc.Accepted || err != nil && ProtocolError(err).Code() != "invalid_request" {
 				t.Fatalf("accepted = %t, want %t: %v", err == nil, tc.Accepted, err)
 			}

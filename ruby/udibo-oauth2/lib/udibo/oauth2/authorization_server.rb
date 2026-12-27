@@ -51,11 +51,12 @@ module Udibo
       private_constant :LocalTransport
 
       # Resolve enabled grants and their store operations once, before accepting traffic.
-      # Signed exchange subjects need signing keys and a valid exp even when the store returns claims.
-      # allow_missing_subject_expiry_for_issuer: permits only a missing exp from that exact issuer.
       # end_session: and logout: run for every end-session request, cross-site GETs included,
       # so any page can sign a user out of the provider. Use end_session:, which receives the
       # request and the verified hint's subject, to decide what to end.
+      #
+      # Signed exchange subjects need signing keys and a valid exp even when the store returns claims.
+      # allow_missing_subject_expiry_for_issuer: permits a missing exp only for that exact nonblank issuer.
       # @example
       #   kit = Udibo::OAuth2::Testing
       #   users = kit::MemoryUserService.new
@@ -195,8 +196,9 @@ module Udibo
 
         @grants << "password" if password
         issuer_exception = allow_missing_subject_expiry_for_issuer
-        unless issuer_exception.nil? || (token_exchange && issuer_exception.is_a?(String) && !issuer_exception.strip.empty?)
-          raise ArgumentError, "a nonempty subject issuer and token exchange policy are required"
+        unless issuer_exception.nil? || (token_exchange && issuer_exception.is_a?(String) &&
+                                         issuer_exception.match?(/[^\p{Z}\t-\r\ufeff]/))
+          raise ArgumentError, "a nonblank subject issuer and token exchange policy are required"
         end
 
         @allow_missing_subject_expiry_for_issuer = issuer_exception&.dup&.freeze
