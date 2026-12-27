@@ -67,6 +67,12 @@ serves both, and an unknown field is an error. The TypeScript
 documents every field, the admin endpoints (`reset`, `session`, `tokens`,
 `state`) and CI recipes; all of it applies here.
 
+Use S256 PKCE for every client. Public clients need PKCE even with
+`"requirePKCE": false`. Under that setting, only a confidential client can
+[omit the challenge](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md).
+It must request and receive `openid`, send a fresh nonce, authenticate at
+redemption and verify the nonce in the signed ID token before using any tokens.
+
 The signing key comes from `IDP_SIGNING_KEY`, then the config's
 `signingKey`; otherwise one is generated per process. Generate a stable one
 with `udibo-oauth2 oidc keygen`.

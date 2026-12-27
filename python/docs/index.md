@@ -5,6 +5,8 @@ type-checked with strict pyright and mypy, and the ones that need no network
 run, in CI (`scripts/doc_check.py` and `tests/test_docs.py`), so they stay in
 step with the code.
 
+Updating an existing application? Follow the [Python upgrade steps](stability.md#upgrade-an-existing-application).
+
 New here? The [quick start](quickstart.md) runs sign-in, a BFF and a
 protected API on your machine in a few minutes, from the
 [examples](../examples/README.md).

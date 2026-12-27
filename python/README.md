@@ -23,6 +23,8 @@ contract kit), for example `pip install "udibo-oauth2[fastapi]"`. Each
 release lists what it contains in the
 [changelog](https://github.com/udibo/oauth2/blob/main/python/CHANGELOG.md).
 
+Before updating, follow the [0.x upgrade steps for Python](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md).
+
 ## Try a Python OAuth2 server in 20 lines
 
 Save this as `issuer.py` and run `python issuer.py`. It checks the metadata
