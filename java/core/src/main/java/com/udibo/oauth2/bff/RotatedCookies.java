@@ -1,5 +1,6 @@
 package com.udibo.oauth2.bff;
 
+import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.crypto.Crypto;
 import java.time.Clock;
 import java.time.Duration;
@@ -27,7 +28,7 @@ final class RotatedCookies {
   private final LinkedHashMap<String, Successor> successors = new LinkedHashMap<>();
   private final List<Pending> pending = new ArrayList<>();
 
-  private record Successor(String cookieValue, String digest, Instant expiresAt) {}
+  private record Successor(Secret cookieValue, String digest, Instant expiresAt) {}
 
   /** A rotation in flight from the cookie whose digest is {@code key}. */
   static final class Pending {
@@ -66,7 +67,8 @@ final class RotatedCookies {
       successors.remove(rotation.key);
       Instant now = clock.instant();
       successors.put(
-          rotation.key, new Successor(successor, Crypto.sha256Hex(successor), now.plus(ttl)));
+          rotation.key,
+          new Successor(Secret.of(successor), Crypto.sha256Hex(successor), now.plus(ttl)));
       Iterator<Successor> oldest = successors.values().iterator();
       while (oldest.hasNext()) {
         Successor entry = oldest.next();
@@ -92,7 +94,7 @@ final class RotatedCookies {
         successors.remove(key);
         return null;
       }
-      return entry.cookieValue();
+      return entry.cookieValue().expose();
     } finally {
       lock.unlock();
     }

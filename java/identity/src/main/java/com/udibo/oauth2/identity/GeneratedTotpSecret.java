@@ -8,11 +8,9 @@ import java.util.Objects;
  * who reads it can mint valid codes.
  */
 public final class GeneratedTotpSecret {
-  private final byte[] secret;
   private final Secret base32;
 
-  GeneratedTotpSecret(byte[] secret, Secret base32) {
-    this.secret = secret.clone();
+  GeneratedTotpSecret(Secret base32) {
     this.base32 = Objects.requireNonNull(base32, "base32");
   }
 
@@ -21,8 +19,8 @@ public final class GeneratedTotpSecret {
    *
    * @return a copy of the key bytes
    */
-  public byte[] secret() {
-    return secret.clone();
+  public byte[] exposeBytes() {
+    return Totp.decodeSecret(base32.expose());
   }
 
   /**

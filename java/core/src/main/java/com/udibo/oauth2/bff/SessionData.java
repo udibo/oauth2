@@ -33,7 +33,7 @@ import org.jspecify.annotations.Nullable;
 public record SessionData(
     ClientToken tokens,
     @Nullable Map<String, @Nullable Object> user,
-    @Nullable String sid,
+    @Nullable Secret sid,
     @Nullable String sub,
     @Nullable String iss,
     Instant createdAt,
@@ -52,7 +52,7 @@ public record SessionData(
   public SessionData(
       ClientToken tokens,
       @Nullable Map<String, @Nullable Object> user,
-      @Nullable String sid,
+      @Nullable Secret sid,
       @Nullable String sub,
       @Nullable String iss,
       Instant createdAt,
@@ -84,7 +84,7 @@ public record SessionData(
   public SessionData(
       ClientToken tokens,
       @Nullable Map<String, @Nullable Object> user,
-      @Nullable String sid,
+      @Nullable Secret sid,
       @Nullable String sub,
       Instant createdAt,
       Instant updatedAt) {
@@ -103,7 +103,7 @@ public record SessionData(
   public SessionData(
       ClientToken tokens,
       @Nullable Map<String, @Nullable Object> user,
-      @Nullable String sid,
+      @Nullable Secret sid,
       Instant createdAt,
       Instant updatedAt) {
     this(tokens, user, sid, null, null, createdAt, updatedAt);
@@ -156,7 +156,7 @@ public record SessionData(
    * @param sid the OP session id, or {@code null}
    * @return the changed copy
    */
-  public SessionData withSid(@Nullable String sid) {
+  public SessionData withSid(@Nullable Secret sid) {
     return new SessionData(tokens, user, sid, sub, iss, createdAt, updatedAt);
   }
 
@@ -198,5 +198,11 @@ public record SessionData(
    */
   public SessionData withUpdatedAt(Instant updatedAt) {
     return new SessionData(tokens, user, sid, sub, iss, createdAt, updatedAt);
+  }
+
+  /** Cached user claims may themselves carry the session id. */
+  @Override
+  public String toString() {
+    return "SessionData[" + Secret.PLACEHOLDER + "]";
   }
 }

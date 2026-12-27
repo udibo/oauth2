@@ -52,7 +52,7 @@ public final class Totp {
   public static GeneratedTotpSecret generateSecret() {
     byte[] secret = new byte[20];
     RANDOM.nextBytes(secret);
-    return new GeneratedTotpSecret(secret, Secret.of(Base32.encode(secret).replace("=", "")));
+    return new GeneratedTotpSecret(Secret.of(Base32.encode(secret).replace("=", "")));
   }
 
   /**
