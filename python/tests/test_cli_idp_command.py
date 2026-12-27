@@ -329,7 +329,7 @@ class TestIdpDev:
             ({"consent": "prompt"}, "Consent: prompted"),
             ({}, "Consent: granted automatically"),
             ({}, "PKCE: required"),
-            ({"requirePKCE": False}, "PKCE: optional"),
+            ({"requirePKCE": False}, "PKCE: optional only for confidential OpenID Connect clients"),
         ],
     )
     async def test_announces_consent_and_pkce(
