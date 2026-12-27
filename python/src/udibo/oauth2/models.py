@@ -277,6 +277,7 @@ class RefreshToken(Token[_ClientT_co, _UserT_co]):
 
     Attributes:
         refresh_token: The refresh token value.
+        refresh_scope: Grant retained across rotation. When absent use the access scope.
         refresh_token_expires_at: When the refresh token expires.
         family_id: The rotation family, inherited by every rotation, so replay
             of a rotated-out member can revoke the whole family.
@@ -287,6 +288,7 @@ class RefreshToken(Token[_ClientT_co, _UserT_co]):
     """
 
     refresh_token: Secret
+    refresh_scope: Scope | None = None
     refresh_token_expires_at: datetime | None = None
     family_id: str | None = None
     family_created_at: datetime | None = None

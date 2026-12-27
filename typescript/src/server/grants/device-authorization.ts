@@ -9,6 +9,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../../utils/_time-options.ts";
 import { isSecretPlaceholder, Secret } from "../../models/secret.ts";
 import { isPast } from "../../utils/_expiry.ts";
 import type { AnyOAuth2Types, OAuth2Types } from "../../models/types.ts";
@@ -130,6 +131,10 @@ class DeviceAuthorizationGrantClass<
     scope?: Scope | null,
   ): Promise<DeviceAuthorization<App>> {
     const { deviceAuthorizationService } = services;
+    rejectLegacyTime(deviceAuthorizationService, "lifetime");
+    rejectLegacyTime(deviceAuthorizationService, "interval");
+    if (!Number.isFinite(deviceAuthorizationService.intervalSeconds))
+      throw new TypeError("Expected finite intervalSeconds");
 
     const deviceAuthorization: DeviceAuthorization<App> = {
       deviceCode: Secret.from(
@@ -141,7 +146,7 @@ class DeviceAuthorizationGrantClass<
       expiresAt: await deviceAuthorizationService.expiresAt(client, scope),
       client,
       scope,
-      interval: deviceAuthorizationService.interval,
+      intervalSeconds: deviceAuthorizationService.intervalSeconds,
     };
 
     return await deviceAuthorizationService.save(deviceAuthorization);
@@ -237,6 +242,9 @@ class DeviceAuthorizationGrantClass<
       throw new InvalidGrantError("invalid device_code");
     }
 
+    rejectLegacyTime(authorization, "interval");
+    if (!Number.isFinite(authorization.intervalSeconds))
+      throw new TypeError("Expected finite intervalSeconds");
     if (authorization.client.id !== client.id) {
       throw new InvalidGrantError("device_code was issued to another client");
     }
@@ -251,9 +259,9 @@ class DeviceAuthorizationGrantClass<
 
     if (authorization.lastPolled) {
       const elapsed = this.clock.now() - authorization.lastPolled.getTime();
-      const minInterval = authorization.interval * 1000;
+      const minInterval = authorization.intervalSeconds * 1000;
       if (elapsed < minInterval) {
-        authorization.interval += 5;
+        authorization.intervalSeconds += 5;
         await this.#recordPoll(
           deviceAuthorizationService,
           authorization,
@@ -386,7 +394,7 @@ class DeviceAuthorizationGrantClass<
     try {
       await deviceAuthorizationService.updateLastPolled(
         { kind: "deviceCode", deviceCode },
-        authorization.interval,
+        authorization.intervalSeconds,
       );
     } catch (error) {
       let stillStored;

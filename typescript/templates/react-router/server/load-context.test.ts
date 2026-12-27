@@ -23,7 +23,7 @@ describe("createLoadContext", () => {
       session: {
         isAuthenticated: false,
         user: null,
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       },
       demoAccount: true,

@@ -5,9 +5,14 @@ import { runAuthRequestStorageContractTests } from "./auth-request-storage.ts";
 class KnownColumnsAuthRequestStorage extends MemoryAuthRequestStorage {
   override set(
     state: string,
-    { codeVerifier, returnTo, scope, createdAt }: AuthRequestRecord,
+    {
+      codeVerifier,
+      returnTo,
+      scope,
+      createdAtMs: createdAt,
+    }: AuthRequestRecord,
   ): void {
-    super.set(state, { codeVerifier, returnTo, scope, createdAt });
+    super.set(state, { codeVerifier, returnTo, scope, createdAtMs: createdAt });
   }
 }
 

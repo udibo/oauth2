@@ -1842,6 +1842,8 @@ class AuthorizationServerClass<
         return idToken;
       };
       const prepareResponse = async (issued: Token<OAuth2Types>) => {
+        if (body.get("grant_type") === "refresh_token")
+          this.#assertScopeSupported(issued.scope ?? undefined, context);
         prepared = undefined;
         prepared = {
           basis: idTokenBasis(issued),
@@ -3093,6 +3095,17 @@ class AuthorizationServerClass<
 
     const resolved = await this.#resolveToken(tokenService, tokenValue, hint);
     const expiresAt = resolved && this.#introspectedExpiry(resolved);
+    // Apply disclosure policy and claims to the credential being inspected.
+    if (
+      resolved?.tokenType === "refresh_token" &&
+      "refreshToken" in resolved.token &&
+      resolved.token.refreshScope
+    ) {
+      resolved.token = {
+        ...resolved.token,
+        scope: resolved.token.refreshScope,
+      };
+    }
 
     if (
       !resolved ||
@@ -3122,9 +3135,7 @@ class AuthorizationServerClass<
         response.cnf = { jkt: token.confirmation.jkt };
       }
 
-      if (token.scope) {
-        response.scope = token.scope.toString();
-      }
+      if (token.scope) response.scope = token.scope.toString();
 
       if (expiresAt) {
         response.exp = Math.floor(expiresAt.getTime() / 1000);
@@ -3387,7 +3398,7 @@ class AuthorizationServerClass<
         expires_in: Math.floor(
           (authorization.expiresAt.getTime() - this.#clock.now()) / 1000,
         ),
-        interval: authorization.interval,
+        interval: authorization.intervalSeconds,
       };
 
       return new Response(JSON.stringify(response), {

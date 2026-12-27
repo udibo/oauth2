@@ -666,15 +666,15 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       userService,
     });
     expect({
-      authorization_code_lifetime: codeService.lifetime,
+      authorization_code_lifetime: codeService.lifetimeSeconds,
       access_token_lifetime: lifetimeOf(
         await tokenPolicy.accessTokenExpiresAt(client, undefined),
       ),
       refresh_token_lifetime: lifetimeOf(
         await tokenPolicy.refreshTokenExpiresAt(client, {}),
       ),
-      device_code_lifetime: deviceService.lifetime,
-      device_code_interval: deviceService.interval,
+      device_code_lifetime: deviceService.lifetimeSeconds,
+      device_code_interval: deviceService.intervalSeconds,
     }).toEqual({
       authorization_code_lifetime: specDefault("authorization_code_lifetime"),
       access_token_lifetime: specDefault("access_token_lifetime"),
@@ -1609,7 +1609,7 @@ describe("TypeScript matches spec/exchange.yaml", () => {
       deviceCode: new Secret("spec-device-code"),
       userCode: new Secret("SPEC-CODE"),
       expiresAt: new Date(Date.now() + 60_000),
-      interval: 0,
+      intervalSeconds: 0,
       client,
       user,
       authorized: true,

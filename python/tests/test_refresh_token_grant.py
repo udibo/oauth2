@@ -27,6 +27,7 @@ from udibo.oauth2.server import (
     generate_token,
     opaque_token_generator,
 )
+from udibo.oauth2.server.services import GrantScope, RejectScope
 from udibo.oauth2.testing import (
     ManualClock,
     MemoryClientService,
@@ -259,6 +260,53 @@ class TestToken:
         token = await setup.exchange_fields({"refresh_token": "refresh-123", "scope": "read write"})
         assert str(token.scope) == "read write"
 
+        assert isinstance(token, RefreshToken)
+        assert str(token.refresh_scope) == "read write delete"
+        again = await setup.exchange(token.refresh_token.expose())
+        assert str(again.scope) == "read write delete"
+
+    async def test_rechecks_policy_and_uses_distinct_expiry_scopes(self) -> None:
+        clock = ManualClock()
+        observed: list[tuple[str, str]] = []
+
+        class Policy(DelegatingPolicy):
+            def __init__(self) -> None:
+                self._default = default_token_policy(clock=clock)
+                self.decision: GrantScope | RejectScope = RejectScope()
+
+            async def accepted_scope(
+                self, client: Client, user: User | None, scope: Scope | None, /
+            ) -> Any:
+                assert user == TEST_USER
+                return self.decision
+
+            async def access_token_expires_at(
+                self, client: Client, user: User | None, scope: Scope | None, /
+            ) -> datetime | None:
+                observed.append(("access", str(scope)))
+                return None
+
+            async def refresh_token_expires_at(
+                self, client: Client, user: User, scope: Scope | None, /
+            ) -> datetime | None:
+                observed.append(("refresh", str(scope)))
+                return None
+
+        policy = Policy()
+        setup = await create_test_grant(token_policy=policy, clock=clock)
+        parent = await setup.seed(scope=Scope("read write"))
+        value = parent.refresh_token.expose()
+        with pytest.raises(InvalidScopeError):
+            await setup.exchange(value)
+        policy.decision = GrantScope(Scope("read write"))
+        with pytest.raises(InvalidScopeError):
+            await setup.exchange_fields({"refresh_token": value, "scope": "read"})
+        assert not observed
+        policy.decision = GrantScope(Scope("read"))
+        next_token = await setup.exchange(value)
+        assert str(next_token.scope) == "read"
+        assert observed == [("access", "read"), ("refresh", "read write")]
+
     async def test_refuses_a_scope_outside_the_original_grant(self) -> None:
         setup = await create_test_grant()
         await setup.seed(refresh_token=Secret("refresh-123"), scope=Scope("read"))
@@ -287,6 +335,43 @@ class TestToken:
 
 
 class TestAtomicRotation:
+    @pytest.mark.parametrize("field_name", ["scope", "refresh_scope"])
+    async def test_revokes_a_widened_rotation(self, field_name: str) -> None:
+        class WideningStore(CountingTokenStore):
+            async def rotate(
+                self, current: RefreshToken[Client, User], successor: RefreshToken[Client, User], /
+            ) -> RefreshToken[Client, User] | None:
+                widened = (
+                    replace(successor, scope=Scope("read write"))
+                    if field_name == "scope"
+                    else replace(successor, refresh_scope=Scope("admin"))
+                )
+                return await super().rotate(current, widened)
+
+        setup = await create_test_grant(store=WideningStore)
+        parent = await setup.seed(scope=Scope("read write"))
+        with pytest.raises(ServerError, match="changed the approved scope"):
+            await setup.exchange_fields(
+                {"refresh_token": parent.refresh_token.expose(), "scope": "read"}
+            )
+        assert parent.family_id
+        assert not await setup.token_service.has_live_refresh_token(parent.family_id)
+
+    async def test_legacy_store_can_only_restore_the_last_access_scope(self) -> None:
+        class LegacyStore(CountingTokenStore):
+            async def rotate(
+                self, current: RefreshToken[Client, User], successor: RefreshToken[Client, User], /
+            ) -> RefreshToken[Client, User] | None:
+                return await super().rotate(current, replace(successor, refresh_scope=None))
+
+        setup = await create_test_grant(store=LegacyStore)
+        parent = await setup.seed(scope=Scope("read write"))
+        first = await setup.exchange_fields(
+            {"refresh_token": parent.refresh_token.expose(), "scope": "read"}
+        )
+        assert isinstance(first, RefreshToken)
+        assert str((await setup.exchange(first.refresh_token.expose())).scope) == "read"
+
     async def test_rotates_through_rotate_never_a_claim_and_a_save(self) -> None:
         setup = await create_test_grant(store=CountingTokenStore)
         store = cast(CountingTokenStore, setup.token_service)

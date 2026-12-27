@@ -35,7 +35,7 @@ export interface UseOAuth2Result {
    * Seconds until the session's access token expires, or `null` when unknown.
    * The provider renews shortly before this elapses.
    */
-  sessionExpiresIn: number | null;
+  sessionExpiresInSeconds: number | null;
   /** A URL that ends the session, or `null` when the client offers none. */
   logoutUrl: string | null;
   /**
@@ -149,7 +149,7 @@ export function useOAuth2(): UseOAuth2Result {
     isLoading: context.isLoading,
     user: context.user,
     error: context.error,
-    sessionExpiresIn: context.sessionExpiresIn,
+    sessionExpiresInSeconds: context.sessionExpiresInSeconds,
     logoutUrl: context.logoutUrl,
     login,
     logout,

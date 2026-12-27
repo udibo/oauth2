@@ -2901,7 +2901,7 @@ describe("AuthorizationServer", () => {
         userCode: new Secret("DENY-0001"),
         expiresAt: new Date(Date.now() + 300000),
         client: deviceClient,
-        interval: 5,
+        intervalSeconds: 5,
         denied: true,
       });
 
@@ -3910,7 +3910,7 @@ describe("AuthorizationServer", () => {
         client: TestClient;
         user: TestUser;
       }>({
-        accessTokenLifetime,
+        accessTokenLifetimeSeconds: accessTokenLifetime,
       });
       const authorizationCodeService = new MemoryAuthorizationCodeService({
         clientService,

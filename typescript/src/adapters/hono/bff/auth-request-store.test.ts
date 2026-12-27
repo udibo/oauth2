@@ -66,7 +66,7 @@ function record(overrides: Partial<AuthRequestRecord> = {}): AuthRequestRecord {
   return {
     codeVerifier: new Secret("verifier"),
     returnTo: "/home",
-    createdAt: Date.now(),
+    createdAtMs: Date.now(),
     ...overrides,
   };
 }
@@ -182,8 +182,8 @@ describe("EncryptedCookieAuthRequestStorage", () => {
   });
 
   it("round-trips the max_age and scope source recorded at login, null included", async () => {
-    const pinned = record({ maxAge: 300, scopeForwarded: true });
-    const unpinned = record({ maxAge: null, scopeForwarded: false });
+    const pinned = record({ maxAgeSeconds: 300, scopeForwarded: true });
+    const unpinned = record({ maxAgeSeconds: null, scopeForwarded: false });
     const cookie = await seal(app, [
       ["state-1", pinned],
       ["state-2", unpinned],
@@ -227,7 +227,7 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     ).toStrictEqual({
       codeVerifier: new Secret("verifier"),
       returnTo: "/home",
-      createdAt: 1_800_000_000_000,
+      createdAtMs: 1_800_000_000_000,
     });
   });
 
@@ -384,7 +384,7 @@ describe("EncryptedCookieAuthRequestStorage", () => {
 
   it("drops records older than the ttl", async () => {
     const cookie = await seal(app, [
-      ["state-1", record({ createdAt: Date.now() - 11 * 60 * 1000 })],
+      ["state-1", record({ createdAtMs: Date.now() - 11 * 60 * 1000 })],
     ]);
     expect(await readBack(app, cookie, "state-1")).toStrictEqual(null);
   });
@@ -392,24 +392,26 @@ describe("EncryptedCookieAuthRequestStorage", () => {
   it("keeps concurrent sign-ins up to maxPending, evicting the oldest", async () => {
     const now = Date.now();
     const cookie = await seal(app, [
-      ["oldest", record({ createdAt: now - 3000 })],
-      ["older", record({ createdAt: now - 2000 })],
-      ["newer", record({ createdAt: now - 1000 })],
-      ["newest", record({ createdAt: now })],
+      ["oldest", record({ createdAtMs: now - 3000 })],
+      ["older", record({ createdAtMs: now - 2000 })],
+      ["newer", record({ createdAtMs: now - 1000 })],
+      ["newest", record({ createdAtMs: now })],
     ]);
 
     expect(await readBack(app, cookie, "oldest")).toStrictEqual(null);
-    expect((await readBack(app, cookie, "older"))?.createdAt).toBe(now - 2000);
-    expect((await readBack(app, cookie, "newest"))?.createdAt).toBe(now);
+    expect((await readBack(app, cookie, "older"))?.createdAtMs).toBe(
+      now - 2000,
+    );
+    expect((await readBack(app, cookie, "newest"))?.createdAtMs).toBe(now);
   });
 
   it("drops the oldest pending records rather than emit a cookie past the browser's 4096-byte limit", async () => {
     const now = Date.now();
     const longReturnTo = `/${"a".repeat(2047)}`;
     const cookie = await seal(app, [
-      ["oldest", record({ returnTo: longReturnTo, createdAt: now - 2000 })],
-      ["older", record({ returnTo: longReturnTo, createdAt: now - 1000 })],
-      ["newest", record({ returnTo: longReturnTo, createdAt: now })],
+      ["oldest", record({ returnTo: longReturnTo, createdAtMs: now - 2000 })],
+      ["older", record({ returnTo: longReturnTo, createdAtMs: now - 1000 })],
+      ["newest", record({ returnTo: longReturnTo, createdAtMs: now })],
     ]);
 
     expect(cookie!.length).toBeLessThanOrEqual(4096);
@@ -423,8 +425,8 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     const now = Date.now();
     const longReturnTo = `/${"a".repeat(2047)}`;
     const cookie = await seal(app, [
-      ["skewed", record({ returnTo: longReturnTo, createdAt: now + 60_000 })],
-      ["current", record({ returnTo: longReturnTo, createdAt: now })],
+      ["skewed", record({ returnTo: longReturnTo, createdAtMs: now + 60_000 })],
+      ["current", record({ returnTo: longReturnTo, createdAtMs: now })],
     ]);
 
     expect((await readBack(app, cookie, "current"))?.returnTo).toBe(
@@ -438,10 +440,10 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       maxPending: 1,
     });
     const singleCookie = await seal(single, [
-      ["skewed", record({ createdAt: now + 60_000 })],
-      ["current", record({ createdAt: now })],
+      ["skewed", record({ createdAtMs: now + 60_000 })],
+      ["current", record({ createdAtMs: now })],
     ]);
-    expect((await readBack(single, singleCookie, "current"))?.createdAt).toBe(
+    expect((await readBack(single, singleCookie, "current"))?.createdAtMs).toBe(
       now,
     );
   });
@@ -742,8 +744,8 @@ describe("one secret given to both encrypted-cookie stores", () => {
       tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
       refreshToken: new Secret("refresh"),
       user: { sub: testUser.id },
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAtMs: Date.now(),
+      updatedAtMs: Date.now(),
     });
   }
 
@@ -835,8 +837,8 @@ describe("one secret and one keyContext given to both encrypted-cookie stores", 
       tokens: { accessToken: new Secret("access"), tokenType: "Bearer" },
       refreshToken: new Secret("refresh"),
       user: { sub: "u1" },
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAtMs: Date.now(),
+      updatedAtMs: Date.now(),
     });
     const cookie = `${COOKIE_NAME}=${session}`;
     expect(await readBack(pending, cookie, "data")).toStrictEqual(null);

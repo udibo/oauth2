@@ -3,6 +3,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../../utils/_time-options.ts";
 import type { SecretInput } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
@@ -61,7 +62,7 @@ export interface AuthorizationCodeService<App extends OAuth2Types> {
 /** Options for {@linkcode authorizationCodeServiceDefaults}. */
 export interface AuthorizationCodeServiceDefaultsOptions {
   /** Lifetime of authorization codes in seconds. Defaults to 600 (10 minutes). */
-  lifetime?: number;
+  lifetimeSeconds?: number;
   /** Time source for code expiry. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
@@ -79,7 +80,7 @@ export type AuthorizationCodeServiceDefaults<App extends OAuth2Types> = Pick<
  * Default implementations of the authorization-code-service methods that are
  * not storage, for a service to compose with its own `get`, `save` and
  * `revoke`: `generateCode` returns `crypto.randomUUID()` and `expiresAt` is
- * now plus `lifetime` (600 seconds by default).
+ * now plus `lifetimeSeconds` (600 seconds by default).
  *
  * @example
  * ```ts
@@ -98,7 +99,7 @@ export type AuthorizationCodeServiceDefaults<App extends OAuth2Types> = Pick<
  * >;
  *
  * const codes: AuthorizationCodeService<{ client: Client; user: AppUser }> = {
- *   ...authorizationCodeServiceDefaults({ lifetime: 300 }),
+ *   ...authorizationCodeServiceDefaults({ lifetimeSeconds: 300 }),
  *   ...storage,
  * };
  * ```
@@ -106,7 +107,8 @@ export type AuthorizationCodeServiceDefaults<App extends OAuth2Types> = Pick<
 export function authorizationCodeServiceDefaults<App extends OAuth2Types>(
   options: AuthorizationCodeServiceDefaultsOptions = {},
 ): AuthorizationCodeServiceDefaults<App> {
-  const lifetime = options.lifetime ?? 600;
+  rejectLegacyTime(options, "lifetime");
+  const lifetime = options.lifetimeSeconds ?? 600;
   const clock = options.clock ?? systemClock;
   return {
     generateCode: () => Promise.resolve(crypto.randomUUID()),

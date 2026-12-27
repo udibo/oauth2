@@ -20,7 +20,7 @@ export interface DeviceAuthorization<App extends OAuth2Types> {
   /** The scope requested by the client. */
   scope?: Scope | null;
   /** The minimum polling interval in seconds. */
-  interval: number;
+  intervalSeconds: number;
   /** Whether the user has authorized the request. */
   authorized?: boolean;
   /** The user who authorized the request (set after authorization). */

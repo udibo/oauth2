@@ -226,7 +226,7 @@ and examples in the [reference](https://jsr.io/@udibo/oauth2/doc).
 | `/express/resource-server`      | Bearer authentication and scope middleware for Express                                          |
 | `/identity`                     | App-owned signup, login, password reset, email verification, passwordless, and protection hooks |
 | `/identity/mfa`                 | TOTP, recovery codes, and MFA storage contract                                                  |
-| `/identity/passkeys`            | Passkey (WebAuthn) registration and sign-in, as a first or second factor                        |
+| `/identity/passkeys`            | Passkey registration and sign-in. Install the optional `@simplewebauthn/server` peer                        |
 | `/identity/external`            | Social and external OIDC sign-in for your own login pages                                       |
 | `/identity/migration`           | Verify imported password hashes and upgrade them at login                                       |
 | `/hono/identity`                | Hono routes for `IdentityService`                                                               |

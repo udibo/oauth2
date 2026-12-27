@@ -1178,9 +1178,9 @@ describe("RP-Initiated Logout", () => {
 
 describe("JWT access token expiry", () => {
   async function createJwtServices(options: {
-    accessTokenLifetime?: number;
-    refreshTokenLifetime?: number;
-    refreshTokenMaxLifetime?: number;
+    accessTokenLifetimeSeconds?: number;
+    refreshTokenLifetimeSeconds?: number;
+    refreshTokenMaxLifetimeSeconds?: number;
   }) {
     const signingKey = await generateSigningKey();
     const userService = new MemoryUserService();
@@ -1234,7 +1234,7 @@ describe("JWT access token expiry", () => {
       tokenService,
       tokenPolicy,
       tokenGenerator,
-    } = await createJwtServices({ accessTokenLifetime: 60 });
+    } = await createJwtServices({ accessTokenLifetimeSeconds: 60 });
     const grant = withServices(
       new ClientCredentialsGrant<{ client: TestClient; user: TestUser }>(),
       {
@@ -1268,9 +1268,9 @@ describe("JWT access token expiry", () => {
       tokenPolicy,
       tokenGenerator,
     } = await createJwtServices({
-      accessTokenLifetime: 600,
-      refreshTokenLifetime: 30,
-      refreshTokenMaxLifetime: 30,
+      accessTokenLifetimeSeconds: 600,
+      refreshTokenLifetimeSeconds: 30,
+      refreshTokenMaxLifetimeSeconds: 30,
     });
     const grant = withServices(
       new RefreshTokenGrant<{ client: TestClient; user: TestUser }>(),
@@ -1306,9 +1306,9 @@ describe("JWT access token expiry", () => {
       tokenPolicy,
       tokenGenerator,
     } = await createJwtServices({
-      accessTokenLifetime: 600,
-      refreshTokenLifetime: 30,
-      refreshTokenMaxLifetime: 30,
+      accessTokenLifetimeSeconds: 600,
+      refreshTokenLifetimeSeconds: 30,
+      refreshTokenMaxLifetimeSeconds: 30,
     });
     const grant = withServices(
       new RefreshTokenGrant<{ client: TestClient; user: TestUser }>(),

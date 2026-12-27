@@ -144,6 +144,12 @@ export interface ActorClaim {
  * response's `access_token`.
  */
 export interface RefreshToken<App extends OAuth2Types> extends Token<App> {
+  /**
+   * Permissions retained for refresh after an access-only reduction.
+   * Absence means this token's access scope. Persist and restore it in the
+   * same transaction as the refresh token and family metadata.
+   */
+  refreshScope?: Scope;
   /** The refresh token string. */
   refreshToken: Secret;
   /** When the refresh token expires. */

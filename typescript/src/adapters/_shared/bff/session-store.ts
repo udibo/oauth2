@@ -25,6 +25,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../../../utils/_time-options.ts";
 import { type Clock, systemClock } from "../../../utils/clock.ts";
 import { InvalidGrantError } from "../../../errors.ts";
 import {
@@ -75,9 +76,9 @@ export interface SessionData {
    */
   iss?: string;
   /** When the session was created (epoch ms). */
-  createdAt: number;
+  createdAtMs: number;
   /** When the session was last updated (epoch ms). */
-  updatedAt: number;
+  updatedAtMs: number;
 }
 
 /**
@@ -604,8 +605,12 @@ function isSealedSession(value: unknown): value is SealedSession {
  */
 export interface StoredSessionData extends Omit<
   SessionData,
-  "tokens" | "refreshToken"
+  "tokens" | "refreshToken" | "createdAtMs" | "updatedAtMs"
 > {
+  /** Original creation time in Unix milliseconds. */
+  createdAt: number;
+  /** Last update in Unix milliseconds. */
+  updatedAt: number;
   /** The token bundle with its secrets exposed. */
   tokens: StoredTokenBundle;
   /** The refresh token's value. */
@@ -625,8 +630,13 @@ export interface StoredSessionData extends Omit<
  * ```
  */
 export function storedSessionData(data: SessionData): StoredSessionData {
+  rejectLegacyTime(data, "createdAt", "Ms");
+  rejectLegacyTime(data, "updatedAt", "Ms");
+  const { createdAtMs, updatedAtMs, ...rest } = data;
   const stored: StoredSessionData = {
-    ...data,
+    ...rest,
+    createdAt: createdAtMs,
+    updatedAt: updatedAtMs,
     tokens: storedTokenBundle(data.tokens),
     refreshToken: undefined,
   };
@@ -651,8 +661,11 @@ export function storedSessionData(data: SessionData): StoredSessionData {
  * ```
  */
 export function restoreSessionData(stored: StoredSessionData): SessionData {
+  const { createdAt, updatedAt, ...rest } = stored;
   const data: SessionData = {
-    ...stored,
+    ...rest,
+    createdAtMs: createdAt,
+    updatedAtMs: updatedAt,
     tokens: restoreTokenBundle(stored.tokens),
     refreshToken: undefined,
   };

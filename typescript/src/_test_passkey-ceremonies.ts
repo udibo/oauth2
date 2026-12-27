@@ -75,7 +75,7 @@ export async function replayPasskeyCeremony(
     ...(c.challenge.user_id === undefined
       ? {}
       : { userId: c.challenge.user_id }),
-    expiresAt: farFuture,
+    expiresAtMs: farFuture,
   });
   if (c.ceremony === "registration") {
     const result = await configured(() =>

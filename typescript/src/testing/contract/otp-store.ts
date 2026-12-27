@@ -83,10 +83,10 @@ function record(clock: Clock, overrides: Partial<OtpRecord> = {}): OtpRecord {
     email: EMAIL,
     purpose: PURPOSE,
     codeHash: "hash",
-    expiresAt: now + 600_000,
+    expiresAtMs: now + 600_000,
     attempts: 0,
     maxAttempts: 5,
-    createdAt: now,
+    createdAtMs: now,
     ...overrides,
   };
 }
@@ -134,15 +134,18 @@ export function runOtpStoreContractTests(
         expect(found.email).toBe(created.email);
         expect(found.purpose).toBe(created.purpose);
         expect(found.codeHash).toBe(created.codeHash);
-        expect(found.expiresAt).toBe(created.expiresAt);
+        expect(found.expiresAtMs).toBe(created.expiresAtMs);
         expect(found.attempts).toBe(0);
         expect(found.maxAttempts).toBe(3);
       });
 
       it("returns the most recently created active record [contract:otp-store/create-findactive/returns-most-recently-created-active]", async () => {
         const now = clock.now();
-        const older = record(clock, { createdAt: now - 1000, codeHash: "old" });
-        const newer = record(clock, { createdAt: now, codeHash: "new" });
+        const older = record(clock, {
+          createdAtMs: now - 1000,
+          codeHash: "old",
+        });
+        const newer = record(clock, { createdAtMs: now, codeHash: "new" });
         await store.create(older);
         await store.create(newer);
         expect(
@@ -155,10 +158,10 @@ export function runOtpStoreContractTests(
         it("replaces the pair's active code (oneActiveCode) [contract:otp-store/create-findactive/replaces-pairs-active-code]", async () => {
           const now = clock.now();
           const older = record(clock, {
-            createdAt: now - 1000,
+            createdAtMs: now - 1000,
             codeHash: "old",
           });
-          const newer = record(clock, { createdAt: now, codeHash: "new" });
+          const newer = record(clock, { createdAtMs: now, codeHash: "new" });
           await store.create(older);
           await store.create(newer);
           expect(
@@ -172,8 +175,8 @@ export function runOtpStoreContractTests(
       } else {
         it("returns the greatest createdAt, not the last inserted [contract:otp-store/create-findactive/returns-greatest-createdat-not-last]", async () => {
           const now = clock.now();
-          const higher = record(clock, { createdAt: now });
-          const lower = record(clock, { createdAt: now - 1000 });
+          const higher = record(clock, { createdAtMs: now });
+          const lower = record(clock, { createdAtMs: now - 1000 });
           await store.create(higher);
           await store.create(lower);
           expect(
@@ -186,7 +189,7 @@ export function runOtpStoreContractTests(
       }
 
       it("returns an expired record rather than hiding it [contract:otp-store/create-findactive/returns-expired-record-rather-than]", async () => {
-        await store.create(record(clock, { expiresAt: clock.now() - 1000 }));
+        await store.create(record(clock, { expiresAtMs: clock.now() - 1000 }));
         assert(
           (await store.findActive(EMAIL, PURPOSE)) !== null,
           "expiry is the service's call — it reports `expired` distinctly " +
@@ -222,9 +225,9 @@ export function runOtpStoreContractTests(
 
       it("retires every older active code for the pair [contract:otp-store/consume/retires-every-older-active-code]", async () => {
         const now = clock.now();
-        const oldest = record(clock, { createdAt: now - 2000 });
-        const older = record(clock, { createdAt: now - 1000 });
-        const newest = record(clock, { createdAt: now });
+        const oldest = record(clock, { createdAtMs: now - 2000 });
+        const older = record(clock, { createdAtMs: now - 1000 });
+        const newest = record(clock, { createdAtMs: now });
         await store.create(oldest);
         await store.create(older);
         await store.create(newest);
@@ -241,8 +244,8 @@ export function runOtpStoreContractTests(
       if (manyActiveCodes) {
         it("leaves a code newer than the claimed one active [contract:otp-store/consume/leaves-code-newer-than-claimed]", async () => {
           const now = clock.now();
-          const claimed = record(clock, { createdAt: now - 1000 });
-          const newer = record(clock, { createdAt: now });
+          const claimed = record(clock, { createdAtMs: now - 1000 });
+          const newer = record(clock, { createdAtMs: now });
           await store.create(claimed);
           await store.create(newer);
           expect(await store.consume(claimed.id)).toBe(true);
@@ -255,8 +258,8 @@ export function runOtpStoreContractTests(
 
         it("retires nothing when the claim fails [contract:otp-store/consume/retires-nothing-claim-fails]", async () => {
           const now = clock.now();
-          const older = record(clock, { createdAt: now - 1000 });
-          const discarded = record(clock, { createdAt: now });
+          const older = record(clock, { createdAtMs: now - 1000 });
+          const discarded = record(clock, { createdAtMs: now });
           await store.create(older);
           await store.create(discarded);
           await store.invalidateById(discarded.id);
@@ -273,12 +276,12 @@ export function runOtpStoreContractTests(
 
       it("leaves other emails and other purposes active [contract:otp-store/consume/leaves-other-emails-other-purposes]", async () => {
         const now = clock.now();
-        const claimed = record(clock, { createdAt: now });
+        const claimed = record(clock, { createdAtMs: now });
         const others = [
-          record(clock, { email: OTHER_EMAIL, createdAt: now - 1000 }),
-          record(clock, { email: THIRD_EMAIL, createdAt: now + 1000 }),
-          record(clock, { purpose: OTHER_PURPOSE, createdAt: now - 1000 }),
-          record(clock, { purpose: THIRD_PURPOSE, createdAt: now + 1000 }),
+          record(clock, { email: OTHER_EMAIL, createdAtMs: now - 1000 }),
+          record(clock, { email: THIRD_EMAIL, createdAtMs: now + 1000 }),
+          record(clock, { purpose: OTHER_PURPOSE, createdAtMs: now - 1000 }),
+          record(clock, { purpose: THIRD_PURPOSE, createdAtMs: now + 1000 }),
         ];
         for (const other of others) await store.create(other);
         await store.create(claimed);
@@ -304,8 +307,8 @@ export function runOtpStoreContractTests(
       if (manyActiveCodes) {
         it("deactivates only the named record [contract:otp-store/invalidatebyid/deactivates-only-named-record]", async () => {
           const now = clock.now();
-          const undelivered = record(clock, { createdAt: now });
-          const previous = record(clock, { createdAt: now - 1000 });
+          const undelivered = record(clock, { createdAtMs: now });
+          const previous = record(clock, { createdAtMs: now - 1000 });
           await store.create(previous);
           await store.create(undelivered);
           await store.invalidateById(undelivered.id);
@@ -321,8 +324,8 @@ export function runOtpStoreContractTests(
 
       it("leaves a newer code active [contract:otp-store/invalidatebyid/leaves-newer-code-active]", async () => {
         const now = clock.now();
-        const older = record(clock, { createdAt: now - 1000 });
-        const newer = record(clock, { createdAt: now });
+        const older = record(clock, { createdAtMs: now - 1000 });
+        const newer = record(clock, { createdAtMs: now });
         await store.create(older);
         await store.create(newer);
         await store.invalidateById(older.id);
@@ -343,7 +346,7 @@ export function runOtpStoreContractTests(
 
     describe("invalidate", () => {
       it("deactivates every active code for the pair [contract:otp-store/invalidate/deactivates-every-active-code-pair]", async () => {
-        await store.create(record(clock, { createdAt: clock.now() - 1000 }));
+        await store.create(record(clock, { createdAtMs: clock.now() - 1000 }));
         await store.create(record(clock));
         await store.invalidate(EMAIL, PURPOSE);
         expect(await store.findActive(EMAIL, PURPOSE)).toBe(null);
