@@ -36,7 +36,11 @@ import {
   type TokenBundle,
   type UserInfoClaims,
 } from "../../../client/mod.ts";
-import { sameSecret, Secret } from "../../../models/secret.ts";
+import {
+  isSecretPlaceholder,
+  sameSecret,
+  Secret,
+} from "../../../models/secret.ts";
 import { sealJson, unsealJson } from "../../../utils/crypto.ts";
 import {
   assertKeyContext,
@@ -116,6 +120,7 @@ export function matchesLogout(
   criteria: { sub?: string; sid?: string },
 ): boolean {
   const { sub, sid } = criteria;
+  if (sid !== undefined && (!sid || isSecretPlaceholder(sid))) return false;
   if (sid !== undefined && data.sid?.equals(sid)) return true;
   if (sub === undefined) return false;
   if (sid !== undefined && data.sid !== undefined) return false;
@@ -631,7 +636,12 @@ export function heldProfile<T extends SessionData["user"]>(
   user: T,
   sid: Secret | undefined,
 ): T {
-  if (!sid || typeof user?.sid !== "string" || !sid.equals(user.sid))
+  if (
+    !sid ||
+    typeof user?.sid !== "string" ||
+    isSecretPlaceholder(user.sid) ||
+    !sid.equals(user.sid)
+  )
     return user;
   return { ...user, sid };
 }

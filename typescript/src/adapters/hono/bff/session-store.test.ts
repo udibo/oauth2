@@ -623,6 +623,15 @@ describe("matchesLogout", () => {
     expect(stored.sid).toBe("provider-session");
   });
 
+  it.each(["", "[REDACTED]"])(
+    "does not fall back to subject for unusable sid %j",
+    (sid) => {
+      expect(
+        matchesLogout(session({ sub: "user" }), { sub: "user", sid }),
+      ).toBe(false);
+    },
+  );
+
   it("matches a session by sid", () => {
     expect(
       matchesLogout(session({ sid: new Secret("S1") }), { sid: "S1" }),
