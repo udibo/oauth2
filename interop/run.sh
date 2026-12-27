@@ -41,7 +41,7 @@ case "$lang" in
   csharp)
     lang=cs
     mkdir -p ports/cs
-    bash tool.sh mcr.microsoft.com/dotnet/sdk:10.0 sh -ec 'cd cs; dotnet new console; dotnet add package Udibo.OAuth2 --version 0.7.0; dotnet add package Udibo.HttpError --version 0.1.1; cp ../lab.cs Program.cs; dotnet build' ;;
+    bash tool.sh mcr.microsoft.com/dotnet/sdk:10.0 sh -ec 'cd cs; dotnet new console; dotnet add package Udibo.OAuth2 --version "[0.7.0]"; dotnet add package Udibo.HttpError --version "[0.1.1]"; cp ../lab.cs Program.cs; dotnet build' ;;
   *) echo 'Expected typescript, python, java, ruby, php, go, rust or csharp' >&2; exit 2 ;;
 esac
 start() {
