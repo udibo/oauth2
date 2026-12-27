@@ -1,3 +1,9 @@
+## [0.137.0](https://github.com/udibo/oauth2/compare/0.136.0...0.137.0) (2026-12-27)
+
+### Features
+
+* **identity:** support native Argon2id and staged password migration in TypeScript ([#1890](https://github.com/udibo/oauth2/issues/1890)) ([ab8cb27](https://github.com/udibo/oauth2/commit/ab8cb2785426e23a28477b795479fb37289bd5bd))
+
 ## [0.136.0](https://github.com/udibo/oauth2/compare/0.135.0...0.136.0) (2026-12-27)
 
 ### ⚠ BREAKING CHANGES
