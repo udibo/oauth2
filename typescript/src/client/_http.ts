@@ -101,8 +101,7 @@ const MAX_SAME_ORIGIN_REDIRECTS = 10;
  * followed: these requests carry client credentials, an authorization code, a
  * refresh token, or a bearer token, and replaying any of them at whatever host
  * the response names would hand the secret to that host. Discovery passes
- * `"follow"` — it sends no credential, and the mix-up it could otherwise
- * enable is closed by validating the `issuer` the document reports.
+ * `"same-origin"`, which refuses a redirect to any other origin.
  *
  * @param fetchImpl The client's resolved `fetch`.
  * @param url Where to send it.
@@ -528,7 +527,7 @@ function errorFromBody(
   );
 }
 
-function safeParse(text: string): unknown {
+export function safeParse(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -540,13 +539,13 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function describeJsonValue(value: unknown): string {
+export function describeJsonValue(value: unknown): string {
   if (value === null) return "JSON null";
   if (Array.isArray(value)) return "a JSON array";
   return `a JSON ${typeof value}`;
 }
 
-function describeMediaType(res: Response): string {
+export function describeMediaType(res: Response): string {
   const contentType = sanitizeProviderText(
     res.headers.get("content-type")?.split(";")[0] ?? "",
   );

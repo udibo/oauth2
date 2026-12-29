@@ -237,7 +237,7 @@ if (config.demoAccount) {
 }
 await clientService.add(APP_CLIENT, APP_CLIENT_SECRET);
 
-/** Looks up a user by id (used by the authorize handler in `main.ts`). */
+/** Looks up a user by id (used by the authorize handler in `auth.ts`). */
 export function getUser(id: string): Promise<AppUser | undefined> {
   return userService.get(id);
 }

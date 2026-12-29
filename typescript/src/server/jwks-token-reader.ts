@@ -27,6 +27,13 @@ import {
 } from "../utils/_body.ts";
 import { JWKS_FETCH_TIMEOUT_MS } from "../client/_http.ts";
 import { toArrayBuffer } from "../utils/_buffer.ts";
+import {
+  type AlgorithmSpec,
+  ES256,
+  ML_DSA,
+  publicJwkOf,
+  RS256,
+} from "../utils/_jws-keys.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import {
   defaultFetch,
@@ -252,20 +259,8 @@ export interface JwksTokenReaderOptions<App extends OAuth2Types> {
   fetch?: typeof fetch;
 }
 
-interface AlgorithmSpec {
-  kty: string;
-  crv?: string;
-  importParams: EcKeyImportParams | RsaHashedImportParams | Algorithm;
-  verifyParams: AlgorithmIdentifier | EcdsaParams | RsaPssParams;
-}
-
 const ALGORITHMS: Record<string, AlgorithmSpec> = {
-  ES256: {
-    kty: "EC",
-    crv: "P-256",
-    importParams: { name: "ECDSA", namedCurve: "P-256" },
-    verifyParams: { name: "ECDSA", hash: "SHA-256" },
-  },
+  ES256,
   ES384: {
     kty: "EC",
     crv: "P-384",
@@ -278,11 +273,7 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
     importParams: { name: "ECDSA", namedCurve: "P-521" },
     verifyParams: { name: "ECDSA", hash: "SHA-512" },
   },
-  RS256: {
-    kty: "RSA",
-    importParams: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    verifyParams: { name: "RSASSA-PKCS1-v1_5" },
-  },
+  RS256,
   RS384: {
     kty: "RSA",
     importParams: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-384" },
@@ -308,21 +299,7 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
     importParams: { name: "RSA-PSS", hash: "SHA-512" },
     verifyParams: { name: "RSA-PSS", saltLength: 64 },
   },
-  "ML-DSA-44": {
-    kty: "AKP",
-    importParams: { name: "ML-DSA-44" },
-    verifyParams: { name: "ML-DSA-44" },
-  },
-  "ML-DSA-65": {
-    kty: "AKP",
-    importParams: { name: "ML-DSA-65" },
-    verifyParams: { name: "ML-DSA-65" },
-  },
-  "ML-DSA-87": {
-    kty: "AKP",
-    importParams: { name: "ML-DSA-87" },
-    verifyParams: { name: "ML-DSA-87" },
-  },
+  ...ML_DSA,
 };
 
 const encoder = new TextEncoder();
@@ -375,17 +352,6 @@ export function normalizeType(value: string): string {
   return lowered.startsWith(MEDIA_TYPE_PREFIX)
     ? lowered.slice(MEDIA_TYPE_PREFIX.length)
     : lowered;
-}
-
-function verifyJwkOf(jwk: PublishedJwk): JsonWebKey {
-  if (jwk.kty === "EC") {
-    return { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true };
-  }
-  if (jwk.kty === "AKP") {
-    const { pub } = jwk as { pub?: unknown };
-    return { kty: jwk.kty, alg: jwk.alg, pub, ext: true } as JsonWebKey;
-  }
-  return { kty: jwk.kty, n: jwk.n, e: jwk.e, ext: true };
 }
 
 const VERIFIABLE_KEY_TYPES: ReadonlySet<unknown> = new Set([
@@ -524,8 +490,8 @@ export class JwksTokenReader<
    * the required token-identifier claim, 30
    * seconds of clock skew, a 10-minute cache with a 30-second minimum
    * between fetches, cached keys dropped after 24 hours of failed refreshes,
-   * a 5-second request deadline, a 256 KiB response cap,
-   * {@linkcode Scope}, and the global `fetch`.
+   * a 5-second request deadline, a 256 KiB response cap, and
+   * the global `fetch`.
    *
    * @throws {TypeError} If `issuer` is not an absolute URL, `audience` is
    *   empty, or `algorithms` names an algorithm this package cannot verify
@@ -626,11 +592,9 @@ export class JwksTokenReader<
     const claims = parsed.payload as unknown as JwtAccessTokenClaims;
     if (!this.#validClaims(claims)) return undefined;
 
-    const actor = actorFromClaims(claims as Record<string, unknown>);
+    const actor = actorFromClaims(claims);
     if (actor === null) return undefined;
-    const confirmation = confirmationFromClaims(
-      claims as Record<string, unknown>,
-    );
+    const confirmation = confirmationFromClaims(claims);
     if (confirmation === null) return undefined;
 
     const [client, user] = await Promise.all([
@@ -644,8 +608,8 @@ export class JwksTokenReader<
       accessTokenExpiresAt: new Date(claims.exp * 1000),
       client,
       user,
-      scope: scopeText ? (new Scope(scopeText) as Scope) : undefined,
-      claims: claims as Record<string, unknown>,
+      scope: scopeText ? new Scope(scopeText) : undefined,
+      claims: claims,
       ...(actor ? { actor } : {}),
       ...(confirmation ? { confirmation } : {}),
     };
@@ -721,7 +685,7 @@ export class JwksTokenReader<
     try {
       const key = await crypto.subtle.importKey(
         "jwk",
-        verifyJwkOf(entry.jwk),
+        publicJwkOf(entry.jwk),
         ALGORITHMS[alg].importParams,
         false,
         ["verify"],
@@ -870,12 +834,7 @@ export class JwksTokenReader<
         lastError = error;
       }
     }
-    throw (
-      transientError ??
-      documentError ??
-      lastError ??
-      new ServerError("discovery failed")
-    );
+    throw transientError ?? documentError ?? lastError;
   }
 
   #acceptsJwksUri(jwksUri: string): boolean {

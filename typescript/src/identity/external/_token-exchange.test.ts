@@ -3,11 +3,12 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
 import { serve } from "../../_test_server.ts";
 import { controlTimeouts } from "../../_test_timeouts.ts";
-import { PROVIDER_TEXT_MAX_LENGTH } from "./_shared.ts";
 import {
-  MAX_TOKEN_RESPONSE_BYTES,
-  runTokenExchange,
-} from "./_token-exchange.ts";
+  MAX_PROVIDER_RESPONSE_BYTES,
+  PROVIDER_REQUEST_TIMEOUT_MS,
+  PROVIDER_TEXT_MAX_LENGTH,
+} from "./_shared.ts";
+import { runTokenExchange } from "./_token-exchange.ts";
 import { appleProvider } from "./apple.ts";
 import { discordProvider } from "./discord.ts";
 import { ExternalAuthError } from "./errors.ts";
@@ -60,7 +61,6 @@ const html = (body: string, status = 200): Handler =>
 interface ExchangeOverrides {
   requiredField?: string;
   fetch?: typeof fetch;
-  timeoutMs?: number;
 }
 
 function exchange(
@@ -85,7 +85,6 @@ function exchange(
       code === undefined
         ? "The response carried no token."
         : `Acme reported ${code}.`,
-    timeoutMs: overrides.timeoutMs,
   });
 }
 
@@ -271,7 +270,7 @@ describe("runTokenExchange", () => {
 
   it("marks the echo as truncated when a non-2xx body overruns the cap", async () => {
     const error = await withServer(
-      respond("o".repeat(MAX_TOKEN_RESPONSE_BYTES + 1_000), { status: 502 }),
+      respond("o".repeat(MAX_PROVIDER_RESPONSE_BYTES + 1_000), { status: 502 }),
       (origin) => rejects(origin),
     );
     expect(error.message).toContain("HTTP 502");
@@ -281,14 +280,14 @@ describe("runTokenExchange", () => {
   it("refuses a token response larger than the byte cap", async () => {
     const oversized = JSON.stringify({
       access_token: "at",
-      padding: "p".repeat(MAX_TOKEN_RESPONSE_BYTES + 1_000),
+      padding: "p".repeat(MAX_PROVIDER_RESPONSE_BYTES + 1_000),
     });
     const error = await withServer(
       respond(oversized, { headers: { "content-type": "application/json" } }),
       (origin) => rejects(origin),
     );
     expect(error.message).toContain("exceeded");
-    expect(error.message).toContain(String(MAX_TOKEN_RESPONSE_BYTES));
+    expect(error.message).toContain(String(MAX_PROVIDER_RESPONSE_BYTES));
   });
 
   it("abandons an endpoint that drips the body past the deadline", async () => {
@@ -317,7 +316,7 @@ describe("runTokenExchange", () => {
         });
       },
       async (origin) => {
-        const pending = rejects(origin, { timeoutMs: 100 });
+        const pending = rejects(origin);
         await vi.waitFor(() => expect(dripped).toBeGreaterThan(0));
         await timeouts.expireOnceRequested(1);
         const rejection = await pending;
@@ -326,7 +325,7 @@ describe("runTokenExchange", () => {
       },
     );
 
-    expect(timeouts.requested).toStrictEqual([100]);
+    expect(timeouts.requested).toStrictEqual([PROVIDER_REQUEST_TIMEOUT_MS]);
     expect(error.code).toStrictEqual("provider_error");
     expect(error.message).toContain("[acme]");
   });

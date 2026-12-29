@@ -13,31 +13,13 @@ import {
   BffClient,
   DirectClient,
   type LogoutOptions,
-  type OAuth2Client,
-  type OAuth2Error,
-  type UserInfoClaims,
 } from "../client/mod.ts";
 
 import { LogoutTrackerContext } from "./_logout.ts";
 import { OAuth2Context, type OAuth2ContextValue } from "./context.ts";
 
 /** Return value of {@link useOAuth2}. */
-export interface UseOAuth2Result {
-  /** True iff a user is authenticated. */
-  isAuthenticated: boolean;
-  /** True while the provider's initial session probe is in flight. */
-  isLoading: boolean;
-  /** Current user claims, or `null`. */
-  user: UserInfoClaims | null;
-  /** Last error surfaced by the client, or `null`. */
-  error: OAuth2Error | null;
-  /**
-   * Seconds until the session's access token expires, or `null` when unknown.
-   * The provider renews shortly before this elapses.
-   */
-  sessionExpiresInSeconds: number | null;
-  /** A URL that ends the session, or `null` when the client offers none. */
-  logoutUrl: string | null;
+export interface UseOAuth2Result extends OAuth2ContextValue {
   /**
    * Start a login. Calls `client.login(opts)` and, in the browser, navigates
    * to the returned URL (the BFF login endpoint, or the authorization
@@ -65,11 +47,6 @@ export interface UseOAuth2Result {
   logout(opts?: LogoutOptions): Promise<{ url?: string }>;
   /** Bound `client.fetch` — the request-with-auth helper. */
   fetch: typeof fetch;
-  /**
-   * The underlying client. Narrow it with {@link useBffClient} or
-   * {@link useDirectClient} to reach transport-specific methods.
-   */
-  client: OAuth2Client;
 }
 
 function useOAuth2Context(): OAuth2ContextValue {
@@ -145,16 +122,10 @@ export function useOAuth2(): UseOAuth2Result {
   );
 
   return {
-    isAuthenticated: context.isAuthenticated,
-    isLoading: context.isLoading,
-    user: context.user,
-    error: context.error,
-    sessionExpiresInSeconds: context.sessionExpiresInSeconds,
-    logoutUrl: context.logoutUrl,
+    ...context,
     login,
     logout,
     fetch: boundFetch,
-    client,
   };
 }
 

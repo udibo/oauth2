@@ -9,6 +9,8 @@
  * @module
  */
 
+import type { Secret } from "../../models/secret.ts";
+import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import { idTokenClaimsProblem } from "../../utils/_id-token-claims.ts";
 import { authorizationResponseIssuerProblem } from "../../client/_issuer-refusal.ts";
 import { isOAuth2Error } from "../../errors.ts";
@@ -122,6 +124,65 @@ export async function readProviderText(
     );
   }
   return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Requests a provider's JSON endpoint with a bearer token, refusing redirects.
+ * `source` names the endpoint in the error message.
+ *
+ * @throws {ExternalAuthError} `provider_error` when the endpoint cannot be
+ *   reached before the deadline.
+ */
+export async function fetchWithBearer(
+  fetchImpl: typeof fetch,
+  request: { url: string; accessToken: Secret; accept: string },
+  provider: string,
+  source: string,
+): Promise<Response> {
+  try {
+    return await fetchImpl(request.url, {
+      redirect: "error",
+      headers: {
+        Authorization: `Bearer ${request.accessToken.expose()}`,
+        Accept: request.accept,
+      },
+      signal: packageDeadlineSignal(
+        AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
+      ),
+    });
+  } catch (error) {
+    throw new ExternalAuthError(
+      provider,
+      "provider_error",
+      `could not reach ${source} (${describeError(error)}). Try again.`,
+      { cause: error },
+    );
+  }
+}
+
+/**
+ * Parses `res`'s bounded body as JSON.
+ *
+ * @throws {ExternalAuthError} `provider_error` when the body cannot be read
+ *   ({@link readProviderText}) or is not valid JSON.
+ */
+export async function readProviderJson(
+  res: Response,
+  provider: string,
+  source: string,
+): Promise<unknown> {
+  const text = await readProviderText(res, provider, source);
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new ExternalAuthError(
+      provider,
+      "provider_error",
+      `${source} returned a response that was not valid JSON ` +
+        `(${describeError(error)}).`,
+      { cause: error },
+    );
+  }
 }
 
 /**
@@ -272,18 +333,6 @@ export interface IdTokenClaimsInput {
 }
 
 /**
- * Renders a value a provider chose for an error message: a string as is, any
- * other value as JSON, then {@link sanitizeProviderText}-bounded.
- */
-export function quoteProviderValue(value: unknown): string {
-  return sanitizeProviderText(
-    typeof value === "string"
-      ? value
-      : (JSON.stringify(value) ?? String(value)),
-  );
-}
-
-/**
  * Enforces the shared ID token claim checks ({@link idTokenClaimsProblem}).
  * Callers verify the signature (or establish the token's provenance)
  * themselves before calling this.
@@ -296,10 +345,8 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     claims: input.claims,
     issuers: [input.issuer],
     clientId: input.clientId,
-    ...(input.expectedNonce === undefined
-      ? {}
-      : { expectedNonce: input.expectedNonce }),
-    ...(input.azp === undefined ? {} : { azp: input.azp }),
+    expectedNonce: input.expectedNonce,
+    azp: input.azp,
     leewaySeconds: input.leewaySeconds ?? ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
     now: input.now,
   });

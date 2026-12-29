@@ -10,6 +10,12 @@
  * @module
  */
 
+import {
+  describeJsonValue,
+  describeMediaType,
+  isJsonObject,
+  safeParse,
+} from "../../client/_http.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import {
   describeError,
@@ -18,9 +24,6 @@ import {
   sanitizeProviderText,
 } from "./_shared.ts";
 import { ExternalAuthError } from "./errors.ts";
-
-/** Response bytes accepted from a token endpoint before the exchange is refused. */
-export const MAX_TOKEN_RESPONSE_BYTES: number = MAX_PROVIDER_RESPONSE_BYTES;
 
 /** Input for {@link runTokenExchange}. */
 export interface TokenExchangeInput {
@@ -49,8 +52,6 @@ export interface TokenExchangeInput {
   httpErrorHint: string;
   /** Guidance appended for the OAuth2 error code the provider reported. */
   tokenErrorHint: (code: string | undefined) => string;
-  /** Exchange deadline. Defaults to {@link PROVIDER_REQUEST_TIMEOUT_MS}. */
-  timeoutMs?: number;
 }
 
 /** A token response that cleared every step of {@link runTokenExchange}. */
@@ -85,7 +86,7 @@ export async function runTokenExchange(
       body: input.body,
       redirect: "manual",
       signal: packageDeadlineSignal(
-        AbortSignal.timeout(input.timeoutMs ?? PROVIDER_REQUEST_TIMEOUT_MS),
+        AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
       ),
     });
   } catch (error) {
@@ -115,7 +116,7 @@ export async function runTokenExchange(
   }
 
   if (!res.ok) {
-    const reported = reportedOAuth2Error(safeParseJson(body.text));
+    const reported = reportedOAuth2Error(safeParse(body.text));
     if (reported) {
       throw fail(
         `token endpoint responded with HTTP ${res.status}: ` +
@@ -140,7 +141,7 @@ export async function runTokenExchange(
   if (body.oversized) {
     throw fail(
       `the ${displayName} token endpoint response exceeded ` +
-        `${MAX_TOKEN_RESPONSE_BYTES} bytes — refusing to parse a token ` +
+        `${MAX_PROVIDER_RESPONSE_BYTES} bytes — refusing to parse a token ` +
         `response this large.`,
     );
   }
@@ -190,7 +191,7 @@ async function readBoundedBody(res: Response): Promise<BoundedBody> {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (size + value.byteLength > MAX_TOKEN_RESPONSE_BYTES) {
+      if (size + value.byteLength > MAX_PROVIDER_RESPONSE_BYTES) {
         oversized = true;
         break;
       }
@@ -239,31 +240,6 @@ function errorBodySuffix(text: string): string {
   return snippet ? `: ${snippet}` : "";
 }
 
-function safeParseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 function isRedirect(res: Response): boolean {
   return res.status >= 300 && res.status < 400;
-}
-
-function isJsonObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function describeJsonValue(value: unknown): string {
-  if (value === null) return "JSON null";
-  if (Array.isArray(value)) return "a JSON array";
-  return `a JSON ${typeof value}`;
-}
-
-function describeMediaType(res: Response): string {
-  const contentType = sanitizeProviderText(
-    res.headers.get("content-type")?.split(";")[0] ?? "",
-  );
-  return contentType ? `a "${contentType}" response` : "a response";
 }

@@ -469,12 +469,7 @@ export class MemoryLockoutStore implements LockoutStore {
       record?.lockedUntilMs !== undefined && record.lockedUntilMs <= now;
     const next: LockoutRecord =
       record && !lockExpired
-        ? {
-            failures: record.failures + 1,
-            ...(record.lockedUntilMs !== undefined
-              ? { lockedUntilMs: record.lockedUntilMs }
-              : {}),
-          }
+        ? { ...record, failures: record.failures + 1 }
         : { failures: 1 };
     this.#entries.set(userId, { record: next, touchedAt: now });
     this.#collect(userId, now);

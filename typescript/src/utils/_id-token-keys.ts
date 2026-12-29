@@ -11,7 +11,14 @@ import { toArrayBuffer } from "./_buffer.ts";
 import { DEFAULT_MAX_KEY_SET_BYTES } from "./_body.ts";
 import { base64urlEncode } from "./crypto.ts";
 import { decodeCanonicalBase64Url, isCanonicalBase64Url } from "./_encoding.ts";
-import { sanitizeProviderText } from "./text.ts";
+import {
+  type AlgorithmSpec,
+  ES256,
+  ML_DSA,
+  publicJwkOf,
+  RS256,
+} from "./_jws-keys.ts";
+import { quoteProviderValue as quote } from "./text.ts";
 
 /** How long a fetched JWKS is reused before it is fetched again. */
 export const ID_TOKEN_JWKS_TTL_MS: number = 60 * 60 * 1000;
@@ -37,40 +44,16 @@ export const DEFAULT_ID_TOKEN_ALGORITHMS: readonly string[] = [
   "RS256",
 ];
 
-interface AlgorithmSpec {
-  kty: string;
-  crv?: string;
-  importParams: EcKeyImportParams | RsaHashedImportParams | Algorithm;
-  verifyParams: EcdsaParams | Algorithm;
-}
-
-const mlDsa = (alg: string): AlgorithmSpec => ({
-  kty: "AKP",
-  importParams: { name: alg },
-  verifyParams: { name: alg },
-});
-
 const ALGORITHMS: Record<string, AlgorithmSpec> = {
-  ES256: {
-    kty: "EC",
-    crv: "P-256",
-    importParams: { name: "ECDSA", namedCurve: "P-256" },
-    verifyParams: { name: "ECDSA", hash: "SHA-256" },
-  },
-  RS256: {
-    kty: "RSA",
-    importParams: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    verifyParams: { name: "RSASSA-PKCS1-v1_5" },
-  },
+  ES256,
+  RS256,
   EdDSA: {
     kty: "OKP",
     crv: "Ed25519",
     importParams: { name: "Ed25519" },
     verifyParams: { name: "Ed25519" },
   },
-  "ML-DSA-44": mlDsa("ML-DSA-44"),
-  "ML-DSA-65": mlDsa("ML-DSA-65"),
-  "ML-DSA-87": mlDsa("ML-DSA-87"),
+  ...ML_DSA,
 };
 
 type PublishedJwk = JsonWebKey & { kid?: unknown; pub?: unknown };
@@ -86,13 +69,6 @@ function rsaModulusBits(n: unknown): number {
 /** The ID token algorithms this package can verify. */
 export const SUPPORTED_ID_TOKEN_ALGORITHMS: readonly string[] =
   Object.keys(ALGORITHMS);
-
-const quote = (value: unknown): string =>
-  sanitizeProviderText(
-    typeof value === "string"
-      ? value
-      : (JSON.stringify(value) ?? String(value)),
-  );
 
 const describe = (error: unknown): string =>
   quote(error instanceof Error ? error.message : String(error));
@@ -288,18 +264,10 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
     signature: ArrayBuffer,
   ): Promise<boolean> {
     const spec = ALGORITHMS[alg];
-    const publicJwk: JsonWebKey =
-      spec.kty === "EC"
-        ? { kty: "EC", crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true }
-        : spec.kty === "RSA"
-          ? { kty: "RSA", n: jwk.n, e: jwk.e, ext: true }
-          : spec.kty === "OKP"
-            ? { kty: "OKP", crv: jwk.crv, x: jwk.x, ext: true }
-            : ({ kty: "AKP", alg, pub: jwk.pub, ext: true } as JsonWebKey);
     try {
       const key = await crypto.subtle.importKey(
         "jwk",
-        publicJwk,
+        publicJwkOf(jwk),
         spec.importParams,
         false,
         ["verify"],

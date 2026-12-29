@@ -2796,10 +2796,6 @@ export class DirectClient implements OAuth2Client {
     return this.#refreshTokenStorage;
   }
 
-  #basicAuth(): string {
-    return encodeBasicAuth(this.#clientId, this.#clientSecret!.expose());
-  }
-
   #applyClientAuth(
     headers: Record<string, string>,
     body: URLSearchParams,
@@ -2808,7 +2804,10 @@ export class DirectClient implements OAuth2Client {
       body.set("client_id", this.#clientId);
       body.set("client_secret", this.#clientSecret!.expose());
     } else if (this.isConfidential) {
-      headers.Authorization = this.#basicAuth();
+      headers.Authorization = encodeBasicAuth(
+        this.#clientId,
+        this.#clientSecret!.expose(),
+      );
       body.delete("client_id");
     } else if (!body.has("client_id")) {
       body.set("client_id", this.#clientId);
@@ -2985,20 +2984,13 @@ function metadataToEndpoints(
   meta: AuthorizationServerMetadata,
 ): Partial<AuthorizationServerEndpoints> {
   const out: Partial<AuthorizationServerEndpoints> = {};
-  if (meta.authorization_endpoint) {
-    out.authorization = meta.authorization_endpoint;
+  const fields = Object.entries(ENDPOINT_METADATA_FIELDS) as [
+    keyof AuthorizationServerEndpoints,
+    (typeof ENDPOINT_METADATA_FIELDS)[keyof AuthorizationServerEndpoints],
+  ][];
+  for (const [endpoint, field] of fields) {
+    if (meta[field]) out[endpoint] = meta[field];
   }
-  if (meta.token_endpoint) out.token = meta.token_endpoint;
-  if (meta.revocation_endpoint) out.revocation = meta.revocation_endpoint;
-  if (meta.introspection_endpoint) {
-    out.introspection = meta.introspection_endpoint;
-  }
-  if (meta.device_authorization_endpoint) {
-    out.deviceAuthorization = meta.device_authorization_endpoint;
-  }
-  if (meta.userinfo_endpoint) out.userInfo = meta.userinfo_endpoint;
-  if (meta.end_session_endpoint) out.endSession = meta.end_session_endpoint;
-  if (meta.jwks_uri) out.jwks = meta.jwks_uri;
   return out;
 }
 

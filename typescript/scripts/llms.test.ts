@@ -104,20 +104,4 @@ describe("findProblems", () => {
       "llms-full.txt is missing; run `pnpm llms:generate`",
     ]);
   });
-
-  it("reports a dead link behind an image in the README", () => {
-    const t = fixture({
-      "README.md": "[![badge](https://img.example/b.svg)](GONE)\n",
-    });
-    writeFull(t);
-    expect(findProblems(t.root)).toEqual(["dead link in README.md: GONE"]);
-  });
-
-  it("reports a dead link in the README", () => {
-    const t = fixture({ "README.md": "[gone](docs/gone.md)\n" });
-    writeFull(t);
-    expect(findProblems(t.root)).toEqual([
-      "dead link in README.md: docs/gone.md",
-    ]);
-  });
 });

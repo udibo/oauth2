@@ -81,7 +81,6 @@ import {
   htmlResponse,
   loginPage,
   messagePage,
-  PAGE_SECURITY_HEADERS,
   statusPage,
 } from "./pages.ts";
 
@@ -150,22 +149,20 @@ interface DevIdpSession {
 function newSession(userId: string, signedInFor?: string): DevIdpSession {
   return {
     userId,
-    authTime: Math.floor(Date.now() / 1000),
+    authTime: nowSeconds(),
     ...(signedInFor === undefined ? {} : { signedInFor }),
   };
 }
 
+type DevIdpTypes = { client: Client; user: DevIdpUser };
+
 interface DevIdpState {
-  server: AuthorizationServer<{ client: Client; user: DevIdpUser }>;
+  server: AuthorizationServer<DevIdpTypes>;
   userService: MemoryUserService<DevIdpUser>;
-  clientService: MemoryClientService<{
-    client: Client;
-    user: DevIdpUser;
-  }>;
+  clientService: MemoryClientService<DevIdpTypes>;
   sessions: Map<string, DevIdpSession>;
   consents: Map<string, ConsentDecision>;
   formTokens: Map<string, FormToken>;
-  secrets: Map<string, Secret>;
 }
 
 function issueFormToken(state: DevIdpState, token: FormToken): string {
@@ -199,16 +196,13 @@ function devIdpTokenGenerator(jwt: {
   signingKeys: SigningKeyProvider;
   issuer: { value: string };
   lifetimeSeconds: number;
-}): TokenGenerator<{ client: Client; user: DevIdpUser }> {
-  const opaque = opaqueTokenGenerator<{
-    client: Client;
-    user: DevIdpUser;
-  }>();
+}): TokenGenerator<DevIdpTypes> {
+  const opaque = opaqueTokenGenerator<DevIdpTypes>();
   return {
     generateAccessToken: (request) => {
       const audience = jwt.audiences.get(request.client.id);
       if (audience === undefined) return opaque.generateAccessToken(request);
-      return jwtTokenGenerator<{ client: Client; user: DevIdpUser }>({
+      return jwtTokenGenerator<DevIdpTypes>({
         signingKeys: jwt.signingKeys,
         issuer: jwt.issuer.value,
         audience,
@@ -279,29 +273,21 @@ async function createState(
   issuer: { value: string },
 ): Promise<DevIdpState> {
   const userService = new MemoryUserService<DevIdpUser>();
-  const clientService = new MemoryClientService<{
-    client: Client;
-    user: DevIdpUser;
-  }>({
+  const clientService = new MemoryClientService<DevIdpTypes>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<{
-    client: Client;
-    user: DevIdpUser;
-  }>({ clientService, userService });
+  const authorizationCodeService =
+    new MemoryAuthorizationCodeService<DevIdpTypes>({
+      clientService,
+      userService,
+    });
   const sessions = new Map<string, DevIdpSession>();
-  const tokenService = new MemoryTokenStore<{
-    client: Client;
-    user: DevIdpUser;
-  }>({
+  const tokenService = new MemoryTokenStore<DevIdpTypes>({
     clientService,
     userService,
     authorizationCodeService,
   });
-  const tokenPolicy = defaultTokenPolicy<{
-    client: Client;
-    user: DevIdpUser;
-  }>({
+  const tokenPolicy = defaultTokenPolicy<DevIdpTypes>({
     accessTokenLifetimeSeconds: config.accessTokenLifetime,
   });
   const issuing = {
@@ -318,7 +304,7 @@ async function createState(
 
   const services = { ...issuing, authorizationCodeService, userService };
   const grants: AuthorizationServerOptions<
-    { client: Client; user: DevIdpUser },
+    DevIdpTypes,
     typeof services
   >["grants"] = {};
   if (config.grants.authorization_code) {
@@ -339,10 +325,7 @@ async function createState(
     });
   }
 
-  const server = new AuthorizationServer<
-    { client: Client; user: DevIdpUser },
-    typeof services
-  >({
+  const server = new AuthorizationServer<DevIdpTypes, typeof services>({
     resolve: () => ({
       services,
       issuer: issuer.value,
@@ -369,7 +352,6 @@ async function createState(
     },
   });
 
-  const secrets = new Map<string, Secret>();
   for (const user of config.users) {
     await userService.add(
       {
@@ -399,7 +381,6 @@ async function createState(
       client.secret,
       client.ownerUserId,
     );
-    if (client.secret) secrets.set(client.id, new Secret(client.secret));
   }
 
   return {
@@ -409,7 +390,6 @@ async function createState(
     sessions,
     consents: new Map(),
     formTokens: new Map(),
-    secrets,
   };
 }
 
@@ -453,17 +433,9 @@ function redirect(location: string, headers: HeadersInit = {}): Response {
   });
 }
 
-function withSecurityHeaders(response: Response): Response {
+function withNosniff(response: Response): Response {
   const secured = new Response(response.body, response);
   secured.headers.set("x-content-type-options", "nosniff");
-  if (
-    secured.headers.get("content-type")?.startsWith("text/html") &&
-    !secured.headers.has("content-security-policy")
-  ) {
-    for (const [name, value] of Object.entries(PAGE_SECURITY_HEADERS)) {
-      secured.headers.set(name, value);
-    }
-  }
   return secured;
 }
 
@@ -619,7 +591,7 @@ function authenticateUserFor(
   config: DevIdpConfig,
   quickSignIn: boolean,
   request: Request,
-): AuthenticateUserFn<{ client: Client; user: DevIdpUser }> {
+): AuthenticateUserFn<DevIdpTypes> {
   return async (_request, authentication) => {
     const returnTo = pathAndQuery(request);
     const session = currentSession(state, request);
@@ -630,8 +602,7 @@ function authenticateUserFor(
         authenticationContext: { auth_time: session.authTime },
         reauthenticated:
           session.signedInFor === returnTo &&
-          Math.floor(Date.now() / 1000) - session.authTime <=
-            REAUTHENTICATION_WINDOW_SECONDS,
+          nowSeconds() - session.authTime <= REAUTHENTICATION_WINDOW_SECONDS,
       };
       if (
         !authentication ||
@@ -850,21 +821,20 @@ async function handleEndSession(
   }
   if (response.status !== 204) return response;
 
-  const headers = new Headers(response.headers);
-  headers.set("content-type", "text/html; charset=utf-8");
-  headers.set("cache-control", "no-store");
   return requested
-    ? new Response(
+    ? htmlResponse(
         messagePage(
           "Invalid logout request",
           "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names by client_id or by a valid id_token_hint.",
         ),
-        { status: 400, headers },
+        400,
+        response.headers,
       )
-    : new Response(messagePage("Signed out", "The session was dropped."), {
-        status: 200,
-        headers,
-      });
+    : htmlResponse(
+        messagePage("Signed out", "The session was dropped."),
+        200,
+        response.headers,
+      );
 }
 
 async function readJsonBody(
@@ -903,16 +873,14 @@ async function handleAdminSession(
   }
   const sessionId = randomToken(16);
   state.sessions.set(sessionId, newSession(user.id));
-  return new Response(
-    JSON.stringify({
+  return Response.json(
+    {
       sessionId,
       cookie: SESSION_COOKIE,
       user: { id: user.id, username: user.username },
-    }),
+    },
     {
-      status: 200,
       headers: {
-        "content-type": "application/json",
         "cache-control": "no-store",
         "set-cookie": cookie(SESSION_COOKIE, sessionId),
       },
@@ -992,8 +960,8 @@ async function handleAdminTokens(
     client_id: client.id,
     code_verifier: verifier,
   });
-  const secret = state.secrets.get(client.id);
-  if (secret) form.set("client_secret", secret.expose());
+  const secret = config.clients.find(({ id }) => id === client.id)?.secret;
+  if (secret) form.set("client_secret", secret);
   return await state.server.handleTokenRequest(
     new Request(new URL("/token", origin), {
       method: "POST",
@@ -1126,7 +1094,7 @@ export async function startDevIdentityProvider(
   const corsOrigins = corsOriginsOf(config);
 
   const handler = async (request: Request): Promise<Response> =>
-    withSecurityHeaders(await answer(request));
+    withNosniff(await answer(request));
 
   const answer = async (request: Request): Promise<Response> => {
     const host = request.headers.get("host")?.toLowerCase();
@@ -1261,7 +1229,7 @@ export async function startDevIdentityProvider(
       } catch {
         await sendFetchResponse(
           res,
-          withSecurityHeaders(jsonError(400, "invalid request")),
+          withNosniff(jsonError(400, "invalid request")),
         );
         return;
       }

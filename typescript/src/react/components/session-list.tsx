@@ -15,13 +15,12 @@ import type {
   BaseClassNames,
 } from "./types.ts";
 import {
-  AccountActionError,
   ActionForm,
   formatAccountDate,
   useAccountAction,
   useFocusAfterRemoval,
 } from "./account-internal.tsx";
-import { combineClassNames } from "./internal.tsx";
+import { combineClassNames, ErrorSummary } from "./internal.tsx";
 
 /** One signed-in session, as {@link SessionList} renders it. */
 export interface SessionListItem {
@@ -277,10 +276,7 @@ export function SessionList(props: SessionListProps): ReactNode {
       data-oauth2-session-list=""
       className={combineClassNames(className, classNames?.root)}
     >
-      <AccountActionError
-        error={runner.error}
-        className={classNames?.errorSummary}
-      />
+      <ErrorSummary error={runner.error} className={classNames?.errorSummary} />
       {sessions.length === 0 ? (
         <p data-oauth2-empty="" className={classNames?.empty}>
           {labels?.empty ?? "No active sessions."}

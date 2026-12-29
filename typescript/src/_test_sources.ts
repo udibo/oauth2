@@ -3,15 +3,6 @@ import { join, relative } from "node:path";
 
 const SOURCE_ROOT = import.meta.dirname;
 
-/** One non-comment line of published library source. */
-export interface SourceLine {
-  /** Path relative to `src/`, with forward slashes. */
-  path: string;
-  /** One-based line number. */
-  line: number;
-  text: string;
-}
-
 async function walk(dir: string): Promise<string[]> {
   const files: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {

@@ -228,8 +228,7 @@ export function grantServiceRequirements(
 }
 
 /**
- * Configuration shared by all grants: the scope and refresh-token settings
- * and the clock. Each grant's own options type extends this with its
+ * Configuration shared by all grants: the refresh-token setting and the clock. Each grant's own options type extends this with its
  * grant-specific settings.
  */
 export interface GrantOptions {
@@ -243,8 +242,8 @@ export interface GrantOptions {
 }
 
 /**
- * The settings a grant resolves from its {@link GrantOptions}: how it parses
- * scope, whether it issues refresh tokens, and its clock.
+ * The settings a grant resolves from its {@link GrantOptions}: whether it
+ * issues refresh tokens, and its clock.
  */
 export interface GrantSettings {
   /** Whether tokens with a user are issued a refresh token. */
@@ -267,10 +266,7 @@ export interface GrantSettings {
  * ```
  */
 export function grantSettings(
-  options: {
-    allowRefreshToken?: boolean;
-    clock?: Clock;
-  },
+  options: GrantOptions,
   defaultAllowRefreshToken = false,
 ): GrantSettings {
   return {

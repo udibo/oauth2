@@ -189,28 +189,3 @@ export function matching(tokens, open) {
   }
   return -1;
 }
-
-/**
- * Splits the tokens strictly between `open` and `close` at top-level commas,
- * returning each piece's source span.
- */
-export function splitArguments(tokens, open, close) {
-  const pieces = [];
-  let start = open + 1;
-  for (let i = open + 1; i < close; i++) {
-    const { type, text } = tokens[i];
-    if (type === "punct" && text in OPEN) {
-      i = matching(tokens, i);
-      if (i === -1) return undefined;
-    } else if (type === "punct" && text === ",") {
-      pieces.push([start, i]);
-      start = i + 1;
-    }
-  }
-  pieces.push([start, close]);
-  return pieces
-    .map(([a, b]) =>
-      a < b ? { start: tokens[a].start, end: tokens[b - 1].end } : undefined,
-    )
-    .filter((piece) => piece !== undefined);
-}

@@ -199,7 +199,7 @@ export type MfaEnrollmentConfirmation =
       recoveryCodes: Secret[];
     };
 
-/** Per-call options for {@link MfaService.verify} and {@link MfaService.confirmEnrollment}. */
+/** Per-call options for {@link MfaService.verify}. */
 export interface MfaVerifyOptions {
   /**
    * Restrict which factor the code is checked against. Defaults to trying

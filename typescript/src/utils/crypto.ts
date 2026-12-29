@@ -32,10 +32,7 @@ function toBytes(secret: string | Uint8Array): Uint8Array {
 /** Constant-time string equality (length difference short-circuits to false). */
 export function timingSafeEqualString(a: string, b: string): boolean {
   const encoder = new TextEncoder();
-  const aBytes = encoder.encode(a);
-  const bBytes = encoder.encode(b);
-  if (aBytes.byteLength !== bBytes.byteLength) return false;
-  return constantTimeEqual(aBytes, bBytes);
+  return constantTimeEqual(encoder.encode(a), encoder.encode(b));
 }
 
 /** URL-safe base64 encode (no padding). */
