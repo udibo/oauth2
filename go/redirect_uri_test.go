@@ -2,6 +2,7 @@ package oauth2_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/udibo/oauth2/go"
@@ -30,6 +31,7 @@ func TestRedirectPatternValidation(t *testing.T) {
 		{"https://*.example.org/cb#frag", oauth2.RedirectPatternSyntax},
 		{"https://*.github.io/cb", oauth2.RedirectPatternParentDomain},
 		{"https://*.r.appspot.com/cb", oauth2.RedirectPatternParentDomain},
+		{"https://*.appmedo.com/cb", oauth2.RedirectPatternParentDomain},
 		{"https://*.рф/cb", oauth2.RedirectPatternParentDomain},
 		{"https://xn--*.example.org/cb", oauth2.RedirectPatternSyntax},
 	} {
@@ -64,6 +66,19 @@ func TestRedirectPatternValidation(t *testing.T) {
 		got, ok := oauth2.MatchRedirectURI([]string{registered}, tc.requested, oauth2.IsPublicSuffix)
 		if ok != tc.matches || ok && got != registered {
 			t.Errorf("match %s = %q, %v", tc.requested, got, ok)
+		}
+	}
+}
+
+func TestIsPublicSuffix(t *testing.T) {
+	for domain, want := range map[string]bool{
+		"co.uk": true, "example.co.uk": false, "foo.ck": true, "x.foo.ck": false, "ck": true, "www.ck": false,
+		"r.appspot.com": false, "unlisted-tld": true, "example.unlisted-tld": false,
+		"CO.UK": true, "co.uk.": true, "公司.cn": true, "xn--55qx5d.cn": true, "example.公司.cn": false,
+		"": true, ".": true, "a..b": true, ".example.com": true, strings.Repeat("a.", 200) + "com": true, "bad\u00a0name.example": true,
+	} {
+		if got := oauth2.IsPublicSuffix(domain); got != want {
+			t.Errorf("IsPublicSuffix(%q) = %v", domain, got)
 		}
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/internal/jsonobject"
-	"golang.org/x/net/publicsuffix"
+	"github.com/udibo/oauth2/go/internal/publicsuffix"
 )
 
 // ClientOptions configures one user's cookie-authenticated BFF client. Use a
@@ -64,7 +64,7 @@ func NewClient(o ClientOptions) (*Client, error) {
 		hc.Timeout = 30 * time.Second
 	}
 	if hc.Jar == nil {
-		hc.Jar, err = cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+		hc.Jar, err = cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List{}})
 		if err != nil {
 			return nil, err
 		}

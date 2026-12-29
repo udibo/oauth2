@@ -190,6 +190,7 @@ describe("the freshness workflow", () => {
       "cd typescript && pnpm psl:update",
       "cd csharp && node scripts/public-suffix.ts",
       "cd java && node scripts/public-suffix.ts",
+      "cd go && node scripts/public-suffix.ts",
       "cd php && node scripts/public-suffix.ts --write",
       "cd python && python3 scripts/public_suffix.py",
       "cd ruby && ruby scripts/public_suffix.rb",

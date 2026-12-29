@@ -9,6 +9,7 @@ env:
   # Every port's copy. Each language's CI refuses a copy that differs from the TypeScript one.
   SNAPSHOT_FILES: >-
     typescript/src/server/public-suffix/rules.ts
+    go/internal/publicsuffix/public-suffix-list.txt
     rust/crates/udibo-oauth2/src/public_suffix/rules.rs
     csharp/src/Udibo.OAuth2/public-suffix-list.txt
     java/core/src/main/resources/com/udibo/oauth2/public-suffix-list.txt
@@ -58,6 +59,7 @@ jobs:
           (cd typescript && pnpm psl:update)
           (cd csharp && node scripts/public-suffix.ts)
           (cd java && node scripts/public-suffix.ts)
+          (cd go && node scripts/public-suffix.ts)
           (cd php && node scripts/public-suffix.ts --write)
           (cd python && python3 scripts/public_suffix.py)
           (cd ruby && ruby scripts/public_suffix.rb)
