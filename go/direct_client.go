@@ -563,7 +563,6 @@ func (c *DirectClient) exchangeResultWithOriginal(ctx context.Context, target st
 }
 
 func (c *DirectClient) parseIssuedToken(ctx context.Context, fields map[string]json.RawMessage, original Secret) (*ClientToken, error) {
-	var err error
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
 	}

@@ -33,8 +33,8 @@ type ServerServices struct {
 	Clock              Clock
 }
 
-// ServerGrant handles already authenticated requests for registered clients.
-// The handler owns any grant-specific validation and atomic store operation.
+// GrantRequest is one token request from an already authenticated client, as
+// a ServerGrant receives it.
 type GrantRequest struct {
 	// Request is the original HTTP request. Form contains the bounded,
 	// validated token parameters. Direct grant callers may omit Request.

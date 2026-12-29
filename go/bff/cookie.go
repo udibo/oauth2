@@ -334,10 +334,7 @@ func (k *CookieKeys) OpenSession(value string, maxAge time.Duration) (*Session, 
 // SealPending encrypts the pending authorization requests for the login-state
 // cookie.
 func (k *CookieKeys) SealPending(p map[string]Pending) (string, error) {
-	return k.sealPending(pendingCookie, p)
-}
-func (k *CookieKeys) sealPending(name string, p map[string]Pending) (string, error) {
-	return k.sealPendingOrdered(name, newestFirst(p), p)
+	return k.sealPendingOrdered(pendingCookie, newestFirst(p), p)
 }
 
 // Rows are written newest first, so a reader that keeps the object's member

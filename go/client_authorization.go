@@ -507,11 +507,12 @@ func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Requ
 	return res, rotated, err
 }
 
-// Split only outside quoted strings, so challenge descriptions cannot be
-// mistaken for authentication parameters or new challenges.
 func reportsInvalidToken(headers []string, scheme string) bool {
 	return reportsChallengeError(headers, scheme, "invalid_token")
 }
+
+// Split only outside quoted strings, so challenge descriptions cannot be
+// mistaken for authentication parameters or new challenges.
 func reportsChallengeError(headers []string, scheme, code string) bool {
 	for _, line := range headers {
 		active := false

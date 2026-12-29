@@ -269,18 +269,16 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 			granted[g] = true
 		}
 	}
-	for _, c := range s.Clients {
-		if slices.Contains(c.Grants, "password") {
-			password = &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, name, pw string) (oauth2.User, error) {
-				return clients.AuthenticateUser(ctx, name, pw)
-			}}
-		}
-		if slices.Contains(c.Grants, oauth2.TokenExchangeGrantType) {
-			exchange = &oauth2.TokenExchangeGrant{MayAct: func(ctx context.Context, e oauth2.TokenExchangeContext) (bool, error) {
-				reg, err := clients.LookupClient(ctx, e.Client.ClientID())
-				return reg != nil && slices.Contains(reg.GrantTypes, oauth2.TokenExchangeGrantType), err
-			}}
-		}
+	if granted["password"] {
+		password = &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, name, pw string) (oauth2.User, error) {
+			return clients.AuthenticateUser(ctx, name, pw)
+		}}
+	}
+	if granted[oauth2.TokenExchangeGrantType] {
+		exchange = &oauth2.TokenExchangeGrant{MayAct: func(ctx context.Context, e oauth2.TokenExchangeContext) (bool, error) {
+			reg, err := clients.LookupClient(ctx, e.Client.ClientID())
+			return reg != nil && slices.Contains(reg.GrantTypes, oauth2.TokenExchangeGrantType), err
+		}}
 	}
 	s.Users, s.Clients = nil, nil
 	options := oauth2.AuthorizationServerOptions{
@@ -443,10 +441,8 @@ func unsupportedOption(body []byte) string {
 // the scope allows, plus the recorded amr, as the TypeScript harness does.
 func userClaims(users map[string]oauth2.User, f *fault) oauth2.UserClaims {
 	return func(_ context.Context, sub oauth2.GrantSubject, auth *oauth2.AuthenticationContext) (map[string]any, error) {
-		if f != nil {
-			if err := f.strike(); err != nil {
-				return nil, err
-			}
+		if err := f.strike(); err != nil {
+			return nil, err
 		}
 		out := map[string]any{}
 		if sub.User == nil {

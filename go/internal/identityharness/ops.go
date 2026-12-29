@@ -1,6 +1,7 @@
 package identityharness
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +24,7 @@ func args[T any](raw json.RawMessage) (T, error) {
 	if len(raw) == 0 {
 		raw = []byte("{}")
 	}
-	if err := decode(bytesReader(raw), &v); err != nil {
+	if err := decode(bytes.NewReader(raw), &v); err != nil {
 		return v, &badArgs{err.Error()}
 	}
 	return v, nil
@@ -416,10 +417,7 @@ var ops = map[string]opFunc{
 		}
 		return recordResult(r), nil
 	},
-	"lockout_store.size": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
-		if _, err := args[struct{}](raw); err != nil {
-			return nil, err
-		}
+	"lockout_store.size": func(_ context.Context, st *state, _ json.RawMessage) (any, error) {
 		return map[string]any{"size": st.locks.Len()}, nil
 	},
 	"rate.check": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
@@ -459,10 +457,7 @@ var ops = map[string]opFunc{
 		}
 		return map[string]any{"count": b.Count, "reset_at_ms": b.ResetAt.UnixMilli()}, nil
 	},
-	"rate_store.size": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
-		if _, err := args[struct{}](raw); err != nil {
-			return nil, err
-		}
+	"rate_store.size": func(_ context.Context, st *state, _ json.RawMessage) (any, error) {
 		return map[string]any{"size": st.rates.Len()}, nil
 	},
 	"mfa_store.activate": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {

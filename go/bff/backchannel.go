@@ -65,7 +65,6 @@ type BackchannelLogoutOptions struct {
 	Store BackchannelLogoutStore
 	// VerifyLogoutToken defaults to the direct client's issuer-key verifier.
 	VerifyLogoutToken func(context.Context, string) (oauth2.LogoutSubject, error)
-	// MaxBodyBytes defaults to 64 KiB.
 	// Replay, when set, refuses a logout token whose jti was already used
 	// (OpenID Connect Back-Channel Logout 1.0 section 2.6): after the token
 	// verifies, the receiver spends "logout-token:<jti>" until the token's exp plus clock tolerance
@@ -73,7 +72,8 @@ type BackchannelLogoutOptions struct {
 	// a string jti or a numeric exp. A MemoryDPoPReplayStore works for one
 	// instance; share a store across instances. Without it a replayed token
 	// is accepted again, which only repeats a sign-out.
-	Replay       oauth2.DPoPReplayStore
+	Replay oauth2.DPoPReplayStore
+	// MaxBodyBytes defaults to 64 KiB.
 	MaxBodyBytes int64
 }
 
