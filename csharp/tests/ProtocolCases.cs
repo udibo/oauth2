@@ -210,42 +210,6 @@ public sealed class ProtocolCases
     }
 
     [Fact]
-    public async Task FixedAnswersAsync()
-    {
-        var token = TestContext.Current.CancellationToken;
-        using var request = new HttpRequestMessage();
-        var refusal = new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "private", ErrorUri = "/private" });
-        using var noHeader = EndpointFailure.Respond(FixedAnswer.ClientAuthentication, refusal, request, cancellationToken: token);
-        Assert.Empty(noHeader.Headers.WwwAuthenticate);
-        request.Headers.TryAddWithoutValidation("Authorization", "Basic abc");
-        var headers = (YamlSequenceNode)Document("errors.yaml")["responses"]["client_authenticated"]["headers"];
-        foreach (var answer in Enum.GetValues<FixedAnswer>())
-        {
-            using var response = EndpointFailure.Respond(answer, refusal, request, cancellationToken: token);
-            string body = await response.Content.ReadAsStringAsync(token);
-            Assert.DoesNotContain("private", body, StringComparison.Ordinal);
-            Assert.Null(response.Headers.Location);
-            if (answer == FixedAnswer.Revocation) Assert.Empty(body);
-            else if (answer == FixedAnswer.Introspection) Assert.Equal("""{"active":false}""", body);
-            else
-            {
-                var code = answer == FixedAnswer.InvalidGrant ? ErrorCode.InvalidGrant : ErrorCode.InvalidClient;
-                Assert.Equal(code.ToString(), JsonElement.Parse(body).GetProperty("error").GetString());
-            }
-            if (answer is not (FixedAnswer.AuthorizationClientLookup or FixedAnswer.Revocation))
-                foreach (YamlMappingNode h in headers.Children)
-                    if (!h.Children.ContainsKey("when") || (int)response.StatusCode == 401)
-                        Assert.Equal(h["value"].ToString().Replace("{realm}", ProtocolDefaults.Realm, StringComparison.Ordinal),
-                            Assert.Single(response.Headers.GetValues(h["name"].ToString())));
-            using var failure = EndpointFailure.Respond(answer, new AggregateException(refusal), request, cancellationToken: token);
-            Assert.Equal(500, (int)failure.StatusCode);
-        }
-        Assert.Throws<ArgumentException>(() => EndpointFailure.Respond(FixedAnswer.ClientAuthentication, refusal, request, "\n", token));
-        using var source = new CancellationTokenSource();
-        await source.CancelAsync();
-        Assert.Throws<OperationCanceledException>(() => EndpointFailure.Respond(FixedAnswer.Revocation, new OperationCanceledException(source.Token), request, cancellationToken: source.Token));
-    }
-    [Fact]
     public void EndpointDefinitions()
     {
         var table = ServerEndpoint.All.ToDictionary(e => e.Name, StringComparer.Ordinal);

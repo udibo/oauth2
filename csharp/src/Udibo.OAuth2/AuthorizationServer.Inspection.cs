@@ -69,7 +69,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             catch (OAuth2Exception error) when (error.Status < 500)
             {
                 if (revoke) return new HttpResponseMessage(HttpStatusCode.OK);
-                return NoStore(EndpointFailure.Respond(FixedAnswer.Introspection, error, request, cancellationToken: cancellationToken));
+                return NoStore(Document(new() { ["active"] = false }, "no-store"));
             }
             catch (OAuth2Exception error) { throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = error }); }
         }
