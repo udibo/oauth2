@@ -50,9 +50,14 @@ For a confidential client, keep the secret on the backend.
   `features.introspection.enabled` if the API checks opaque tokens by
   introspection. Restrict `features.introspection.allowedPolicy` to authorized
   callers. Register the application's `post_logout_redirect_uris`.
-- **Dex 2.46.1.** With sessions off, refresh can stall inside Dex on SQLite
-  or memory. Use PostgreSQL or enable sessions. Request
-  `offline_access` for refresh. For server sign-out,
+- **Dex 2.46.1.** Request `offline_access` for refresh. With sessions off,
+  refresh can stall on SQLite or memory storage. Dex
+  [asks for the user's identity while it is still updating the token](https://github.com/dexidp/dex/blob/v2.46.1/server/tokens/refresh_store.go#L196),
+  and that step [reads storage again](https://github.com/dexidp/dex/blob/v2.46.1/server/grants/refresh.go#L247).
+  [SQLite](https://github.com/dexidp/dex/blob/v2.46.1/storage/sql/sqlite.go#L37-L39) and
+  [memory](https://github.com/dexidp/dex/blob/v2.46.1/storage/memory/memory.go#L70-L74) allow one
+  operation at a time, so neither finishes. Use PostgreSQL, or enable
+  sessions, which skips the second read. For server sign-out,
   enable the experimental `DEX_SESSIONS_ENABLED=true` flag and register
   `postLogoutRedirectURIs` on the client. Check that discovery now advertises
   `end_session_endpoint`. Without it, clearing the app's tokens alone cannot
@@ -67,24 +72,28 @@ For a confidential client, keep the secret on the backend.
   certificate. Enable the authorization code and refresh token grants,
   include the `offline_access` scope mapping and request that scope.
   Set the refresh token threshold to `seconds=0` to rotate on every use.
-  Introspection returned an active token without `token_type`. The API
-  reader rejects that response because the same endpoint accepts refresh
-  tokens. The default signed token also lacks the `at+jwt` type and
-  `client_id` required by the RFC 9068 reader.
+  The [introspection endpoint](https://github.com/goauthentik/authentik/blob/version/2026.11.1/authentik/providers/oauth2/views/introspection.py#L46-L85)
+  accepts access and refresh tokens and does not add `token_type`, so the
+  API reader cannot tell them apart and rejects the response. The
+  [signed access token](https://github.com/goauthentik/authentik/blob/version/2026.11.1/authentik/providers/oauth2/id_token.py#L174-L182)
+  names the client in `azp`. By default it has neither the `client_id` claim
+  nor the `at+jwt` type that the RFC 9068 reader requires.
 - **Authelia 4.39.28.** Get UserInfo from the OpenID configuration. The
-  OAuth metadata omits it. The local test used `/api/oidc/userinfo` with
+  OAuth metadata [omits it](https://github.com/authelia/authelia/blob/v4.39.28/internal/oidc/provider.go#L42-L74). The local test used `/api/oidc/userinfo` with
   Java's `endpoint("userinfo_endpoint", url)` and Go's `UserInfoEndpoint`.
   In TypeScript use explicit `endpoints` from the trusted OpenID document,
   including `userInfo` and `jwks`, and pin `expectedIssuer` to the configured
   issuer. Check that the document's issuer matches before using the URLs.
-  Request `offline_access` for rotating refresh tokens. The provider does
-  not advertise an end-session URL.
+  Request `offline_access` for rotating refresh tokens. Authelia
+  [does not support](https://www.authelia.com/integration/openid-connect/introduction/#security)
+  RP-initiated logout, so it has no end-session URL.
 
   For the API, configure `access_token_signed_response_alg: RS256` and
   include the API identifier in the registered client's `audience` list.
   Send that identifier as the `audience` parameter in the authorization
   request too. Use the JWKS reader with the same issuer and API audience.
-  Introspection omits `token_type`, an optional field in RFC 7662 §2.2
+  [Introspection](https://github.com/authelia/oauth2-provider/blob/v0.3.2/introspection_response_writer.go#L209-L281)
+  omits `token_type`, an optional field in RFC 7662 §2.2
   that the introspection reader requires to distinguish access tokens
   from refresh tokens.
 - **ZITADEL 4.23.2.** Register the callback and post-logout URLs, allow

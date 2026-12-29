@@ -260,14 +260,15 @@ has these limits:
   you also set `authorizationResponseIssParameterSupported`.
 - **`githubProvider` and `discordProvider` do not check `iss`.** Neither preset
   has an issuer configured to compare it with.
-- **The Apple connector does not require `iss`.** It has no discovery step, and
-  Apple does not advertise the parameter, so it refuses an `iss` other than
-  `https://appleid.apple.com` but accepts a callback without one.
+- **The Apple connector does not require `iss`.** It has no discovery step to
+  learn whether Apple sends the parameter. It refuses an `iss` other than
+  `https://appleid.apple.com` and accepts a callback without one.
 - **The Microsoft connector checks `iss` twice.**
   Microsoft has one issuer per directory, so before redeeming the code it
   accepts any directory that `audience` allows, and afterwards requires the ID
-  token's `iss`. Microsoft does not advertise the parameter today, so a callback
-  without one is accepted.
+  token's `iss`. It accepts a callback without one unless
+  [Microsoft's discovery document](https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration)
+  sets `authorization_response_iss_parameter_supported` to `true`.
 - **A custom `ExternalProvider` checks `iss` itself.** The flow refuses a
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.
