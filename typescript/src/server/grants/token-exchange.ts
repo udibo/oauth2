@@ -407,10 +407,10 @@ class TokenExchangeGrantClass<
     }
     record.subjectClientId = subject.client.id;
     record.exchangedFrom = await sha256Hash(subjectToken);
-    if (subject.user !== undefined) record.user = subject.user;
     if (subject.user === undefined) {
       throw new InvalidRequestError("invalid token exchange");
     }
+    record.user = subject.user;
     assertProofHolder(subject, binding);
 
     let actorToken: Token<App> | undefined;
@@ -452,7 +452,7 @@ class TokenExchangeGrantClass<
     );
     record.scope = scope;
 
-    let resource = requestedResource ?? subject.resource;
+    const resource = requestedResource ?? subject.resource;
     const resourcePolicy = this.resourcePolicy;
     if (resourcePolicy !== undefined) {
       if (
@@ -468,8 +468,6 @@ class TokenExchangeGrantClass<
       }
     } else if (requestedResource !== undefined) {
       throw new InvalidTargetError("invalid resource");
-    } else {
-      resource = subject.resource;
     }
 
     if (resource !== undefined) record.resource = resource;

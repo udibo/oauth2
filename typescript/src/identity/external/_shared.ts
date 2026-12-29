@@ -284,10 +284,8 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     claims: input.claims,
     issuers: [input.issuer],
     clientId: input.clientId,
-    ...(input.expectedNonce === undefined
-      ? {}
-      : { expectedNonce: input.expectedNonce }),
-    ...(input.azp === undefined ? {} : { azp: input.azp }),
+    expectedNonce: input.expectedNonce,
+    azp: input.azp,
     leewaySeconds: input.leewaySeconds ?? ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
     now: input.now,
   });

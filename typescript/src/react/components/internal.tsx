@@ -213,7 +213,6 @@ export function useFocusFirstError<V extends AuthFormValues>(
     const firstErrored = names.find((name) => Boolean(form.errors[name]));
     if (!firstErrored) return;
     const { id } = form.getFieldProps(firstErrored);
-    if (typeof document === "undefined") return;
     document.getElementById(id)?.focus();
   }, [form.status, form.submitCount, form.formError]);
 }

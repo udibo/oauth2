@@ -49,10 +49,7 @@ export interface OAuth2CallbackProps {
   fallback?: (error: OAuth2Error) => ReactNode;
 }
 
-const isBrowser = (): boolean => typeof window !== "undefined";
-
 const defaultNavigate = (returnTo: string): void => {
-  if (!isBrowser()) return;
   window.history.replaceState(null, "", returnTo);
 };
 
@@ -83,7 +80,6 @@ export function OAuth2Callback(props: OAuth2CallbackProps): ReactNode {
   onNavigateRef.current = onNavigate;
 
   useEffect(() => {
-    if (!isBrowser()) return;
     if (!(client instanceof DirectClient)) {
       setError(
         new ServerError(

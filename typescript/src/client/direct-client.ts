@@ -2794,10 +2794,6 @@ export class DirectClient implements OAuth2Client {
     return this.#refreshTokenStorage;
   }
 
-  #basicAuth(): string {
-    return encodeBasicAuth(this.#clientId, this.#clientSecret!.expose());
-  }
-
   #applyClientAuth(
     headers: Record<string, string>,
     body: URLSearchParams,
@@ -2806,7 +2802,10 @@ export class DirectClient implements OAuth2Client {
       body.set("client_id", this.#clientId);
       body.set("client_secret", this.#clientSecret!.expose());
     } else if (this.isConfidential) {
-      headers.Authorization = this.#basicAuth();
+      headers.Authorization = encodeBasicAuth(
+        this.#clientId,
+        this.#clientSecret!.expose(),
+      );
       body.delete("client_id");
     } else if (!body.has("client_id")) {
       body.set("client_id", this.#clientId);

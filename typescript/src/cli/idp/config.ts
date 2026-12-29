@@ -342,8 +342,12 @@ function string(value: unknown, path: string): string {
   return value;
 }
 
-function optionalString(value: unknown, path: string): string | undefined {
-  return value === undefined ? undefined : string(value, path);
+function optional<T>(
+  value: unknown,
+  path: string,
+  parse: (value: unknown, path: string) => T,
+): T | undefined {
+  return value === undefined ? undefined : parse(value, path);
 }
 
 function stringArray(value: unknown, path: string): string[] {
@@ -387,27 +391,21 @@ function parseUser(value: unknown, path: string): DevIdpUserConfig {
   rejectUnknown(source, path, USER_FIELDS);
   const username = string(source.username, `${path}.username`);
   return {
-    id: optionalString(source.id, `${path}.id`) ?? username,
+    id: optional(source.id, `${path}.id`, string) ?? username,
     username,
     password: string(source.password, `${path}.password`),
-    claims:
-      source.claims === undefined
-        ? {}
-        : record(source.claims, `${path}.claims`),
+    claims: optional(source.claims, `${path}.claims`, record) ?? {},
   };
 }
 
 function parseClient(value: unknown, path: string): DevIdpClientConfig {
   const source = record(value, path);
   rejectUnknown(source, path, CLIENT_FIELDS);
-  const grants =
-    source.grants === undefined
-      ? [...DEFAULT_CLIENT_GRANTS]
-      : stringArray(source.grants, `${path}.grants`);
+  const grants = optional(source.grants, `${path}.grants`, stringArray) ?? [
+    ...DEFAULT_CLIENT_GRANTS,
+  ];
   const redirectUris =
-    source.redirectUris === undefined
-      ? []
-      : stringArray(source.redirectUris, `${path}.redirectUris`);
+    optional(source.redirectUris, `${path}.redirectUris`, stringArray) ?? [];
   if (grants.includes("authorization_code") && redirectUris.length === 0) {
     fail(
       `${path}.redirectUris`,
@@ -416,13 +414,12 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
   }
   const id = string(source.id, `${path}.id`);
   const accessTokenFormat =
-    source.accessTokenFormat === undefined
-      ? "opaque"
-      : parseAccessTokenFormat(
-          source.accessTokenFormat,
-          `${path}.accessTokenFormat`,
-        );
-  const audience = optionalString(source.audience, `${path}.audience`);
+    optional(
+      source.accessTokenFormat,
+      `${path}.accessTokenFormat`,
+      parseAccessTokenFormat,
+    ) ?? "opaque";
+  const audience = optional(source.audience, `${path}.audience`, string);
   if (audience !== undefined && accessTokenFormat !== "jwt") {
     fail(
       `${path}.audience`,
@@ -440,7 +437,7 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
   }
   return {
     id,
-    secret: optionalString(source.secret, `${path}.secret`),
+    secret: optional(source.secret, `${path}.secret`, string),
     redirectUris,
     ...(source.postLogoutRedirectUris === undefined
       ? {}
@@ -451,7 +448,7 @@ function parseClient(value: unknown, path: string): DevIdpClientConfig {
           ),
         }),
     grants,
-    ownerUserId: optionalString(source.ownerUserId, `${path}.ownerUserId`),
+    ownerUserId: optional(source.ownerUserId, `${path}.ownerUserId`, string),
     accessTokenFormat,
     ...(accessTokenFormat === "jwt" ? { audience: audience ?? id } : {}),
     ...(source.idTokenSignedResponseAlg === undefined
@@ -563,17 +560,13 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
   const defaults = defaultDevIdpConfig();
 
   const users =
-    source.users === undefined
-      ? defaults.users
-      : array(source.users, "config.users").map((entry, index) =>
-          parseUser(entry, `users[${index}]`),
-        );
+    optional(source.users, "config.users", array)?.map((entry, index) =>
+      parseUser(entry, `users[${index}]`),
+    ) ?? defaults.users;
   const clients =
-    source.clients === undefined
-      ? defaults.clients
-      : array(source.clients, "config.clients").map((entry, index) =>
-          parseClient(entry, `clients[${index}]`),
-        );
+    optional(source.clients, "config.clients", array)?.map((entry, index) =>
+      parseClient(entry, `clients[${index}]`),
+    ) ?? defaults.clients;
 
   const seenUserIds = new Set<string>();
   for (const user of users) {
@@ -600,37 +593,35 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
   }
 
   return {
-    issuer: optionalString(source.issuer, "config.issuer"),
+    issuer: optional(source.issuer, "config.issuer", string),
     hostname:
-      optionalString(source.hostname, "config.hostname") ?? defaults.hostname,
+      optional(source.hostname, "config.hostname", string) ?? defaults.hostname,
     port:
-      source.port === undefined
-        ? defaults.port
-        : integer(source.port, "config.port", 0),
+      optional(source.port, "config.port", (value, path) =>
+        integer(value, path, 0),
+      ) ?? defaults.port,
     consent:
-      source.consent === undefined
-        ? defaults.consent
-        : parseConsent(source.consent, "config.consent"),
+      optional(source.consent, "config.consent", parseConsent) ??
+      defaults.consent,
     requirePKCE:
-      source.requirePKCE === undefined
-        ? defaults.requirePKCE
-        : boolean(source.requirePKCE, "config.requirePKCE"),
+      optional(source.requirePKCE, "config.requirePKCE", boolean) ??
+      defaults.requirePKCE,
     scopesSupported:
-      source.scopesSupported === undefined
-        ? defaults.scopesSupported
-        : stringArray(source.scopesSupported, "config.scopesSupported"),
+      optional(source.scopesSupported, "config.scopesSupported", stringArray) ??
+      defaults.scopesSupported,
     accessTokenLifetime:
-      source.accessTokenLifetime === undefined
-        ? defaults.accessTokenLifetime
-        : integer(source.accessTokenLifetime, "config.accessTokenLifetime", 1),
+      optional(
+        source.accessTokenLifetime,
+        "config.accessTokenLifetime",
+        (value, path) => integer(value, path, 1),
+      ) ?? defaults.accessTokenLifetime,
     grants:
-      source.grants === undefined
-        ? defaults.grants
-        : parseGrants(source.grants, "config.grants"),
-    signingKey:
-      source.signingKey === undefined
-        ? undefined
-        : parseSigningKey(source.signingKey, "config.signingKey"),
+      optional(source.grants, "config.grants", parseGrants) ?? defaults.grants,
+    signingKey: optional(
+      source.signingKey,
+      "config.signingKey",
+      parseSigningKey,
+    ),
     ...(source.signingAlgorithms === undefined
       ? {}
       : {
@@ -642,9 +633,8 @@ export function parseDevIdpConfig(value: unknown): DevIdpConfig {
     users,
     clients,
     corsOrigins:
-      source.corsOrigins === undefined
-        ? []
-        : parseCorsOrigins(source.corsOrigins, "config.corsOrigins"),
+      optional(source.corsOrigins, "config.corsOrigins", parseCorsOrigins) ??
+      [],
   };
 }
 

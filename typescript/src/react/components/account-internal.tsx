@@ -41,8 +41,7 @@ export function useAccountAction(): AccountActionRunner {
   const run = useCallback<AccountActionRunner["run"]>(async (key, action) => {
     if (runningRef.current) return;
     runningRef.current = true;
-    focusedAtStart.current =
-      typeof document === "undefined" ? null : document.activeElement;
+    focusedAtStart.current = document.activeElement;
     setPendingKey(key);
     setError(null);
     let message: string | null = null;
@@ -77,7 +76,6 @@ export function useFocusAfterRemoval(
   const handled = useRef(0);
   const watched = useRef<Element | null>(null);
   useEffect(() => {
-    if (typeof document === "undefined") return;
     if (runner.successCount !== handled.current) {
       handled.current = runner.successCount;
       const control = runner.focusedAtStart.current;

@@ -60,12 +60,8 @@ export function providerKeySet(options: ProviderKeySetOptions): IdTokenKeySet {
     source: { jwksUri: options.jwksUri },
     fetch: options.fetch,
     clock: options.clock,
-    ...(options.algorithms === undefined
-      ? {}
-      : { algorithms: options.algorithms }),
-    ...(options.requireKid === undefined
-      ? {}
-      : { requireKid: options.requireKid }),
+    algorithms: options.algorithms,
+    requireKid: options.requireKid,
     timeoutMs: PROVIDER_REQUEST_TIMEOUT_MS,
     readText: (res, what, maxBytes) =>
       readProviderText(res, provider, what, maxBytes),

@@ -176,11 +176,6 @@ class ExpressAuthorizationServerClass<
   App extends OAuth2Types<User>,
   Services extends AuthorizationServerServices<App> = UncheckedServices<App>,
 > extends AuthorizationServer<App, Services> {
-  /** Forwards `options` to the core {@linkcode AuthorizationServer}. */
-  constructor(options: AuthorizationServerOptions<App, Services>) {
-    super(options);
-  }
-
   /**
    * Returns an Express middleware that validates the bearer token against
    * this server's token service and stores the authenticated context on

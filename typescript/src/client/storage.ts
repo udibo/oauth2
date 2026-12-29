@@ -326,18 +326,15 @@ export interface StoredTokenBundle extends Omit<
  */
 export function storedTokenBundle(bundle: TokenBundle): StoredTokenBundle {
   rejectLegacyTime(bundle, "accessTokenExpiresAt", "Ms");
-  const { accessTokenExpiresAtMs, ...rest } = bundle;
-  const stored: StoredTokenBundle = {
+  const { accessToken, accessTokenExpiresAtMs, idToken, ...rest } = bundle;
+  return {
     ...rest,
     ...("accessTokenExpiresAtMs" in bundle
       ? { accessTokenExpiresAt: accessTokenExpiresAtMs }
       : {}),
-    accessToken: bundle.accessToken.expose(),
-    idToken: undefined,
+    accessToken: accessToken.expose(),
+    ...(idToken === undefined ? {} : { idToken: idToken.expose() }),
   };
-  if (bundle.idToken === undefined) delete stored.idToken;
-  else stored.idToken = bundle.idToken.expose();
-  return stored;
 }
 
 /**
@@ -358,18 +355,15 @@ export function storedTokenBundle(bundle: TokenBundle): StoredTokenBundle {
  * ```
  */
 export function restoreTokenBundle(stored: StoredTokenBundle): TokenBundle {
-  const { accessTokenExpiresAt, ...rest } = stored;
-  const bundle: TokenBundle = {
+  const { accessToken, accessTokenExpiresAt, idToken, ...rest } = stored;
+  return {
     ...rest,
     ...("accessTokenExpiresAt" in stored
       ? { accessTokenExpiresAtMs: accessTokenExpiresAt }
       : {}),
-    accessToken: new Secret(stored.accessToken),
-    idToken: undefined,
+    accessToken: new Secret(accessToken),
+    ...(idToken === undefined ? {} : { idToken: new Secret(idToken) }),
   };
-  if (stored.idToken === undefined) delete bundle.idToken;
-  else bundle.idToken = new Secret(stored.idToken);
-  return bundle;
 }
 
 /**
@@ -410,17 +404,16 @@ export function storedAuthRequestRecord(
 ): StoredAuthRequestRecord {
   rejectLegacyTime(record, "createdAt", "Ms");
   rejectLegacyTime(record, "maxAge");
-  const { createdAtMs, maxAgeSeconds, ...rest } = record;
-  const stored: StoredAuthRequestRecord = {
+  const { createdAtMs, maxAgeSeconds, replacesSession, ...rest } = record;
+  return {
     ...rest,
     createdAt: createdAtMs,
     ...("maxAgeSeconds" in record ? { maxAge: maxAgeSeconds } : {}),
     codeVerifier: record.codeVerifier.expose(),
-    replacesSession: undefined,
+    ...(replacesSession === undefined
+      ? {}
+      : { replacesSession: replacesSession.expose() }),
   };
-  if (record.replacesSession === undefined) delete stored.replacesSession;
-  else stored.replacesSession = record.replacesSession.expose();
-  return stored;
 }
 
 /**
@@ -447,15 +440,14 @@ export function storedAuthRequestRecord(
 export function restoreAuthRequestRecord(
   stored: StoredAuthRequestRecord,
 ): AuthRequestRecord {
-  const { createdAt, maxAge, ...rest } = stored;
-  const record: AuthRequestRecord = {
+  const { createdAt, maxAge, replacesSession, ...rest } = stored;
+  return {
     ...rest,
     createdAtMs: createdAt,
     ...("maxAge" in stored ? { maxAgeSeconds: maxAge } : {}),
     codeVerifier: new Secret(stored.codeVerifier),
-    replacesSession: undefined,
+    ...(replacesSession === undefined
+      ? {}
+      : { replacesSession: new Secret(replacesSession) }),
   };
-  if (stored.replacesSession === undefined) delete record.replacesSession;
-  else record.replacesSession = new Secret(stored.replacesSession);
-  return record;
 }

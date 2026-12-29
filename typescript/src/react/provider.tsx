@@ -72,8 +72,6 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 const RENEW_JITTER = 0.1;
 
-const isBrowser = (): boolean => typeof window !== "undefined";
-
 const EXPIRY_ROUNDING_MS = 1_000;
 
 interface ReportedExpiry {
@@ -220,7 +218,6 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
 
   useEffect(() => {
     if (initialState) return;
-    if (!isBrowser()) return;
     let cancelled = false;
     setState((prev) => ({ ...prev, isLoading: true }));
     client.getSession().then(
@@ -242,7 +239,6 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
   }, [client, initialState]);
 
   useEffect(() => {
-    if (!isBrowser()) return;
     if (!state.isAuthenticated || renewingClient.current !== client) {
       renewingClient.current = client;
       staleRenewals.current = 0;
@@ -325,7 +321,6 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
   }, [awaitsUserInfo, state.user, userInfo, identity]);
 
   useEffect(() => {
-    if (!isBrowser()) return;
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) setLogoutsInFlight(0);
     };

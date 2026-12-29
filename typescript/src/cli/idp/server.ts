@@ -150,7 +150,7 @@ interface DevIdpSession {
 function newSession(userId: string, signedInFor?: string): DevIdpSession {
   return {
     userId,
-    authTime: Math.floor(Date.now() / 1000),
+    authTime: nowSeconds(),
     ...(signedInFor === undefined ? {} : { signedInFor }),
   };
 }
@@ -164,7 +164,6 @@ interface DevIdpState {
   sessions: Map<string, DevIdpSession>;
   consents: Map<string, ConsentDecision>;
   formTokens: Map<string, FormToken>;
-  secrets: Map<string, Secret>;
 }
 
 function issueFormToken(state: DevIdpState, token: FormToken): string {
@@ -354,7 +353,6 @@ async function createState(
     },
   });
 
-  const secrets = new Map<string, Secret>();
   for (const user of config.users) {
     await userService.add(
       {
@@ -384,7 +382,6 @@ async function createState(
       client.secret,
       client.ownerUserId,
     );
-    if (client.secret) secrets.set(client.id, new Secret(client.secret));
   }
 
   return {
@@ -394,7 +391,6 @@ async function createState(
     sessions,
     consents: new Map(),
     formTokens: new Map(),
-    secrets,
   };
 }
 
@@ -615,8 +611,7 @@ function authenticateUserFor(
         authenticationContext: { auth_time: session.authTime },
         reauthenticated:
           session.signedInFor === returnTo &&
-          Math.floor(Date.now() / 1000) - session.authTime <=
-            REAUTHENTICATION_WINDOW_SECONDS,
+          nowSeconds() - session.authTime <= REAUTHENTICATION_WINDOW_SECONDS,
       };
       if (
         !authentication ||
@@ -888,16 +883,14 @@ async function handleAdminSession(
   }
   const sessionId = randomToken(16);
   state.sessions.set(sessionId, newSession(user.id));
-  return new Response(
-    JSON.stringify({
+  return Response.json(
+    {
       sessionId,
       cookie: SESSION_COOKIE,
       user: { id: user.id, username: user.username },
-    }),
+    },
     {
-      status: 200,
       headers: {
-        "content-type": "application/json",
         "cache-control": "no-store",
         "set-cookie": cookie(SESSION_COOKIE, sessionId),
       },
@@ -977,8 +970,8 @@ async function handleAdminTokens(
     client_id: client.id,
     code_verifier: verifier,
   });
-  const secret = state.secrets.get(client.id);
-  if (secret) form.set("client_secret", secret.expose());
+  const secret = config.clients.find(({ id }) => id === client.id)?.secret;
+  if (secret) form.set("client_secret", secret);
   return await state.server.handleTokenRequest(
     new Request(new URL("/token", origin), {
       method: "POST",
