@@ -1,5 +1,11 @@
 # Changes
 
+## [0.9.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.9.1) (2026-12-29)
+
+### Bug fixes
+
+- refresh the bundled Public Suffix List (#1920) (b40e4558)
+
 ## [0.9.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.9.0) (2026-12-27)
 
 ### Features
