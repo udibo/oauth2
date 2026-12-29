@@ -52,7 +52,7 @@ module Udibo
           "iss" => @issuer, "sub" => user ? user.id : client.id, "client_id" => client.id,
           "aud" => resource || @audience || client.id, "iat" => now, "exp" => expiry, "jti" => (@random || SecureRandom).uuid
         )
-        payload["scope"] = scope.to_s if scope&.any?
+        payload["scope"] = scope.to_s if scope
         payload["act"] = extensions["actor"] if extensions && extensions["actor"]
         if extensions && extensions["confirmation"]
           payload["cnf"] = { "jkt" => extensions.fetch("confirmation").fetch("jkt") }

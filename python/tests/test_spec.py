@@ -100,6 +100,8 @@ def test_scope_rules_are_known() -> None:
         "scope-vocabulary",  # enforced by the authorization server (#700)
         "scope-parse-errors",
         "scope-satisfaction",
+        "scope-empty-grant",  # replayed by the conformance scenarios
+        "scope-blank-parameter",  # replayed by the conformance scenarios
     }
 
 

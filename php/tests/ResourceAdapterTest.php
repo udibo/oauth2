@@ -163,6 +163,12 @@ final class ResourceAdapterTest extends TestCase
         unset($claims->scope);
         $claims->scp = ['a','b'];
         self::assertSame('a b', (string) TokenProjection::standard()->from('a', $claims, true)->scope);
+        $claims->scp = [];
+        self::assertSame([], TokenProjection::standard()->from('a', $claims, true)->scope?->tokens);
+        $claims->scope = '';
+        $claims->scp = ['admin'];
+        self::assertSame([], TokenProjection::standard()->from('a', $claims, true)->scope?->tokens);
+        unset($claims->scope);
         $claims->scp = [1];
         self::assertNull(TokenProjection::standard()->from('a', $claims, true));
     }

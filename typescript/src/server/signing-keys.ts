@@ -705,8 +705,7 @@ export function jwtTokenGenerator<App extends OAuth2Types<User>>(
       jti: crypto.randomUUID(),
     };
     delete payload.scp;
-    const scopeText = scope?.toString();
-    if (scopeText) payload.scope = scopeText;
+    if (scope) payload.scope = scope.toString();
     else delete payload.scope;
     if (extensions?.actor) payload.act = extensions.actor;
     else delete payload.act;

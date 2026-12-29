@@ -901,10 +901,8 @@ impl<T: OAuth2Types> TokenGenerator<T> for JwtTokenGenerator<T> {
         payload.insert("iat".into(), Value::from(now));
         payload.insert("exp".into(), Value::from(exp));
         payload.insert("jti".into(), Value::from(random_uuid()));
-        if let Some(scope) = request.scope.map(ToString::to_string)
-            && !scope.is_empty()
-        {
-            payload.insert("scope".into(), Value::from(scope));
+        if let Some(scope) = request.scope {
+            payload.insert("scope".into(), Value::from(scope.to_string()));
         }
         if let Some(actor) = &request.extensions.actor {
             payload.insert(

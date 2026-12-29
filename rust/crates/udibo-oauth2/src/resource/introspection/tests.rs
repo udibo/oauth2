@@ -204,7 +204,10 @@ fn has_no_user_or_scope_when_the_response_names_none() {
     let token = read(active(json!({}))).unwrap();
     assert!(token.user.is_none() && token.scope.is_none());
     assert!(token.access_token_expires_at.is_none());
-    assert!(read(active(json!({"scope": ""}))).unwrap().scope.is_none());
+    assert_eq!(
+        read(active(json!({"scope": ""}))).unwrap().scope,
+        Some("".parse().unwrap())
+    );
 
     let reader = IntrospectionTokenReader::<App, _, _>::new(
         Url::parse(ENDPOINT).unwrap(),

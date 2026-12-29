@@ -52,7 +52,7 @@ func ParseScope(value string) (Scope, error) {
 }
 
 func scopeParameter(form url.Values) (Scope, error) {
-	if !form.Has("scope") {
+	if form.Get("scope") == "" {
 		return Scope{}, nil
 	}
 	scope, err := ParseScope(form.Get("scope"))

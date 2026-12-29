@@ -69,7 +69,7 @@ func (g RefreshTokenGrant) Exchange(ctx context.Context, s ServerServices, c *Au
 		sub.Scope = old.Refresh.Scope
 	}
 	familyScope := sub.Scope
-	if r.Form.Has("scope") {
+	if r.Form.Get("scope") != "" {
 		subset, err := r.RequestedScope()
 		if err != nil {
 			return nil, err

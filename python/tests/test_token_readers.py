@@ -292,8 +292,9 @@ async def test_checks_the_typ_header(typ: object, types: tuple[str, ...], accept
         ({"scope": _DROP, "scp": ["read", "write"]}, Scope("read write")),
         ({"scope": _DROP, "scp": "read"}, Scope("read")),
         ({"scope": _DROP}, None),
-        ({"scope": ""}, None),
-        ({"scope": _DROP, "scp": []}, None),
+        ({"scope": "", "scp": ["admin"]}, Scope()),
+        ({"scope": _DROP, "scp": []}, Scope()),
+        ({"scope": _DROP, "scp": ""}, Scope()),
     ],
 )
 async def test_reads_the_scope(extra: dict[str, object], expected: Scope | None) -> None:
@@ -1078,6 +1079,13 @@ async def test_introspection_reads_dpop_actor_and_optional_fields() -> None:
     assert token.access_token_expires_at == datetime(1970, 1, 1, tzinfo=UTC)
     assert token.scope is None
     assert token.user is None
+
+
+async def test_introspection_keeps_an_empty_scope() -> None:
+    r, _ = introspection({**ACTIVE, "scope": ""})
+    token = await r.get_token("opaque")
+    assert token is not None
+    assert token.scope == Scope()
 
 
 async def test_introspection_without_exp_or_scope() -> None:

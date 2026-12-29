@@ -95,12 +95,6 @@ class JwtTokenGeneratorTest {
     Map<String, @Nullable Object> claims = verify(token, ES);
     assertEquals("app", claims.get("sub"));
     assertFalse(claims.containsKey("scope"));
-    Secret empty =
-        builder()
-            .build()
-            .generateAccessToken(
-                request(APP, null, Scope.EMPTY, null, null, AccessTokenExtensions.NONE));
-    assertFalse(verify(empty, ES).containsKey("scope"));
   }
 
   @Test

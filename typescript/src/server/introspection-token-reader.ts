@@ -320,7 +320,10 @@ export class IntrospectionTokenReader<
         data.exp !== undefined ? new Date(data.exp * 1000) : undefined,
       client,
       user,
-      scope: data.scope ? new Scope(data.scope) : undefined,
+      scope:
+        data.scope === undefined || data.scope === null
+          ? undefined
+          : new Scope(data.scope),
       claims: data,
     };
   }

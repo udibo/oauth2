@@ -72,7 +72,7 @@ module Udibo
         return if claims.key?("cnf") && !(thumbprint.is_a?(String) && !thumbprint.empty?)
 
         scope = claims["scope"]
-        if jwt && scope.to_s.empty?
+        if jwt && scope.nil?
           scp = claims["scp"]
           return if scp.is_a?(Array) && !scp.all?(String)
 
@@ -81,7 +81,7 @@ module Udibo
         return unless scope.nil? || scope.is_a?(String)
 
         begin
-          parsed = Scope.parse(scope) if scope && !scope.empty?
+          parsed = Scope.parse(scope) if scope
         rescue ArgumentError
           return
         end

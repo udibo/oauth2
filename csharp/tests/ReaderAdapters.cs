@@ -72,6 +72,16 @@ public sealed class ReaderAdapters
         Assert.Equal("thumbprint", mapped?.Confirmation?.Jkt);
     }
 
+    [Theory]
+    [InlineData("""{"client_id":"app","sub":"u","scope":"","scp":["admin"]}""")]
+    [InlineData("""{"client_id":"app","sub":"u","scp":[]}""")]
+    [InlineData("""{"client_id":"app","sub":"u","scp":""}""")]
+    public async Task EmptyScopeStaysEmptyAsync(string claims)
+    {
+        var token = await Mapping.MapAsync(new("credential"), JsonElement.Parse(claims), false, TestContext.Current.CancellationToken);
+        Assert.Equal("", token?.Scope?.ToString());
+    }
+
     [Fact]
     public async Task MalformedClaimsDoNotReachApplicationMappersAsync()
     {

@@ -407,7 +407,7 @@ module Udibo
       end
 
       def parse_scope(value)
-        return unless value
+        return if value.nil? || value.empty?
 
         scope = Scope.parse(value)
         reject!("invalid_scope") if @scopes && !Scope.satisfied?(granted: @scopes, required: scope)
@@ -614,7 +614,7 @@ module Udibo
         result = { "access_token" => token.access_token.expose, "token_type" => token.confirmation ? "DPoP" : "Bearer" }
         result["issued_token_type"] = ACCESS if token.exchanged_from
         result["expires_in"] = (token.access_token_expires_at - @clock.now).floor if token.access_token_expires_at
-        result["scope"] = token.scope.to_s if token.scope&.any?
+        result["scope"] = token.scope.to_s if token.scope
         result["refresh_token"] = token.refresh_token.expose if token.is_a?(RefreshToken)
         if @keys && !token.exchanged_from && token.user && token.scope&.include?("openid")
           # @type var registered: untyped
@@ -696,7 +696,7 @@ module Udibo
           fields = @extra_claims.call(token) if @extra_claims
           fields = fields.merge("active" => true, "client_id" => token.client.id, "iss" => @issuer,
                                 "sub" => token.user&.id, "exp" => expires&.to_i,
-                                "scope" => token.scope&.any? ? token.scope.to_s : nil,
+                                "scope" => token.scope&.to_s,
                                 "token_type" => if refresh
                                                   nil
                                                 else

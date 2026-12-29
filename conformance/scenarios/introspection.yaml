@@ -99,3 +99,28 @@ scenarios:
           basic: { username: web-app, password: web-app-secret }
           form: { token: "${refresh}", token_type_hint: refresh_token }
         expect: { status: 200, json: { active: true, token_type: { $absent: true } } }
+
+  - id: introspection.active.empty-scope-is-reported
+    title: A grant approved with no scope stays an empty scope in the token response and introspection (RFC 6749 §5.1)
+    seed:
+      clients:
+        - { id: web-app, secret: web-app-secret, grant_types: ["urn:ietf:params:oauth:grant-type:device_code"], token_endpoint_auth_method: client_secret_basic }
+    steps:
+      - request:
+          path: /device_authorization
+          basic: { username: web-app, password: web-app-secret }
+          form: { scope: read }
+        expect: { status: 200 }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: [], user: user-alice }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "${device_code}" }
+        expect: { status: 200, json: { scope: "" } }
+        capture: { token: json.access_token }
+      - request:
+          path: /introspect
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${token}" }
+        expect: { status: 200, json: { active: true, scope: "" } }

@@ -169,12 +169,12 @@ final readonly class Exchange
             }
             $type = $pair !== null ? null : ($token->confirmation === null ? 'Bearer' : 'DPoP');
             $out = ['active' => true,'iss' => $s->issuer,'client_id' => $token->client->registration()->id,'token_type' => $type,
-                'scope' => (string) $token->scope,'sub' => $token->user?->id(),'username' => $token->user?->username(),
+                'scope' => $token->scope === null ? null : (string) $token->scope,'sub' => $token->user?->id(),'username' => $token->user?->username(),
                 'exp' => $expiry?->getTimestamp(),'cnf' => $token->confirmation,'aud' => $token->resource,'act' => JwtTokenGenerator::actor($token->actor)];
             if ($s->introspectionClaims !== null) {
                 $out += (array) ($s->introspectionClaims)($token);
             }
-            return array_filter($out, static fn(mixed $field): bool => $field !== null && $field !== '');
+            return array_filter($out, static fn(mixed $field, string $name): bool => $field !== null && ($field !== '' || $name === 'scope'), ARRAY_FILTER_USE_BOTH);
         }) ?? $inactive;
     }
 
@@ -706,7 +706,7 @@ final readonly class Exchange
             }
             $user = $prior->token->user;
             $grantScope = $prior->refreshScope ?? $prior->token->scope;
-            $requested = isset($fields['scope']) ? $this->scope($fields['scope']) : $grantScope;
+            $requested = $this->scope($fields['scope'] ?? null) ?? $grantScope;
             if ($requested !== null && !$requested->satisfiedBy($grantScope)) {
                 throw new OAuth2Error(ErrorCode::InvalidScope);
             }
@@ -957,7 +957,7 @@ final readonly class Exchange
         if ($token->accessTokenExpiresAt !== null) {
             $response['expires_in'] = max(0, $token->accessTokenExpiresAt->getTimestamp() - $now);
         }
-        if ($token->scope !== null && $token->scope->tokens !== []) {
+        if ($token->scope !== null) {
             $response['scope'] = (string) $token->scope;
         }
         if ($prepared !== null) {

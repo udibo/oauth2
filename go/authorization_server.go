@@ -621,7 +621,7 @@ func (s *AuthorizationServer) handle(w http.ResponseWriter, r *http.Request, end
 		if tok.Confirmation != nil {
 			result["token_type"] = "DPoP"
 		}
-		if tok.Scope.Present() && tok.Scope.String() != "" {
+		if tok.Scope.Present() {
 			result["scope"] = tok.Scope.String()
 		}
 		if tok.ExpiresAt != nil {
@@ -735,7 +735,7 @@ func (s *AuthorizationServer) tokenStatus(ctx context.Context, client *Authentic
 			result["username"] = named.Username()
 		}
 	}
-	if tok.Scope.String() != "" {
+	if tok.Scope.Present() {
 		result["scope"] = tok.Scope.String()
 	}
 	if tok.Resource != "" {

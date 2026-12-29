@@ -548,7 +548,8 @@ class TokenExchangeGrantClass<
     const scopeText = body.get("scope");
     const requested =
       parseScope(typeof scopeText === "string" ? scopeText : undefined) ??
-      (subject.scope ? parseScope(subject.scope.toString()) : undefined);
+      subject.scope ??
+      undefined;
     const within = (scope: Scope | undefined): boolean =>
       !scope ||
       scope.size === 0 ||

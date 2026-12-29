@@ -672,16 +672,6 @@ mod jwt_token_generator {
     }
 
     #[test]
-    fn leaves_out_an_empty_scope() {
-        let generator = generator(StaticSigningKeyProvider::new([es256()]).unwrap());
-        let client = client("app");
-        let scope = Scope::default();
-        let mut request = AccessTokenRequest::new(&client);
-        request.scope = Some(&scope);
-        assert!(!decode(&issue(&generator, &request).unwrap(), 1).contains_key("scope"));
-    }
-
-    #[test]
     fn carries_the_actor_and_the_dpop_confirmation() {
         let generator = generator(StaticSigningKeyProvider::new([es256()]).unwrap());
         let client = client("app");

@@ -197,14 +197,14 @@ def _metadata_urls_for(issuer: str) -> tuple[str, ...]:
 
 def _scope_text_of(claims: Mapping[str, object]) -> str | None:
     scope, scp = claims.get("scope"), claims.get("scp")
-    if isinstance(scope, str) and scope:
+    if isinstance(scope, str):
         return scope
     if isinstance(scp, list):
         items = cast("list[object]", scp)
         if not all(isinstance(item, str) for item in items):
             raise ScopeSyntaxError
-        return " ".join(cast("list[str]", items)) or None
-    if isinstance(scp, str) and scp:
+        return " ".join(cast("list[str]", items))
+    if isinstance(scp, str):
         return scp
     return None
 

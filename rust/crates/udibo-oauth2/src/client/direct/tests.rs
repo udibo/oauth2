@@ -1027,6 +1027,18 @@ fn refresh_rotates_the_session_and_keeps_an_unrotated_refresh_token() {
 }
 
 #[test]
+fn a_refresh_that_withdraws_every_permission_stores_an_empty_scope() {
+    let setup = Setup::new();
+    let client = signed_in(&setup, 3600);
+    let mut body = token("access-1", None);
+    body["scope"] = json!("");
+    setup.http.json(TOKEN, 200, body);
+    block_on(client.refresh()).unwrap();
+    let stored = block_on(setup.tokens.get()).unwrap().unwrap();
+    assert_eq!(stored.scope.as_deref(), Some(""));
+}
+
+#[test]
 fn concurrent_refreshes_share_one_request() {
     let setup = Setup::new();
     let client = signed_in(&setup, 3600);

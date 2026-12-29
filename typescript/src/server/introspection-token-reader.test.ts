@@ -263,6 +263,29 @@ describe("IntrospectionTokenReader", () => {
     });
   });
 
+  it("keeps an empty scope", async () => {
+    const responses = new Map([
+      [
+        "empty-scope",
+        {
+          active: true,
+          token_type: "Bearer",
+          client_id: "my-client",
+          scope: "",
+        },
+      ],
+    ]);
+
+    await withMockServer(responses, async (baseUrl) => {
+      const reader = createReader({
+        introspectionEndpoint: `${baseUrl}/introspect`,
+      });
+      expect((await reader.getToken("empty-scope"))?.scope?.toString()).toBe(
+        "",
+      );
+    });
+  });
+
   it("should omit user when getUser is not provided", async () => {
     const responses = new Map([
       [
