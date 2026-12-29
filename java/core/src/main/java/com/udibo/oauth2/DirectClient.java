@@ -11,6 +11,7 @@ import com.udibo.oauth2.internal.Challenges;
 import com.udibo.oauth2.internal.Hosts;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jws;
+import com.udibo.oauth2.internal.Sha256;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -27,8 +28,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * An OAuth 2.0 client that talks to an authorization server directly from the application's server:
- * discovery, client credentials and introspection, with the code flow, refresh, revocation, the
- * device flow and DPoP following in the same class.
+ * discovery, client credentials, introspection, the code flow, refresh, revocation, the device flow
+ * and DPoP.
  *
  * <p>One client can serve many users: it holds configuration and the discovery cache, never a
  * user's tokens. Every endpoint must be HTTPS (or HTTP to a literal loopback address when {@link
@@ -595,8 +596,7 @@ public final class DirectClient {
       appendParam(query, "id_token_hint", idTokenHint.expose());
     }
     int cut = target.indexOf('?');
-    int hash = target.indexOf('#');
-    String base = target.substring(0, cut >= 0 ? cut : hash >= 0 ? hash : target.length());
+    String base = cut >= 0 ? target.substring(0, cut) : target;
     return base + "?" + query;
   }
 
@@ -841,14 +841,7 @@ public final class DirectClient {
     if (accessToken.isEmpty() || !(claims.get("at_hash") instanceof String atHash)) {
       return false;
     }
-    byte[] digest;
-    try {
-      digest =
-          java.security.MessageDigest.getInstance("SHA-256")
-              .digest(accessToken.expose().getBytes(StandardCharsets.US_ASCII));
-    } catch (java.security.NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+    byte[] digest = Sha256.digest(accessToken.expose().getBytes(StandardCharsets.US_ASCII));
     String expected =
         com.udibo.oauth2.crypto.Crypto.base64urlEncode(java.util.Arrays.copyOf(digest, 16));
     return com.udibo.oauth2.crypto.Crypto.timingSafeEqual(expected, atHash);
@@ -1269,14 +1262,7 @@ public final class DirectClient {
   }
 
   private static boolean names(String iss, String issuer, @Nullable String origin) {
-    return iss.equals(issuer) || (origin != null && iss.equals(issuerAtOrigin(issuer, origin)));
-  }
-
-  /** {@code issuer} with its origin replaced by {@code origin}, its path kept. */
-  static String issuerAtOrigin(String issuer, String origin) {
-    URI uri = URI.create(issuer);
-    String own = uri.getScheme() + "://" + uri.getRawAuthority();
-    return origin + issuer.substring(own.length());
+    return iss.equals(issuer) || (origin != null && iss.equals(withOrigin(issuer, origin)));
   }
 
   /** {@code url} with its origin replaced by {@code origin}, its path, query and fragment kept. */
@@ -1369,12 +1355,7 @@ public final class DirectClient {
       raw.write(bytes.length);
       raw.writeBytes(bytes);
     }
-    try {
-      return java.util.HexFormat.of()
-          .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()));
-    } catch (java.security.NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    return java.util.HexFormat.of().formatHex(Sha256.digest(raw.toByteArray()));
   }
 
   /**
@@ -1452,8 +1433,6 @@ public final class DirectClient {
     Map<String, @Nullable Object> claims;
     try {
       claims = idKeyReader().verifyJwt(raw);
-    } catch (UpstreamOAuth2Exception e) {
-      throw e;
     } catch (OAuth2Exception e) {
       throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
     }
@@ -2204,14 +2183,7 @@ public final class DirectClient {
 
   private static byte[] encodeForm(Map<String, String> form) {
     StringBuilder out = new StringBuilder();
-    for (Map.Entry<String, String> entry : form.entrySet()) {
-      if (out.length() > 0) {
-        out.append('&');
-      }
-      out.append(FormUrl.encode(entry.getKey()))
-          .append('=')
-          .append(FormUrl.encode(entry.getValue()));
-    }
+    form.forEach((name, value) -> appendParam(out, name, value));
     return out.toString().getBytes(StandardCharsets.US_ASCII);
   }
 

@@ -668,7 +668,7 @@ class CodeFlowTest {
         () -> client.refresh(Secret.of("rt"), null, VerifyIssuerOptions.atOrigin("ftp://x")));
     assertEquals(
         "https://preview.example/tenant",
-        DirectClient.issuerAtOrigin("https://as.example/tenant", "https://preview.example"));
+        DirectClient.withOrigin("https://as.example/tenant", "https://preview.example"));
     assertEquals(
         "https://preview.example:8443/a?b#c",
         DirectClient.withOrigin("https://as.example/a?b#c", "https://preview.example:8443"));
