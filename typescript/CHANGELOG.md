@@ -1,3 +1,16 @@
+## [0.138.0](https://github.com/udibo/oauth2/compare/0.137.1...0.138.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* keep server error messages private when expose is set (#1923)
+* check the callback issuer and token type in clients with fixed endpoints (#1922)
+
+### Bug Fixes
+
+* check the callback issuer and token type in clients with fixed endpoints ([#1922](https://github.com/udibo/oauth2/issues/1922)) ([3191f2b](https://github.com/udibo/oauth2/commit/3191f2b078f37183e71d38c3dda1f0c44faaefa2))
+* keep server error messages private when expose is set ([#1923](https://github.com/udibo/oauth2/issues/1923)) ([d9c6312](https://github.com/udibo/oauth2/commit/d9c6312acaba87e531314d1320b8bc487797d3fa))
+* **server:** refresh the bundled Public Suffix List ([#1920](https://github.com/udibo/oauth2/issues/1920)) ([b40e455](https://github.com/udibo/oauth2/commit/b40e45588b7b2dfb952c6c56dd40740e4ea8acdb)), closes [#1913](https://github.com/udibo/oauth2/issues/1913) [#1913](https://github.com/udibo/oauth2/issues/1913)
+
 ## [0.137.1](https://github.com/udibo/oauth2/compare/0.137.0...0.137.1) (2026-12-27)
 
 ### Bug Fixes
