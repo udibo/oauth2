@@ -33,7 +33,6 @@ from udibo.oauth2.client.events import (
     ErrorEvent,
     EventBus,
     LoggedOutEvent,
-    OAuth2ClientEvent,
     OAuth2ClientEventListener,
     Subscription,
 )
@@ -261,16 +260,9 @@ class BffClient:
         """Close the transport this client created."""
         await self.aclose()
 
-    # Events -------------------------------------------------------------------
-
     def subscribe(self, listener: OAuth2ClientEventListener, /) -> Subscription:
         """Call ``listener`` with each ``logged_out`` and ``error`` event until unsubscribed."""
         return self._events.subscribe(listener)
-
-    def _emit(self, event: OAuth2ClientEvent) -> None:
-        self._events.emit(event)
-
-    # URLs ---------------------------------------------------------------------
 
     def _url(self, path: str, return_to: str | None) -> str:
         url = f"{self._base}{path}"
@@ -318,7 +310,7 @@ class BffClient:
                     "session may still be live"
                 )
             )
-        self._emit(LoggedOutEvent(reason="user"))
+        self._events.emit(LoggedOutEvent(reason="user"))
         return LogoutRedirect(url=target.href)
 
     def login_continuation(self, return_to: str | None) -> str:
@@ -329,8 +321,6 @@ class BffClient:
             login_path=f"{self._base}{self._endpoints.login}",
             default_return_to="/",
         )
-
-    # Cookies ------------------------------------------------------------------
 
     def _cookie_jar(self) -> CookieJar:
         # Built on first use: aiohttp's jar needs the running loop.
@@ -378,8 +368,6 @@ class BffClient:
         self._store_cookies(request.url, response)
         return response
 
-    # Session ------------------------------------------------------------------
-
     async def get_session(self) -> SessionState:
         """Probe the BFF's session route; never raises.
 
@@ -404,7 +392,7 @@ class BffClient:
             return await self._read_session()
         except Exception as error:  # noqa: BLE001 - the probe never raises
             if not quiet:
-                self._emit(ErrorEvent(error))
+                self._events.emit(ErrorEvent(error))
             return SIGNED_OUT
 
     async def _read_session(self) -> SessionState:
@@ -459,8 +447,6 @@ class BffClient:
         url = parse_url(value)
         return url is not None and url.origin == self._origin and _origin_url_ok(url, value)
 
-    # Requests -----------------------------------------------------------------
-
     async def fetch(self, request: Request, /, *, limits: HttpLimits | None = None) -> Response:
         """Send ``request`` to the BFF with the session cookie and the CSRF header.
 
@@ -507,7 +493,7 @@ class BffClient:
         )
         response = await self._send(sent, "BFF", limits)
         if response.status == 401:
-            self._emit(LoggedOutEvent(reason="session_expired"))
+            self._events.emit(LoggedOutEvent(reason="session_expired"))
         return response
 
 

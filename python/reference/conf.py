@@ -91,10 +91,6 @@ def _attribute_docs() -> dict[tuple[str, int], list[str]]:
     return found
 
 
-def _is_callable_api(value: object) -> bool:
-    return inspect.isfunction(value) or inspect.iscoroutinefunction(value)
-
-
 def _data(
     target: str, export: str, value: object, docs: dict[tuple[str, int], list[str]]
 ) -> list[str]:
@@ -133,7 +129,7 @@ def write_pages() -> list[str]:
             target = f"{name}.{export}"
             if inspect.isclass(value):
                 lines += [f".. autoclass:: {target}", "   :members:", "   :undoc-members:"]
-            elif _is_callable_api(value):
+            elif inspect.isfunction(value):
                 lines += [f".. autofunction:: {target}"]
             else:
                 lines += _data(target, export, value, docs)

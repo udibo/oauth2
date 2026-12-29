@@ -18,6 +18,7 @@ from udibo.oauth2._crypto.jose import (
     public_key_from_jwk,
     verify_signature,
 )
+from udibo.oauth2._duration import check_timeout
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, epoch_milliseconds, is_jwt_expired
 from udibo.oauth2.defaults import (
@@ -43,7 +44,6 @@ from udibo.oauth2.server._fetch import (
     ClosingReader,
     OwnedTransport,
     check_max_bytes,
-    check_timeout,
     fetch_json,
 )
 from udibo.oauth2.text import utf8_decode

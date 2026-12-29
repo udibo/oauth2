@@ -66,7 +66,8 @@ def _adding_cookies(send: Send, set_cookie_headers: tuple[str, ...], *starts: st
     return sending
 
 
-def _with_cookies(response: Response, set_cookie_headers: tuple[str, ...]) -> Response:
+def with_cookies(response: Response, set_cookie_headers: tuple[str, ...]) -> Response:
+    """``response`` with ``set_cookie_headers`` added."""
     return Response(
         status=response.status,
         headers=(*response.headers, *(("set-cookie", value) for value in set_cookie_headers)),
@@ -74,7 +75,7 @@ def _with_cookies(response: Response, set_cookie_headers: tuple[str, ...]) -> Re
     )
 
 
-_INTERNAL_ERROR: Final = Response(
+INTERNAL_ERROR: Final = Response(
     status=500,
     headers=(("content-type", "text/plain;charset=UTF-8"),),
     body=b"internal error",
@@ -83,7 +84,7 @@ _INTERNAL_ERROR: Final = Response(
 
 async def _answer_too_large(send: Send, error: SessionCookieTooLargeError) -> None:
     """Answer ``500`` clearing the session cookie, so the browser stops sending it."""
-    await send_asgi_response(send, _with_cookies(_INTERNAL_ERROR, error.set_cookie_headers))
+    await send_asgi_response(send, with_cookies(INTERNAL_ERROR, error.set_cookie_headers))
 
 
 def _with_headers(scope: Scope, request: Request) -> Scope:
@@ -119,7 +120,7 @@ class AttachTokenMiddleware:
             await _answer_too_large(send, error)
             raise
         if isinstance(outcome, Response):
-            await send_asgi_response(send, _with_cookies(outcome, set_cookie_headers))
+            await send_asgi_response(send, with_cookies(outcome, set_cookie_headers))
             return
         if outcome is not request:
             scope = _with_headers(scope, outcome)
@@ -163,7 +164,7 @@ class ProtectMiddleware:
             raise
         if outcome.refusal is not None:
             await send_asgi_response(
-                send, _with_cookies(outcome.refusal, outcome.set_cookie_headers)
+                send, with_cookies(outcome.refusal, outcome.set_cookie_headers)
             )
             return
         scope[ASGI_CONTEXT_KEY] = outcome.context
@@ -188,7 +189,7 @@ class ProtectMiddleware:
             raise
         if outcome.refusal is not None:
             await _refuse_websocket(
-                scope, send, _with_cookies(outcome.refusal, outcome.set_cookie_headers)
+                scope, send, with_cookies(outcome.refusal, outcome.set_cookie_headers)
             )
             return
         scope[ASGI_CONTEXT_KEY] = outcome.context

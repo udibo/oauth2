@@ -28,11 +28,6 @@ class _Invalid(Exception):  # noqa: N818 - control flow inside this module
     pass
 
 
-def epoch_ms(moment: datetime) -> int:
-    """Return ``moment`` as whole epoch milliseconds."""
-    return epoch_milliseconds(moment)
-
-
 def _whole(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise _Invalid
@@ -124,7 +119,7 @@ def session_to_json(data: SessionData) -> dict[str, object]:
     """Return ``data`` as the sealed session JSON."""
     tokens: dict[str, object] = {"accessToken": data.tokens.access_token.expose()}
     if data.tokens.access_token_expires_at is not None:
-        tokens["accessTokenExpiresAt"] = epoch_ms(data.tokens.access_token_expires_at)
+        tokens["accessTokenExpiresAt"] = epoch_milliseconds(data.tokens.access_token_expires_at)
     if data.tokens.scope is not None:
         tokens["scope"] = data.tokens.scope
     tokens["tokenType"] = data.tokens.token_type
@@ -141,8 +136,8 @@ def session_to_json(data: SessionData) -> dict[str, object]:
         session["sub"] = data.sub
     if data.iss is not None:
         session["iss"] = data.iss
-    session["createdAt"] = epoch_ms(data.created_at)
-    session["updatedAt"] = epoch_ms(data.updated_at)
+    session["createdAt"] = epoch_milliseconds(data.created_at)
+    session["updatedAt"] = epoch_milliseconds(data.updated_at)
     return session
 
 
@@ -192,7 +187,7 @@ def record_to_json(record: AuthRequestRecord) -> dict[str, object]:
     data["scopeForwarded"] = record.scope_forwarded
     if record.replaces_session is not None:
         data["replacesSession"] = record.replaces_session.expose()
-    data["createdAt"] = epoch_ms(record.created_at)
+    data["createdAt"] = epoch_milliseconds(record.created_at)
     return data
 
 

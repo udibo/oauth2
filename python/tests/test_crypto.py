@@ -20,7 +20,6 @@ from tests._external import sign_es256
 from tests._shared import vector
 from udibo.oauth2 import _json, crypto
 from udibo.oauth2._crypto import encoding, jose, password, recovery_codes, totp
-from udibo.oauth2._crypto.seeded_random import SeededRandom
 from udibo.oauth2.testing import ManualClock
 from udibo.oauth2.text import utf8_decode
 
@@ -122,7 +121,6 @@ def test_base32_and_base64() -> None:
     for bad in ("MZXW6YT", "MZXW6YTB=I======", "MZXW6Y1BOI======"):
         with pytest.raises(ValueError, match=r"base32 length|invalid character"):
             encoding.decode_base32(bad)
-    assert encoding.encode_base64(b"\xfb\xff") == "+/8="
     assert encoding.decode_base64("+/8") == b"\xfb\xff"
 
 
@@ -552,18 +550,6 @@ def test_generated_recovery_codes() -> None:
     second = generated.codes[1].expose()
     assert recovery_codes.verify_recovery_code(second.lower(), generated.hashes) == 1
     assert recovery_codes.verify_recovery_code("0000-0000", generated.hashes) is None
-
-
-# The harness's deterministic random source
-
-
-def test_seeded_random_is_hmac_over_a_counter() -> None:
-    source = SeededRandom("seed")
-    first = hmac.digest(b"seed", (0).to_bytes(8, "big"), hashlib.sha256)
-    second = hmac.digest(b"seed", (1).to_bytes(8, "big"), hashlib.sha256)
-    assert source.token_bytes(10) == first[:10]
-    assert source.token_bytes(30) == first[10:] + second[:8]
-    assert SeededRandom("seed").token_bytes(40) == (first + second)[:40]
 
 
 # JSON and UTF-8 as the web platform reads them

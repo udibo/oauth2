@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import Final, Protocol
 
 from udibo.oauth2._crypto.encoding import decode_base64, encode_hex
-from udibo.oauth2.text import TEXT_WHITESPACE, utf8_encode
+from udibo.oauth2.text import trim_text, utf8_encode
 
 DEFAULT_PBKDF2_ITERATIONS: Final = 600_000
 LEGACY_PBKDF2_ITERATIONS: Final = 100_000
@@ -102,12 +102,7 @@ _JS_RADIX: Final = {
 
 def js_number(text: str) -> float:
     """Convert a string to a number as JavaScript's ``Number(text)`` does, else ``NaN``."""
-    start, end = 0, len(text)
-    while start < end and text[start] in TEXT_WHITESPACE:
-        start += 1
-    while end > start and text[end - 1] in TEXT_WHITESPACE:
-        end -= 1
-    trimmed = text[start:end]
+    trimmed = trim_text(text)
     if not trimmed:
         return 0.0
     prefix = _JS_RADIX.get(trimmed[:2].lower())

@@ -33,7 +33,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, cast
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 from ada_url import URLSearchParams
 from aiohttp import StreamReader, web
@@ -41,6 +41,7 @@ from aiohttp import StreamReader, web
 from udibo.oauth2 import _json
 from udibo.oauth2._crypto.jose import SigningKey
 from udibo.oauth2._url import parse_url
+from udibo.oauth2.bff.cookies import CookieJar
 from udibo.oauth2.cli._idp._claims import claims_for_scope, claims_supported_by
 from udibo.oauth2.cli._idp._config import (
     DevIdpConfig,
@@ -403,14 +404,7 @@ _URI_COMPONENT_SAFE: Final = "-_.!~*'()"
 
 
 def _read_cookie(request: Request, name: str) -> str | None:
-    header = request.header("cookie")
-    if not header:
-        return None
-    for entry in header.split(";"):
-        key, separator, value = entry.partition("=")
-        if separator and key.strip() == name:
-            return unquote(value.strip())
-    return None
+    return CookieJar.from_request(request).get(name)
 
 
 def _cookie(name: str, value: str, *, max_age: int | None = None, path: str = "/") -> str:

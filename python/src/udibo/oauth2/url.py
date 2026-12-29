@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import re
 from typing import Final
-from urllib.parse import quote
 
-from udibo.oauth2._url import parse_url
+from udibo.oauth2._url import encode_uri_component, parse_url
 from udibo.oauth2.text import utf16_length
 
 __all__ = ["DEFAULT_MAX_RETURN_TO_LENGTH", "login_continuation", "safe_return_to"]
@@ -18,10 +17,6 @@ _SURROGATE: Final = re.compile("[\ud800-\udfff]")
 
 DEFAULT_MAX_RETURN_TO_LENGTH: Final = 2048
 """``safe_return_to``'s default ``max_length``, in UTF-16 code units."""
-
-
-def _encode_uri_component(value: str) -> str:
-    return quote(value, safe="!'()*-._~")
 
 
 def safe_return_to(
@@ -106,4 +101,4 @@ def login_continuation(
     safe = safe_return_to(return_to, default_return_to, max_length=max_return_to_length)
     if authorize_endpoint and _path_of(safe) == _path_of(authorize_endpoint):
         return safe
-    return f"{login_path}?return_to={_encode_uri_component(safe)}"
+    return f"{login_path}?return_to={encode_uri_component(safe)}"

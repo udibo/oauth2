@@ -18,8 +18,7 @@ from typing import Any, Final, Literal, TypeAlias, cast, overload
 from ada_url import URL, URLSearchParams
 
 from udibo.oauth2 import _json
-from udibo.oauth2._crypto.encoding import decode_base64url
-from udibo.oauth2._url import parse_url
+from udibo.oauth2._url import encode_uri_component, parse_url
 from udibo.oauth2.asgi import ASGIApp, AsgiApp, AsgiMiddleware
 from udibo.oauth2.bff._cookie_names import (
     delete_cookie,
@@ -41,7 +40,7 @@ from udibo.oauth2.bff._proxy import (
 )
 from udibo.oauth2.bff._rotated import RotatedCookies
 from udibo.oauth2.bff.auth_request_store import AuthRequestStorageFactory
-from udibo.oauth2.bff.cookies import CookieJar, SameSite
+from udibo.oauth2.bff.cookies import MAX_COOKIE_AGE, CookieJar, SameSite
 from udibo.oauth2.bff.options import (
     DEFAULT_LOGIN_STATE_TTL,
     DEFAULT_REFRESH_SKEW,
@@ -60,6 +59,7 @@ from udibo.oauth2.bff.options import (
 from udibo.oauth2.bff.proxy import DEFAULT_PROXY_LIMITS, DEFAULT_PROXY_MAX_REQUEST_BYTES, BffProxy
 from udibo.oauth2.bff.session_store import (
     DEFAULT_SESSION_MAX_AGE,
+    BackchannelLogoutStore,
     EncryptedCookieSessionStore,
     RefreshLease,
     SessionData,
@@ -71,6 +71,7 @@ from udibo.oauth2.bff.session_store import (
 from udibo.oauth2.client._checks import (
     CLIENT_OWNED_AUTHORIZE_PARAMS,
     authorize_param_name_refusal,
+    decode_jwt_payload,
     is_issuer_refusal,
 )
 from udibo.oauth2.client.base import SessionState, UserInfoClaims
@@ -113,7 +114,6 @@ _LOGIN_STATE_SEPARATOR: Final = "."
 _LOGIN_STATE_SESSION_PREFIX: Final = "s"
 _MAX_RECORDED_SESSION_ID_LENGTH: Final = 512
 _MAX_SESSION_COOKIE_NAME_VALUE_BYTES: Final = 3900
-_MAX_COOKIE_AGE: Final = timedelta(days=400)
 _AUTH_TIME_LEEWAY_SECONDS: Final = 60
 _MAX_AGE_ZERO_WINDOW_SECONDS: Final = 600
 _BFF_RESERVED_AUTHORIZE_PARAMS: Final = ("response_mode",)
@@ -146,9 +146,6 @@ _AUTHORIZATION_REFUSED: Final = "the authorization server refused the sign-in"
 _SESSION_CONSEQUENCE: Final = "the session would silently never persist"
 _LOGIN_STATE_CONSEQUENCE: Final = "every sign-in would fail at the callback"
 _DIGITS: Final = re.compile(r"[0-9]+")
-_UNRESERVED: Final = frozenset(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
-)
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 _MAX_ROTATED_COOKIE_HOPS: Final = 4
 # JavaScript's \s within Latin-1, as TypeScript's /^bearer\s+\S/i reads it. Header values
@@ -166,10 +163,6 @@ OnCallbackError = Callable[[Request, BffCallbackError], "Awaitable[Response] | R
 ResolveOrigin = Callable[[Request], "str | None"]
 
 
-def _encoded_length(value: str) -> int:
-    return sum(1 if char in _UNRESERVED else 3 * len(char.encode("utf-8")) for char in value)
-
-
 def _is_positive_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
@@ -183,7 +176,7 @@ def _bounded(value: timedelta, name: str) -> timedelta:
         raise TypeError(f"{name} must be a timedelta")
     if value <= timedelta(0):
         raise ValueError(f"{name} must be positive, got {value}.")
-    if value > _MAX_COOKIE_AGE:
+    if value > MAX_COOKIE_AGE:
         raise ValueError(
             f"{name} must not exceed 400 days, got {value}. Browsers cap cookie lifetimes "
             "there, so a larger value would fail when the cookie is written, not here."
@@ -315,16 +308,9 @@ _TEMPORARILY_UNAVAILABLE: Final = _token_error(
 
 def _logout_token_replay_key(token: str) -> tuple[str, datetime] | None:
     """The verified logout replay key and deadline including clock tolerance."""
-    parts = token.split(".")
-    try:
-        claims = (
-            _json.loads(decode_base64url(parts[1]).decode("utf-8")) if len(parts) == 3 else None
-        )
-    except (ValueError, UnicodeDecodeError):
-        claims = None
-    if not isinstance(claims, dict):
+    members = decode_jwt_payload(token)
+    if members is None:
         return None
-    members = cast("dict[str, object]", claims)
     jti = members.get("jti")
     exp = members.get("exp")
     if (
@@ -804,13 +790,8 @@ class Bff:
                 "EncryptedCookieAuthRequestStorage, MemoryAuthRequestStorageFactory, or a "
                 "factory over storage every instance shares."
             )
-        for name, method in (
-            ("create", "create"),
-            ("read", "read"),
-            ("update", "update"),
-            ("destroy", "destroy"),
-        ):
-            if not callable(getattr(session_store, method, None)):
+        for name in ("create", "read", "update", "destroy"):
+            if not callable(getattr(session_store, name, None)):
                 raise TypeError(f"Bff session_store must implement {name}()")
         _check_option_types(
             cookie=(cookie, BffCookieOptions),
@@ -1468,8 +1449,6 @@ class Bff:
             and not self._csrf_header_ok(request)
         )
 
-    # -- refresh ---------------------------------------------------------------------
-
     async def _resolve_session_entry(self, request: Request, jar: CookieJar) -> _Resolution:
         cookie_value = jar.get(self._cookie_name)
         if not cookie_value:
@@ -1671,8 +1650,6 @@ class Bff:
         )
         self._write_login_state(jar, login_state)
 
-    # -- shared helpers --------------------------------------------------------------
-
     def _safe_return_to(self, value: str | None) -> str:
         return safe_return_to(value, self._default_return_to, max_length=self._max_return_to_length)
 
@@ -1764,7 +1741,7 @@ class Bff:
         delete_cookie(jar, self._cookie_name, self._cookie_attributes)
 
     def _session_cookie_too_large(self, cookie_value: str) -> SessionCookieTooLargeError | None:
-        size = len(self._cookie_name) + 1 + _encoded_length(cookie_value)
+        size = len(self._cookie_name) + 1 + len(encode_uri_component(cookie_value))
         if size > _MAX_SESSION_COOKIE_NAME_VALUE_BYTES:
             return SessionCookieTooLargeError(size, _MAX_SESSION_COOKIE_NAME_VALUE_BYTES)
         return None
@@ -1833,8 +1810,6 @@ class Bff:
             session_expires_in=expires_in,
             logout_url=self._paths.logout,
         )
-
-    # -- routes ----------------------------------------------------------------------
 
     async def _login(self, request: Request, jar: CookieJar) -> Response:
         query = _query(request)
@@ -2142,10 +2117,7 @@ class Bff:
         ):
             response = _refused("invalid_request", "invalid logout_token")
             return replace(response, headers=response.headers + no_store)
-        store = self._store
-        if not supports_backchannel_logout(store):
-            response = _refused("not_supported", "the session store cannot end sessions by logout")
-            return replace(response, headers=response.headers + no_store)
+        store = cast("BackchannelLogoutStore", self._store)
         refused = (
             None
             if options.replay_store is None

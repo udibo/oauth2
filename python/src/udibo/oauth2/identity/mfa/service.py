@@ -8,14 +8,13 @@ and the policy for when a second factor is required.
 from __future__ import annotations
 
 import enum
-import logging
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final, TypeAlias
 
 from udibo.oauth2._crypto.totp import validate_totp_params
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
-from udibo.oauth2.identity._enforce import enforce_rate_limit
+from udibo.oauth2.identity._enforce import enforce_rate_limit, reset_rate_limit
 from udibo.oauth2.identity.errors import IdentityError, IdentityErrorCode
 from udibo.oauth2.identity.events import (
     IdentityEvent,
@@ -64,7 +63,6 @@ __all__ = [
     "MfaVerifyFailureReason",
 ]
 
-_LOGGER: Final = logging.getLogger("udibo.oauth2.identity")
 _MISSING_STORE: Final = (
     "MfaService requires store. Pass an MfaStore every instance shares, or "
     "MemoryMfaStore for a single process, tests and local development."
@@ -196,14 +194,6 @@ def _has_secret(value: Secret | None) -> bool:
     return value is not None and not value.is_empty
 
 
-@dataclass(frozen=True, slots=True)
-class _Settings:
-    totp: MfaTotpOptions
-    recovery_code_count: int
-    enforce: bool
-    on_event: IdentityEventHook | None = None
-
-
 class MfaService:
     """TOTP enrollment, second-factor checks and recovery codes over an :class:`MfaStore`.
 
@@ -234,7 +224,15 @@ class MfaService:
 
     """
 
-    __slots__ = ("_clock", "_rate_limiter", "_settings", "_store")
+    __slots__ = (
+        "_clock",
+        "_enforce",
+        "_on_event",
+        "_rate_limiter",
+        "_recovery_code_count",
+        "_store",
+        "_totp",
+    )
 
     def __init__(
         self,
@@ -278,12 +276,10 @@ class MfaService:
         ):
             raise ValueError("recovery_code_count must be a positive integer")
         self._store = store
-        self._settings = _Settings(
-            totp=MfaTotpOptions() if totp is None else totp,
-            recovery_code_count=recovery_code_count,
-            enforce=ProtectionMode(protection_mode) is ProtectionMode.ENFORCE,
-            on_event=on_event,
-        )
+        self._totp = MfaTotpOptions() if totp is None else totp
+        self._recovery_code_count = recovery_code_count
+        self._enforce = ProtectionMode(protection_mode) is ProtectionMode.ENFORCE
+        self._on_event = on_event
         self._rate_limiter: RateLimiter = (
             DefaultRateLimiter(store=MemoryRateLimitStore(), clock=clock)
             if rate_limiter is None
@@ -308,7 +304,7 @@ class MfaService:
 
         """
         self._refuse_enrolled(await self._store.get_totp(user_id))
-        totp = self._settings.totp
+        totp = self._totp
         base32 = generate_totp_secret().base32
         uri = build_otpauth_uri(
             secret=base32,
@@ -436,7 +432,7 @@ class MfaService:
         return codes
 
     def _verify_totp(self, secret: Secret, code: str) -> int | None:
-        totp = self._settings.totp
+        totp = self._totp
         match = verify_totp_code(
             secret,
             code,
@@ -485,7 +481,7 @@ class MfaService:
             )
 
     async def _issue_recovery_codes(self, user_id: str) -> tuple[Secret, ...]:
-        generated = generate_recovery_codes(count=self._settings.recovery_code_count)
+        generated = generate_recovery_codes(count=self._recovery_code_count)
         await self._store.set_recovery_hashes(user_id, generated.hashes)
         return generated.codes
 
@@ -499,19 +495,13 @@ class MfaService:
             self._rate_limiter,
             f"mfa:verify:{user_id}",
             message="too many MFA attempts",
-            enforce=self._settings.enforce,
+            enforce=self._enforce,
             event=event,
             emit=self._emit,
         )
 
     async def _reset_throttle(self, user_id: str) -> None:
-        try:
-            await self._rate_limiter.reset(f"mfa:verify:{user_id}")
-        except Exception as error:  # noqa: BLE001 - the code is already spent
-            _LOGGER.error(  # noqa: TRY400 - the backend's traceback adds nothing
-                "MFA rate-limit reset failed; the window stays filled until it lapses: %s",
-                error,
-            )
+        await reset_rate_limit(self._rate_limiter, f"mfa:verify:{user_id}", flow="MFA")
 
     async def _failed(self, user_id: str, reason: MfaVerifyFailureReason) -> MfaRejected:
         replayed = reason is MfaVerifyFailureReason.REPLAYED
@@ -521,4 +511,4 @@ class MfaService:
         return MfaRejected(reason)
 
     async def _emit(self, event: IdentityEvent) -> None:
-        await dispatch_identity_event(self._settings.on_event, "mfa", event)
+        await dispatch_identity_event(self._on_event, "mfa", event)

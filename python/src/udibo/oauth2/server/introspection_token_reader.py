@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final, Generic, cast
 from urllib.parse import urlencode
 
+from udibo.oauth2._duration import check_timeout
 from udibo.oauth2.basic_auth import encode_basic_auth
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.defaults import DEFAULT_MAX_RESPONSE_BYTES
@@ -39,7 +40,6 @@ from udibo.oauth2.server._fetch import (
     ClosingReader,
     OwnedTransport,
     check_max_bytes,
-    check_timeout,
     fetch_json,
 )
 from udibo.oauth2.text import utf8_encode

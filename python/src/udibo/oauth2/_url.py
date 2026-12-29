@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import re
 from typing import Final
+from urllib.parse import quote
 
 from ada_url import URL
 
-__all__ = ["URL", "decode_uri_component", "parse_url"]
+__all__ = ["URL", "decode_uri_component", "encode_uri_component", "parse_url"]
 
 _HEX: Final = frozenset("0123456789abcdefABCDEF")
 _LONE_SURROGATE: Final = re.compile("[\ud800-\udfff]")
@@ -66,6 +67,11 @@ def parse_url(value: str, base: str | None = None) -> URL | None:
     ):
         return None
     return url
+
+
+def encode_uri_component(value: str) -> str:
+    """Encode as JavaScript's ``encodeURIComponent``; a lone surrogate raises ``UnicodeError``."""
+    return quote(value, safe="!'()*-._~")
 
 
 def decode_uri_component(value: str) -> str | None:

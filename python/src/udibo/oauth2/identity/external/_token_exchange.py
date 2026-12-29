@@ -96,7 +96,6 @@ async def run_token_exchange(
     required_field: str,
     http_error_hint: str,
     token_error_hint: Callable[[str | None], str],
-    timeout: float | None = None,  # noqa: ASYNC109 - passed to send_to_provider
 ) -> TokenExchangeResult:
     """Post the code and return a token response object carrying ``required_field``.
 
@@ -125,7 +124,6 @@ async def run_token_exchange(
         request,
         provider=provider,
         source=f"the {display_name} token endpoint",
-        timeout=timeout,
     )
     if 300 <= response.status < 400:
         raise fail(

@@ -16,12 +16,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import math
-import os
-import signal
-import threading
 import uuid
 from collections.abc import Awaitable, Callable, MutableMapping
 from dataclasses import dataclass, field, replace
@@ -29,7 +25,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urlencode
 
-from _frameworks import Framework, WsgiApp, django_app, run_wsgi
+from _frameworks import Framework, WsgiApp, django_app, run_asgi, run_wsgi
+from _harness import DEFAULT_CLOCK_SECONDS, as_int, move_clock, serve_app
 from aiohttp import web
 
 from udibo.oauth2 import (
@@ -41,7 +38,7 @@ from udibo.oauth2 import (
     Scope,
     User,
 )
-from udibo.oauth2.asgi import Message, Receive, Send
+from udibo.oauth2.asgi import Receive, Send
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.server import (
     ASGI_CONTEXT_KEY,
@@ -82,9 +79,6 @@ from udibo.oauth2.testing import (
     MemoryTokenStore,
     MemoryUserService,
 )
-
-DEFAULT_CLOCK_SECONDS = 1767225600
-"""The seed's default ``clock``, 2026-01-01T00:00:00Z, per ``conformance/HARNESS.md``."""
 
 DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 SUPPORTED_OPTIONS = frozenset(
@@ -182,8 +176,8 @@ class Fault:
         """Whether this call fails; counts down ``times`` when set."""
         call = self.calls
         self.calls += 1
-        after = _as_int(self.spec.get("after")) or 0
-        times = _as_int(self.spec.get("times"))
+        after = as_int(self.spec.get("after")) or 0
+        times = as_int(self.spec.get("times"))
         return call >= after and (times is None or call < after + times)
 
     def error(self) -> Exception:
@@ -194,7 +188,7 @@ class Fault:
         return OAuth2Error(
             "harness fault",
             code=str(self.spec.get("error")),
-            status=_as_int(self.spec.get("status")),
+            status=as_int(self.spec.get("status")),
             headers=tuple(cast("dict[str, str]", headers).items())
             if isinstance(headers, dict)
             else None,
@@ -262,37 +256,7 @@ class Dropping:
         return dropping
 
 
-class FaultyPolicy:
-    """The token policy, with ``accepted_scope`` raising while the fault strikes."""
-
-    def __init__(self, inner: Any, fault: Fault) -> None:
-        self._inner = inner
-        self._fault = fault
-
-    async def accepted_scope(self, *args: Any) -> Any:
-        """Fails per the fault, else delegates."""
-        if self._fault.strikes():
-            raise self._fault.error()
-        return await self._inner.accepted_scope(*args)
-
-    async def access_token_expires_at(self, *args: Any) -> Any:
-        """Fails per the fault, else delegates."""
-        return await self._inner.access_token_expires_at(*args)
-
-    async def refresh_token_expires_at(self, *args: Any) -> Any:
-        """Fails per the fault, else delegates."""
-        return await self._inner.refresh_token_expires_at(*args)
-
-    async def refresh_token_family_expires_at(self, *args: Any) -> Any:
-        """Fails per the fault, else delegates."""
-        return await self._inner.refresh_token_family_expires_at(*args)
-
-
 # Seeds ---------------------------------------------------------------------------
-
-
-def _as_int(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def check_supported(seed: dict[str, Any]) -> None:
@@ -414,7 +378,7 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
     issuer: str = seed.get("issuer") or origin
     options: dict[str, Any] = seed.get("options") or {}
     faults = faults_of(options)
-    start = _as_int(seed.get("clock"))
+    start = as_int(seed.get("clock"))
     clock = ManualClock(
         datetime.fromtimestamp(DEFAULT_CLOCK_SECONDS if start is None else start, UTC)
     )
@@ -423,7 +387,7 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
     codes: MemoryAuthorizationCodeService[Client, HarnessUser] = MemoryAuthorizationCodeService(
         client_service=clients, user_service=users, clock=clock
     )
-    device_lifetime = _as_int(options.get("device_code_lifetime"))
+    device_lifetime = as_int(options.get("device_code_lifetime"))
     devices: MemoryDeviceAuthorizationService[Client, HarnessUser] = (
         MemoryDeviceAuthorizationService(
             client_service=clients,
@@ -447,13 +411,11 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
         token_reader = Dropping(tokens, "get_token")
     lifetimes: dict[str, timedelta] = {}
     for option in ("access_token_lifetime", "refresh_token_lifetime"):
-        value = _as_int(options.get(option))
+        value = as_int(options.get(option))
         if value is not None:
             lifetimes[option] = timedelta(seconds=value)
     token_policy: Any = default_token_policy(clock=clock, **lifetimes)
-    policy_fault = faults.get("token_policy")
-    if policy_fault is not None:
-        token_policy = FaultyPolicy(token_policy, policy_fault)
+    token_policy = failing(token_policy, ("accepted_scope",), faults.get("token_policy"))
 
     resources_option = options.get("resource_indicators")
     resources = (
@@ -505,7 +467,7 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
     if "refresh_token" in grant_types:
         grants["refresh_token"] = RefreshTokenGrant(
             resource_indicators=resources is not None,
-            replay_grace=timedelta(seconds=_as_int(options.get("refresh_replay_grace")) or 0),
+            replay_grace=timedelta(seconds=as_int(options.get("refresh_replay_grace")) or 0),
             clock=clock,
         )
     if "client_credentials" in grant_types:
@@ -661,7 +623,7 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
         user = await users.get(user_id) if isinstance(user_id, str) else None
         if user is None:
             return login_required(request, authentication, issuer)
-        auth_time = _as_int(built.login.get("auth_time"))
+        auth_time = as_int(built.login.get("auth_time"))
         acr = built.login.get("acr")
         amr = built.login.get("amr")
         context = AuthenticationContext(
@@ -777,19 +739,8 @@ def _flask_app(
 
 
 async def _resource_app(scope: AsgiScope, _receive: Receive, send: Send) -> None:
-    if scope.get("method") not in {"GET", "HEAD"}:
-        await _send_json(send, 405, {"error": "method_not_allowed"})
-        return
-    context = scope[ASGI_CONTEXT_KEY]
-    await _send_json(
-        send,
-        200,
-        {
-            "sub": None if context.user is None else context.user.id,
-            "client_id": context.client.id,
-            "scope": None if context.scope is None else str(context.scope),
-        },
-    )
+    status, body = _resource_answer(str(scope.get("method")), scope.get(ASGI_CONTEXT_KEY))
+    await _send_json(send, status, body)
 
 
 async def _not_found_app(
@@ -807,86 +758,6 @@ async def _send_json(send: Send, status: int, body: object) -> None:
         }
     )
     await send({"type": "http.response.body", "body": json.dumps(body).encode()})
-
-
-# Clock ---------------------------------------------------------------------------
-
-
-def move_clock(clock: ManualClock, body: object) -> str | None:
-    """Apply a ``POST /__conformance/clock`` body and return why it was refused, if it was."""
-    move: dict[str, Any] = body if isinstance(body, dict) else {}  # pyright: ignore[reportUnknownVariableType]
-    to, by = _as_int(move.get("set")), _as_int(move.get("advance"))
-    if to is not None and "advance" not in move:
-        clock.set(datetime.fromtimestamp(to, UTC))
-        return None
-    if by is not None and by > 0 and "set" not in move:
-        clock.advance(timedelta(seconds=by))
-        return None
-    return "the body is { set: <epoch seconds> } or { advance: <positive seconds> }"
-
-
-# The ASGI bridge -----------------------------------------------------------------
-
-
-async def run_asgi(app: AsgiApp, request: web.Request) -> web.StreamResponse:
-    """Run ``app`` for one aiohttp request, as an ASGI server would."""
-    raw_path, _, query = request.raw_path.partition("?")
-    host = request.transport.get_extra_info("sockname") if request.transport else None
-    peer = request.transport.get_extra_info("peername") if request.transport else None
-    scope: AsgiScope = {
-        "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": f"{request.version.major}.{request.version.minor}",
-        "method": request.method,
-        "scheme": "http",
-        "path": request.path,
-        "raw_path": raw_path.encode("latin-1"),
-        "query_string": query.encode("latin-1"),
-        "root_path": "",
-        "headers": [(name.lower(), value) for name, value in request.raw_headers],
-        "server": None if host is None else (host[0], host[1]),
-        "client": None if peer is None else (peer[0], peer[1]),
-    }
-    finished = False
-
-    async def receive() -> Message:
-        nonlocal finished
-        if finished:
-            # As a server does: the client stays connected until the
-            # response is sent (Django watches for an early disconnect).
-            await answered.wait()
-            return {"type": "http.disconnect"}
-        chunk = await request.content.readany()
-        if not chunk:
-            finished = True
-            return {"type": "http.request", "body": b"", "more_body": False}
-        return {"type": "http.request", "body": chunk, "more_body": True}
-
-    status = 500
-    headers: list[tuple[str, str]] = []
-    body = bytearray()
-
-    async def send(message: Message) -> None:
-        nonlocal status
-        if message["type"] == "http.response.start":
-            status = message["status"]
-            headers.extend(
-                (name.decode("latin-1"), value.decode("latin-1"))
-                for name, value in message.get("headers", [])
-            )
-        elif message["type"] == "http.response.body":
-            body.extend(message.get("body", b""))
-
-    answered = asyncio.Event()
-    try:
-        await app(scope, receive, send)
-    finally:
-        answered.set()
-    response = web.Response(status=status, body=bytes(body))
-    for name, value in headers:
-        if name.lower() != "content-length":
-            response.headers.add(name, value)
-    return response
 
 
 # The harness ---------------------------------------------------------------------
@@ -958,33 +829,11 @@ class ServerHarness:
 async def serve(port: int, *, exit_with_stdin: bool, framework: Framework = Framework.ASGI) -> None:
     """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
     harness = ServerHarness(framework)
-    runner = web.AppRunner(harness.app, access_log=None)
-    await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", port)
-    await site.start()
-    bound = runner.addresses[0][1]
-    harness.origin = f"http://127.0.0.1:{bound}"
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
-    print(f"Listening on {harness.origin}", flush=True)
 
-    if exit_with_stdin:
+    def bound(origin: str) -> None:
+        harness.origin = origin
 
-        def watch_stdin() -> None:
-            # The raw descriptor, not sys.stdin: a thread blocked in a buffered
-            # read holds its lock and aborts interpreter shutdown.
-            while os.read(0, 65536):
-                pass
-            with contextlib.suppress(RuntimeError):  # the loop already closed
-                loop.call_soon_threadsafe(stop.set)
-
-        threading.Thread(target=watch_stdin, name="stdin-watch", daemon=True).start()
-    try:
-        await stop.wait()
-    finally:
-        await runner.cleanup()
+    await serve_app(harness.app, port, exit_with_stdin=exit_with_stdin, bound=bound)
 
 
 def main() -> None:

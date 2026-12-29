@@ -1,7 +1,4 @@
-"""The device authorization grant (RFC 8628).
-
-Ported from ``typescript/src/server/grants/device-authorization.ts``.
-"""
+"""The device authorization grant (RFC 8628)."""
 
 from __future__ import annotations
 

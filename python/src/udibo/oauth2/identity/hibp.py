@@ -16,13 +16,14 @@ from typing import Final
 
 from udibo.oauth2._crypto.encoding import encode_hex
 from udibo.oauth2._crypto.password import js_number
+from udibo.oauth2._duration import check_timeout
 from udibo.oauth2.http import Request
 from udibo.oauth2.identity.events import (
     IdentityEventHook,
     PasswordPolicyCheckUnavailableEvent,
     dispatch_identity_event,
 )
-from udibo.oauth2.server._fetch import check_max_bytes, check_timeout
+from udibo.oauth2.server._fetch import check_max_bytes
 from udibo.oauth2.text import trim_text, utf8_decode, utf8_encode
 from udibo.oauth2.transport import (
     AiohttpTransport,

@@ -28,16 +28,6 @@ if TYPE_CHECKING:
     from udibo.oauth2.http import Request
 
 
-def check_timeout(value: timedelta, option: str) -> float:
-    """Return ``value`` in seconds, refusing a deadline that is not positive."""
-    if not isinstance(value, timedelta):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise TypeError(f"{option} must be a timedelta")
-    seconds = value.total_seconds()
-    if not seconds > 0:
-        raise ValueError(f"{option} must be positive")
-    return seconds
-
-
 def check_max_bytes(value: int, option: str) -> int:
     """Return ``value``, refusing a byte limit that is not a positive integer."""
     if type(value) is not int or value < 1 or value > 2**53 - 1:

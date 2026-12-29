@@ -43,6 +43,7 @@ except ImportError as _error:  # pragma: no cover - the test environment has the
         "udibo.oauth2.fastapi needs FastAPI: install udibo-oauth2[fastapi]"
     ) from _error
 
+from udibo.oauth2._adapter import check_conditions, reads_token_body
 from udibo.oauth2.asgi import MalformedRequestError, request_from_asgi
 from udibo.oauth2.authorization import RequireConditions
 from udibo.oauth2.errors import InvalidRequestError
@@ -61,7 +62,6 @@ if TYPE_CHECKING:
 
 __all__ = ["OAuth2HTTPException", "install_error_handler", "protect", "require"]
 
-_FORM_TYPE: Final = "application/x-www-form-urlencoded"
 _BODY_HEADERS: Final = frozenset({"content-type", "content-length"})
 
 
@@ -99,12 +99,10 @@ def install_error_handler(app: FastAPI) -> None:
 
 
 async def _token_body(request: FastAPIRequest, limit: int) -> bytes:
-    content_type = request.headers.get("content-type")
-    if request.method != "POST" or content_type is None or _FORM_TYPE not in content_type:
-        return b""
-    length = request.headers.get("content-length")
-    if length is None or not length.isdigit() or int(length) > limit:
-        # Too large, or of unknown length: the request presents no form token.
+    headers = request.headers
+    if not reads_token_body(
+        request.method, headers.get("content-type"), headers.get("content-length"), limit
+    ):
         return b""
     try:
         return await request.body()
@@ -193,8 +191,7 @@ def require(
         TypeError: When ``conditions`` is not :class:`~udibo.oauth2.RequireConditions`.
 
     """
-    if not isinstance(conditions, RequireConditions):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise TypeError("conditions must be RequireConditions")
+    check_conditions(conditions)
 
     async def dependency(request: FastAPIRequest) -> AuthenticatedContext[ClientT, UserT]:
         context = await _authenticate(cast("ResourceServer[Any, Any]", server), request, None)

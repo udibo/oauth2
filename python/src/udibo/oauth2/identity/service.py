@@ -513,11 +513,6 @@ class _Refused:
 
 
 @dataclass(frozen=True, slots=True)
-class _Consumed:
-    resolved: ResolvedToken
-
-
-@dataclass(frozen=True, slots=True)
 class _LockReporters:
     """What a sign-in attempt reports through, bound to its service."""
 
@@ -738,8 +733,6 @@ class IdentityService(Generic[U]):
             clock=clock,
         )
 
-    # Sign-up and sign-in
-
     async def sign_up(self, *, password: str, profile: Mapping[str, object]) -> U:
         """Create a user with ``password``, checked against the password policy.
 
@@ -784,7 +777,7 @@ class IdentityService(Generic[U]):
         lock_reported = await self._report_lock(user.id, canonical)
         if lock_reported and self._enforce:
             await self._equalize_timing(password)
-            await self._reject_sign_in(started_at)
+            await self._wait_out_floor(started_at)
             return None
         attempt = _SignInAttempt(
             _LockReporters(
@@ -804,7 +797,7 @@ class IdentityService(Generic[U]):
             await attempt.announce_lock()
             raise
         if outcome == "refused":
-            await self._reject_sign_in(started_at)
+            await self._wait_out_floor(started_at)
             return None
         if outcome != "authenticated":
             await self._emit(
@@ -814,7 +807,7 @@ class IdentityService(Generic[U]):
                 await attempt.announce_lock()
             if outcome == "not_checked":
                 await attempt.release()
-            await self._reject_sign_in(started_at)
+            await self._wait_out_floor(started_at)
             return None
         return await self._complete_sign_in(user, canonical)
 
@@ -841,7 +834,7 @@ class IdentityService(Generic[U]):
         if user is not None:
             if await self._report_lock(user.id, identifier) and self._enforce:
                 await self._equalize_timing(password)
-                await self._reject_sign_in(started_at)
+                await self._wait_out_floor(started_at)
                 return None
             return await self._complete_sign_in(user, identifier)
         await self._equalize_timing(password)
@@ -851,7 +844,7 @@ class IdentityService(Generic[U]):
                 reason="not_checked" if resolved is _NOT_CHECKED else "unknown_identifier",
             )
         )
-        await self._reject_sign_in(started_at)
+        await self._wait_out_floor(started_at)
         return None
 
     async def _try_resolve_unknown_identifier(
@@ -903,8 +896,6 @@ class IdentityService(Generic[U]):
         normalize = self._normalize_identifier
         return trimmed if normalize is None else trim_text(normalize(trimmed))
 
-    # Password reset
-
     async def request_password_reset(self, email: str) -> None:
         """Mail a reset link to the account with ``email``, if there is one.
 
@@ -938,10 +929,9 @@ class IdentityService(Generic[U]):
         if user is None:
             await self._hold_to_floor(started_at, unmailed())
             return
-        found = user
 
         async def mint() -> None:
-            to = await self._mail_address(found)
+            to = await self._mail_address(user)
             if to is None:
                 await unmailed()
                 return
@@ -949,9 +939,9 @@ class IdentityService(Generic[U]):
                 tokens,
                 hook="send_password_reset",
                 to=to,
-                subject=found.id,
+                subject=user.id,
                 ttl=self._ttl.password_reset,
-                requested=PasswordResetRequestedEvent(email=normalized, user_id=found.id),
+                requested=PasswordResetRequestedEvent(email=normalized, user_id=user.id),
             )
 
         await self._hold_to_floor(started_at, self._trap_mint_failure("password_reset", mint))
@@ -979,9 +969,9 @@ class IdentityService(Generic[U]):
             failed=lambda _: PasswordResetFailedEvent(reason="invalid_token"),
             address_bound=True,
         )
-        if not isinstance(consumed, _Consumed):
+        if not isinstance(consumed, ResolvedToken):
             return None
-        user_id = consumed.resolved.subject
+        user_id = consumed.subject
         revoked = 0
 
         async def write_credential() -> None:
@@ -990,9 +980,7 @@ class IdentityService(Generic[U]):
             revoked = await self._users.reset_credential(user_id, credential)
 
         await self._fail_reset_on_error(user_id, "credential_write_failed", write_credential)
-        await self._void_passwordless_credentials(
-            tokens, user_id, _email_from(consumed.resolved.data)
-        )
+        await self._void_passwordless_credentials(tokens, user_id, _email_from(consumed.data))
         sessions = self._sessions
         if sessions is not None:
 
@@ -1020,8 +1008,6 @@ class IdentityService(Generic[U]):
         except BaseException:
             await self._emit(PasswordResetFailedEvent(reason=reason, user_id=user_id))
             raise
-
-    # Email verification
 
     async def request_email_verification(self, *, user_id: str, email: str) -> None:
         """Mail a verification link for ``email`` to it.
@@ -1081,12 +1067,10 @@ class IdentityService(Generic[U]):
             return VerifyEmailRefusal(result.status)
         if isinstance(result, VerifyEmailRefusal):
             return result
-        user_id = result.resolved.subject
-        email = _email_from(result.resolved.data)
+        user_id = result.subject
+        email = _email_from(result.data)
         await self._emit(EmailVerificationCompletedEvent(user_id=user_id, email=email))
         return EmailVerified(user_id, email)
-
-    # Account unlock
 
     async def request_account_unlock(self, *, user_id: str, email: str) -> None:
         """Mail an unlock link for a locked account to ``email``.
@@ -1137,13 +1121,11 @@ class IdentityService(Generic[U]):
         )
         if isinstance(result, _Refused):
             return UnlockAccountRefusal(result.status)
-        user_id = result.resolved.subject
+        user_id = result.subject
         if self._lockout is not None:
             await self._lockout.reset(user_id)
         await self._emit(AccountUnlockCompletedEvent(user_id=user_id))
         return AccountUnlocked(user_id)
-
-    # Passwordless
 
     async def request_sign_in_link(
         self, email: str, *, ttl: timedelta | None = None, binding: str | None = None
@@ -1181,10 +1163,9 @@ class IdentityService(Generic[U]):
         if user is None:
             await self._hold_to_floor(started_at, unmailed())
             return
-        found = user
 
         async def mint() -> None:
-            to = await self._mail_address(found)
+            to = await self._mail_address(user)
             if to is None:
                 await unmailed()
                 return
@@ -1192,9 +1173,9 @@ class IdentityService(Generic[U]):
                 tokens,
                 hook="send_sign_in_link",
                 to=to,
-                subject=found.id,
+                subject=user.id,
                 ttl=self._ttl.sign_in_link if ttl is None else ttl,
-                requested=SignInLinkRequestedEvent(email=normalized, user_id=found.id),
+                requested=SignInLinkRequestedEvent(email=normalized, user_id=user.id),
                 binding=binding,
             )
 
@@ -1237,9 +1218,9 @@ class IdentityService(Generic[U]):
             return result
         if isinstance(result, _Refused):
             return SignInLinkRefusal(result.status)
-        user_id = result.resolved.subject
+        user_id = result.subject
         await self._emit(SignInLinkConsumedEvent(user_id=user_id))
-        return SignInLinkConsumed(user_id, _email_from(result.resolved.data))
+        return SignInLinkConsumed(user_id, _email_from(result.data))
 
     async def request_sign_in_code(self, email: str) -> None:
         """Mail a sign-in code to the account with ``email``, if there is one.
@@ -1270,24 +1251,23 @@ class IdentityService(Generic[U]):
         if user is None:
             await self._hold_to_floor(started_at, unmailed())
             return
-        found = user
 
         async def mint() -> None:
-            to = await self._mail_address(found)
+            to = await self._mail_address(user)
             if to is None:
                 await unmailed()
                 return
 
             async def deliver(code: Secret, expires_at: datetime, code_id: str) -> None:
-                await self._deliver_code(to, code, found.id, expires_at, code_id)
+                await self._deliver_code(to, code, user.id, expires_at, code_id)
 
             await otp.request(
                 email=to,
                 purpose=TokenPurpose.SIGN_IN,
                 on_deliver=deliver,
-                subject=found.id,
+                subject=user.id,
             )
-            await self._emit(SignInCodeRequestedEvent(email=normalized, user_id=found.id))
+            await self._emit(SignInCodeRequestedEvent(email=normalized, user_id=user.id))
 
         await self._hold_to_floor(started_at, self._trap_mint_failure("signin_code", mint))
 
@@ -1381,9 +1361,6 @@ class IdentityService(Generic[U]):
             await work
         finally:
             await self._wait_out_floor(started_at)
-
-    async def _reject_sign_in(self, started_at: float) -> None:
-        await self._wait_out_floor(started_at)
 
     async def _report_lock(self, user_id: str, identifier: str) -> bool:
         if self._lockout is None:
@@ -1521,8 +1498,6 @@ class IdentityService(Generic[U]):
             )
         )
 
-    # Tokens and delivery
-
     async def _void_passwordless_credentials(
         self, tokens: TokenFlowService, subject: str, email: str | None
     ) -> None:
@@ -1583,7 +1558,7 @@ class IdentityService(Generic[U]):
         address_bound: bool = False,
         refuse: Callable[[str, Mapping[str, object] | None], R | None] | None = None,
         before_consume: Callable[[str, Mapping[str, object] | None], Awaitable[None]] | None = None,
-    ) -> _Refused | _Consumed | R:
+    ) -> _Refused | ResolvedToken | R:
         status = await tokens.inspect(purpose, token)
         if status is TokenRefusal.EXPIRED:
             await self._emit(failed("expired"))
@@ -1602,7 +1577,7 @@ class IdentityService(Generic[U]):
         if resolved is None:
             await self._emit(failed("invalid"))
             return _Refused("invalid")
-        return _Consumed(resolved)
+        return resolved
 
     async def _code_address(self, user: U) -> str | None:
         try:
@@ -1658,13 +1633,12 @@ class IdentityService(Generic[U]):
         message = DeliveryMessage(
             to=to, token=token, subject=subject, expires_at=expires_at, url=url, binding=binding
         )
-        sender = send
 
         async def invalidate() -> None:
             if self._tokens is not None:
                 await self._tokens.consume(_DELIVERY_PURPOSES[hook], token)
 
-        await self._trap_delivery_failure(_HOOK_NAMES[hook], lambda: sender(message), invalidate)
+        await self._trap_delivery_failure(_HOOK_NAMES[hook], lambda: send(message), invalidate)
 
     async def _deliver_code(
         self, to: str, code: Secret, subject: str, expires_at: datetime, code_id: str
@@ -1674,13 +1648,12 @@ class IdentityService(Generic[U]):
         if send is None:
             return
         message = CodeDeliveryMessage(to=to, code=code, subject=subject, expires_at=expires_at)
-        sender = send
 
         async def invalidate() -> None:
             if self._otp is not None:
                 await self._otp.invalidate_code(code_id)
 
-        await self._trap_delivery_failure("sendSignInCode", lambda: sender(message), invalidate)
+        await self._trap_delivery_failure("sendSignInCode", lambda: send(message), invalidate)
 
     async def _trap_delivery_failure(
         self,

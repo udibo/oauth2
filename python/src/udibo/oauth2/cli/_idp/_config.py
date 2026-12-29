@@ -427,22 +427,21 @@ def parse_dev_idp_config(value: object) -> DevIdpConfig:
     source = _record(value, "config")
     _reject_unknown(source, "config", _CONFIG_FIELDS)
     defaults = default_dev_idp_config()
-    present = source
 
     users = (
         defaults.users
-        if "users" not in present
+        if "users" not in source
         else tuple(
             _parse_user(entry, f"users[{index}]")
-            for index, entry in enumerate(_array(present["users"], "config.users"))
+            for index, entry in enumerate(_array(source["users"], "config.users"))
         )
     )
     clients = (
         defaults.clients
-        if "clients" not in present
+        if "clients" not in source
         else tuple(
             _parse_client(entry, f"clients[{index}]")
-            for index, entry in enumerate(_array(present["clients"], "config.clients"))
+            for index, entry in enumerate(_array(source["clients"], "config.clients"))
         )
     )
     seen_users: set[str] = set()
@@ -450,7 +449,7 @@ def parse_dev_idp_config(value: object) -> DevIdpConfig:
         if user.id in seen_users:
             _fail("users", f'contains more than one user with id "{user.id}"')
         seen_users.add(user.id)
-    if "signingKey" in present and "signingAlgorithms" in present:
+    if "signingKey" in source and "signingAlgorithms" in source:
         _fail(
             "config.signingAlgorithms",
             'cannot be combined with "signingKey": pinned keys choose the algorithms',
@@ -462,52 +461,52 @@ def parse_dev_idp_config(value: object) -> DevIdpConfig:
         seen_clients.add(client.id)
 
     def get(name: str) -> object:
-        return present.get(name, _MISSING)
+        return source.get(name, _MISSING)
 
     return DevIdpConfig(
         issuer=_optional_string(get("issuer"), "config.issuer"),
         hostname=_optional_string(get("hostname"), "config.hostname") or defaults.hostname,
-        port=defaults.port if "port" not in present else _integer(get("port"), "config.port", 0),
+        port=defaults.port if "port" not in source else _integer(get("port"), "config.port", 0),
         consent=(
             defaults.consent
-            if "consent" not in present
+            if "consent" not in source
             else _parse_consent(get("consent"), "config.consent")
         ),
         require_pkce=(
             defaults.require_pkce
-            if "requirePKCE" not in present
+            if "requirePKCE" not in source
             else _boolean(get("requirePKCE"), "config.requirePKCE")
         ),
         scopes_supported=(
             defaults.scopes_supported
-            if "scopesSupported" not in present
+            if "scopesSupported" not in source
             else _string_array(get("scopesSupported"), "config.scopesSupported")
         ),
         access_token_lifetime=(
             defaults.access_token_lifetime
-            if "accessTokenLifetime" not in present
+            if "accessTokenLifetime" not in source
             else _integer(get("accessTokenLifetime"), "config.accessTokenLifetime", 1)
         ),
         grants=(
             defaults.grants
-            if "grants" not in present
+            if "grants" not in source
             else _parse_grants(get("grants"), "config.grants")
         ),
         signing_key=(
             None
-            if "signingKey" not in present
+            if "signingKey" not in source
             else _parse_signing_key(get("signingKey"), "config.signingKey")
         ),
         signing_algorithms=(
             None
-            if "signingAlgorithms" not in present
+            if "signingAlgorithms" not in source
             else _parse_signing_algorithms(get("signingAlgorithms"), "config.signingAlgorithms")
         ),
         users=users,
         clients=clients,
         cors_origins=(
             ()
-            if "corsOrigins" not in present
+            if "corsOrigins" not in source
             else _parse_cors_origins(get("corsOrigins"), "config.corsOrigins")
         ),
     )

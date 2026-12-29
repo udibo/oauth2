@@ -1,7 +1,4 @@
-"""The client credentials grant (RFC 6749 section 4.4).
-
-Ported from ``typescript/src/server/grants/client_credentials.ts``.
-"""
+"""The client credentials grant (RFC 6749 section 4.4)."""
 
 from __future__ import annotations
 

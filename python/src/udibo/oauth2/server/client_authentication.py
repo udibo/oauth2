@@ -1,7 +1,4 @@
-"""Client authentication at the token, revocation, introspection and device endpoints.
-
-Ported from ``typescript/src/server/client-authentication.ts``.
-"""
+"""Client authentication at the token, revocation, introspection and device endpoints."""
 
 from __future__ import annotations
 
@@ -116,13 +113,11 @@ async def authenticate_client_credentials(
 
     """
     secret = credentials.client_secret
-
-    async def look_up() -> ClientT | None:
-        return await client_service.get_authenticated(
+    found = await fixed_answer(
+        lambda: client_service.get_authenticated(
             credentials.client_id, None if secret is None else secret.expose()
         )
-
-    found = await fixed_answer(look_up)
+    )
     client = None if found is None else found[0]
     if client is None:
         raise InvalidClientError("client authentication failed")

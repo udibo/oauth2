@@ -1,11 +1,7 @@
-"""What every grant shares: the protocol, scope parsing and token generation.
-
-Ported from ``typescript/src/server/grants/grant.ts``.
-"""
+"""What every grant shares: the protocol, scope parsing and token generation."""
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
@@ -388,8 +384,6 @@ async def settle_code_exchange(
     """
     try:
         result = await exchange()
-    except asyncio.CancelledError:
-        raise
     except Exception as error:
         if isinstance(error, OAuth2Error) and _refuses_exchange(error):
             return CodeRefused(error)

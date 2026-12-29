@@ -25,7 +25,7 @@ from typing import Any, Final, cast
 
 from aiohttp import web
 
-from udibo.oauth2.asgi import ASGIApp
+from udibo.oauth2.asgi import ASGIApp, Message, Scope
 
 WsgiApp = Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]
 
@@ -72,6 +72,67 @@ def django_app(patterns: list[Any]) -> ASGIApp:
         django.setup()
     clear_url_caches()
     return cast("ASGIApp", get_asgi_application())
+
+
+async def run_asgi(app: ASGIApp, request: web.Request) -> web.StreamResponse:
+    """Run ``app`` for one aiohttp request, as an ASGI server would."""
+    raw_path, _, query = request.raw_path.partition("?")
+    host = request.transport.get_extra_info("sockname") if request.transport else None
+    peer = request.transport.get_extra_info("peername") if request.transport else None
+    scope: Scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": f"{request.version.major}.{request.version.minor}",
+        "method": request.method,
+        "scheme": "http",
+        "path": request.path,
+        "raw_path": raw_path.encode("latin-1"),
+        "query_string": query.encode("latin-1"),
+        "root_path": "",
+        "headers": [(name.lower(), value) for name, value in request.raw_headers],
+        "server": None if host is None else (host[0], host[1]),
+        "client": None if peer is None else (peer[0], peer[1]),
+    }
+    finished = False
+
+    async def receive() -> Message:
+        nonlocal finished
+        if finished:
+            # As a server does: the client stays connected until the
+            # response is sent (Django watches for an early disconnect).
+            await answered.wait()
+            return {"type": "http.disconnect"}
+        chunk = await request.content.readany()
+        if not chunk:
+            finished = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.request", "body": chunk, "more_body": True}
+
+    status = 500
+    headers: list[tuple[str, str]] = []
+    body = bytearray()
+
+    async def send(message: Message) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+            headers.extend(
+                (name.decode("latin-1"), value.decode("latin-1"))
+                for name, value in message.get("headers", [])
+            )
+        elif message["type"] == "http.response.body":
+            body.extend(message.get("body", b""))
+
+    answered = asyncio.Event()
+    try:
+        await app(scope, receive, send)
+    finally:
+        answered.set()
+    response = web.Response(status=status, body=bytes(body))
+    for name, value in headers:
+        if name.lower() != "content-length":
+            response.headers.add(name, value)
+    return response
 
 
 async def run_wsgi(app: WsgiApp, request: web.Request) -> web.StreamResponse:

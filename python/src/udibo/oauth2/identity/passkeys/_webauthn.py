@@ -41,7 +41,6 @@ __all__ = [
     "VerifiedAssertion",
     "VerifiedRegistration",
     "der_signature_to_raw",
-    "is_canonical_base64url",
     "parse_authenticator_data",
     "read_cose_key",
     "rsa_modulus_bits_allowed",
@@ -208,14 +207,6 @@ def _decode_field(value: str) -> bytes:
         raise Invalid from None
 
 
-def is_canonical_base64url(value: str) -> bool:
-    """Whether ``value`` is unpadded base64url that re-encodes to itself."""
-    try:
-        return encode_base64url(decode_base64url(value)) == value
-    except ValueError:
-        return False
-
-
 def _truthy(value: object) -> bool:
     """JavaScript truthiness for a parsed JSON value."""
     if value is None or value is False:
@@ -289,12 +280,8 @@ def _check_client_data(
 
 def _check_rp_id_hash(data: AuthenticatorData, rp_id: str) -> None:
     expected = hashlib.sha256(rp_id.encode("utf-8")).digest()
-    if not _equal(data.rp_id_hash, expected):
+    if not hmac.compare_digest(data.rp_id_hash, expected):
         raise Invalid
-
-
-def _equal(a: bytes, b: bytes) -> bool:
-    return hmac.compare_digest(a, b)
 
 
 def _check_flags(data: AuthenticatorData, expected: Expected) -> None:

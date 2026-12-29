@@ -27,6 +27,7 @@ from udibo.oauth2.identity.external import (
     ExternalProfile,
     ExternalProfileInput,
     ExternalProvider,
+    _shared,
     apple_provider,
     discord_provider,
     github_provider,
@@ -58,7 +59,6 @@ def html(body: str, status: int = 200) -> SocketHandler:
 async def exchange(
     transport: HttpTransport,
     required_field: str = "access_token",
-    timeout: float = 10.0,  # noqa: ASYNC109
 ) -> TokenExchangeResult:
     body = URLSearchParams("")
     for name, value in (
@@ -80,7 +80,6 @@ async def exchange(
         token_error_hint=lambda code: (
             "The response carried no token." if code is None else f"Acme reported {code}."
         ),
-        timeout=timeout,
     )
 
 
@@ -200,7 +199,9 @@ class TestRunTokenExchange:
         assert "exceeded" in str(error)
         assert str(MAX_PROVIDER_RESPONSE_BYTES) in str(error)
 
-    async def test_abandons_an_endpoint_that_drips_the_body_past_the_deadline(self) -> None:
+    async def test_abandons_an_endpoint_that_drips_the_body_past_the_deadline(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         dripped = 0
 
         async def drip(request: web.Request) -> web.StreamResponse:
@@ -213,7 +214,8 @@ class TestRunTokenExchange:
                 await asyncio.sleep(0.02)
             return response
 
-        error = await rejects(drip, timeout=0.2)
+        monkeypatch.setattr(_shared, "PROVIDER_REQUEST_TIMEOUT", 0.2)
+        error = await rejects(drip)
         assert dripped > 0
         assert "[acme]" in str(error)
         assert "timed out" in str(error)

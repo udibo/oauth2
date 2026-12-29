@@ -215,9 +215,7 @@ class _OAuth2Provider(ClosingConnector):
         self._token_endpoint = token_endpoint
         self._user_info_endpoint = user_info_endpoint
         self._client_id = client_id
-        self._client_secret = (
-            client_secret if isinstance(client_secret, Secret) else Secret(client_secret)
-        )
+        self._client_secret = Secret.of(client_secret)
         self._map_profile = map_profile
         self._scope_separator = scope_separator
         self._authorization_params = dict(authorization_params)
