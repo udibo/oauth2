@@ -192,7 +192,7 @@ public static class ExchangeContracts
         protected abstract Grant<TRecord> Unknown();
         protected abstract Task ClaimableAsync(Grant<TRecord> grant, bool expected);
         protected abstract Task<CodeExchangeOutcome<TClient, TUser>> ExchangeAsync(TStore store, Secret presented, TRecord record, IssuedToken<TClient, TUser> issuance);
-        protected abstract Token<TClient, TUser> TokenFor(Grant<TRecord> grant, Secret? credential = null);
+        protected abstract Token<TClient, TUser> TokenFor(Grant<TRecord> grant);
         protected virtual Task CheckIndexAsync(Grant<TRecord> presented, Grant<TRecord> other, Token<TClient, TUser> token) => Task.CompletedTask;
         protected async Task LiveAsync(Token<TClient, TUser> token, bool expected)
         {
@@ -356,8 +356,8 @@ public static class ExchangeContracts
         }
         protected override Task<CodeExchangeOutcome<TClient, TUser>> ExchangeAsync(IAuthorizationCodeTokenStore<TClient, TUser> store, Secret presented, AuthorizationCode<TClient, TUser> record, IssuedToken<TClient, TUser> issuance) =>
             store.ExchangeCodeAsync(presented.Expose(), record, issuance, Ct);
-        protected override Token<TClient, TUser> TokenFor(Grant<AuthorizationCode<TClient, TUser>> grant, Secret? credential = null) =>
-            new(credential ?? NewSecret(), Fixture.Client, Fixture.User) { AccessTokenExpiresAt = Fixture.Clock.GetUtcNow().AddMinutes(1), Code = grant.Key, Resource = grant.Record.Resource, CodeVerifierHash = Verifier };
+        protected override Token<TClient, TUser> TokenFor(Grant<AuthorizationCode<TClient, TUser>> grant) =>
+            new(NewSecret(), Fixture.Client, Fixture.User) { AccessTokenExpiresAt = Fixture.Clock.GetUtcNow().AddMinutes(1), Code = grant.Key, Resource = grant.Record.Resource, CodeVerifierHash = Verifier };
 
         protected override async Task CheckIndexAsync(Grant<AuthorizationCode<TClient, TUser>> presented, Grant<AuthorizationCode<TClient, TUser>> other, Token<TClient, TUser> token)
         {
@@ -417,7 +417,7 @@ public static class ExchangeContracts
         }
         protected override Task<CodeExchangeOutcome<TClient, TUser>> ExchangeAsync(IDeviceCodeTokenStore<TClient, TUser> store, Secret presented, DeviceAuthorization<TClient, TUser> record, IssuedToken<TClient, TUser> issuance) =>
             store.ExchangeDeviceCodeAsync(presented.Expose(), record, issuance, Ct);
-        protected override Token<TClient, TUser> TokenFor(Grant<DeviceAuthorization<TClient, TUser>> grant, Secret? credential = null) =>
-            new(credential ?? NewSecret(), Fixture.Client, Fixture.User) { AccessTokenExpiresAt = Fixture.Clock.GetUtcNow().AddMinutes(1) };
+        protected override Token<TClient, TUser> TokenFor(Grant<DeviceAuthorization<TClient, TUser>> grant) =>
+            new(NewSecret(), Fixture.Client, Fixture.User) { AccessTokenExpiresAt = Fixture.Clock.GetUtcNow().AddMinutes(1) };
     }
 }

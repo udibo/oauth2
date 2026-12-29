@@ -176,10 +176,7 @@ public static class IdentityUserContracts
             var id = (await CreateAsync().ConfigureAwait(false)).Id;
             await f.RemoveCredentialAsync(id, ct).ConfigureAwait(false);
             if (await Store.GetCredentialAsync(id, ct).ConfigureAwait(false) is not null) return false;
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = Enumerable.Range(0, 8).Select(async _ => { await start.Task.ConfigureAwait(false); return await Store.ReplaceCredentialAsync(id, null, Replacement, ct).ConfigureAwait(false); }).ToArray();
-            start.SetResult();
-            var results = await Task.WhenAll(calls).ConfigureAwait(false);
+            var results = await ContractCase.RaceAsync(8, _ => Store.ReplaceCredentialAsync(id, null, Replacement, ct), ct).ConfigureAwait(false);
             return results.Count(x => x) == 1 && await HasAsync(id, Replacement).ConfigureAwait(false);
         }
         internal async Task<bool> RaceAsync()
@@ -187,10 +184,7 @@ public static class IdentityUserContracts
             var id = (await CreateAsync().ConfigureAwait(false)).Id;
             var other = await CreateAsync(2).ConfigureAwait(false);
             var choices = "56789abc".Select(c => Value(c, '4', 700000)).ToArray();
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = choices.Select(async c => { await start.Task.ConfigureAwait(false); return await Store.ReplaceCredentialAsync(id, Original, c, ct).ConfigureAwait(false); }).ToArray();
-            start.SetResult();
-            var results = await Task.WhenAll(calls).ConfigureAwait(false);
+            var results = await ContractCase.RaceAsync(choices.Length, i => Store.ReplaceCredentialAsync(id, Original, choices[i], ct), ct).ConfigureAwait(false);
             return results.Count(x => x) == 1 && await HasAsync(id, choices[Array.IndexOf(results, true)]).ConfigureAwait(false) && await HasAsync(other.Id, Original).ConfigureAwait(false);
         }
         internal async Task<bool> ResetAsync(bool fail)
@@ -209,15 +203,13 @@ public static class IdentityUserContracts
                     await LiveAsync(false).ConfigureAwait(false) && await HasAsync(id, Replacement).ConfigureAwait(false) &&
                     (!imports || await Legacy.GetLegacyCredentialAsync(id, ct).ConfigureAwait(false) is null) && await Store.ResetCredentialAsync(id, Replacement, ct).ConfigureAwait(false) == 0;
             }
-            {
-                await f.FailNextResetAsync(step, ct).ConfigureAwait(false);
-                try { await Store.ResetCredentialAsync(id, Replacement, ct).ConfigureAwait(false); return false; }
+            await f.FailNextResetAsync(step, ct).ConfigureAwait(false);
+            try { await Store.ResetCredentialAsync(id, Replacement, ct).ConfigureAwait(false); return false; }
 #pragma warning disable CA1031 // The injected backend error type belongs to the fixture.
-                catch (Exception) when (!ct.IsCancellationRequested) { }
+            catch (Exception) when (!ct.IsCancellationRequested) { }
 #pragma warning restore CA1031
-                if (!await LiveAsync(true).ConfigureAwait(false) || !await HasAsync(id, Original).ConfigureAwait(false) ||
-                    imports && (await Legacy.GetLegacyCredentialAsync(id, ct).ConfigureAwait(false))?.Matches(imported) != true) return false;
-            }
+            if (!await LiveAsync(true).ConfigureAwait(false) || !await HasAsync(id, Original).ConfigureAwait(false) ||
+                imports && (await Legacy.GetLegacyCredentialAsync(id, ct).ConfigureAwait(false))?.Matches(imported) != true) return false;
             return true;
             async Task<bool> LiveAsync(bool expected) => await f.IsSessionLiveAsync(a, ct).ConfigureAwait(false) == expected &&
                 await f.IsSessionLiveAsync(b, ct).ConfigureAwait(false) == expected && await f.IsSessionLiveAsync(c, ct).ConfigureAwait(false) && await HasAsync(other.Id, Original).ConfigureAwait(false);

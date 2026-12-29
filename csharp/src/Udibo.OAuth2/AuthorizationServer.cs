@@ -399,6 +399,13 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         return message;
     }
 
+    private HttpResponseMessage EndpointError(Exception exception, CancellationToken cancellationToken)
+    {
+        var error = OAuth2Exception.FromException(exception, cancellationToken);
+        if (error.Status >= 500) options.Report(LogFailure, exception);
+        return error.ToOAuth2Response();
+    }
+
     private HttpResponseMessage AuthenticationError(HttpRequestMessage request, Exception exception, CancellationToken cancellationToken)
     {
         var error = OAuth2Exception.FromException(exception, cancellationToken);

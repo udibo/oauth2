@@ -1,6 +1,5 @@
 using Udibo.OAuth2.AspNetCore;
 using System.Text.Json;
-using System.Net;
 using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 using Udibo.OAuth2.Testing;
@@ -231,16 +230,7 @@ internal sealed partial class ServerControl
         }
         else
         {
-            app.Map("/end_session", EndpointAsync);
-            app.Map("/.well-known/oauth-authorization-server", EndpointAsync);
-            app.Map("/.well-known/openid-configuration", EndpointAsync);
-            app.Map("/jwks", EndpointAsync);
-            app.Map("/userinfo", EndpointAsync);
-            app.Map("/authorize", EndpointAsync);
-            app.Map("/device_authorization", EndpointAsync);
-            app.Map("/revoke", EndpointAsync);
-            app.Map("/introspect", EndpointAsync);
-            app.Map("/token", EndpointAsync);
+            foreach (var endpoint in ServerEndpoint.All) app.Map(endpoint.Path, EndpointAsync);
         }
         app.MapGet("/__resource", EndpointAsync);
     }

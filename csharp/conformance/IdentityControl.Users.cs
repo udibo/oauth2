@@ -49,6 +49,13 @@ internal sealed partial class IdentityControl
             if (e.RetryAfter != null) obj["retry_after_ms"] = (long)e.RetryAfter.Value.TotalMilliseconds;
             capture.Value!.Events.Add(obj); return Task.CompletedTask;
         }
+        private DefaultRateLimiter? Limiter(JsonObject settings, string key)
+        {
+            if (!settings.ContainsKey(key)) return null;
+            var rate = Object(settings[key]);
+            Check(rate, "limit", "window_ms");
+            return new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
+        }
         private IdentityService<Account> CreateService(JsonObject config)
         {
             var mail = Settings(config, "mail");
@@ -59,14 +66,7 @@ internal sealed partial class IdentityControl
             Check(legacy, "id");
             var limits = Settings(config, "rate_limits");
             Check(limits, "sign_in", "default");
-            DefaultRateLimiter? Build(string key)
-            {
-                if (!limits.ContainsKey(key)) return null;
-                var settings = Object(limits[key]);
-                Check(settings, "limit", "window_ms");
-                return new(this, clock, (int?)settings["limit"] ?? 10, Duration(settings, "window_ms"));
-            }
-            var fallback = Build("default");
+            var fallback = Limiter(limits, "default");
             var resolver = Settings(config, "resolver");
             Check(resolver, "returns", "password", "login");
             string? mode = (string?)resolver["returns"];
@@ -88,7 +88,7 @@ internal sealed partial class IdentityControl
                 Logger = StderrLogger.Instance,
                 Lockout = config.ContainsKey("lockout") ? policy : null,
                 LogOnly = (bool?)config["log_only"] ?? false,
-                SignInLimiter = Build("sign_in") ?? fallback,
+                SignInLimiter = Limiter(limits, "sign_in") ?? fallback,
                 ResolveUnknownIdentifierAsync = mode == null ? null : async (id, password, ct) =>
                 {
                     switch (mode)

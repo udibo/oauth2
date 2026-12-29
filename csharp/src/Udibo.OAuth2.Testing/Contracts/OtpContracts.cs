@@ -24,12 +24,8 @@ public static class OtpContracts
     public static IReadOnlyList<ContractCase> Cases(Func<CancellationToken, Task<OtpFixture>> create, bool oneActiveCode = false)
     {
         ArgumentNullException.ThrowIfNull(create);
-        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> body) => new(tag, rule, async ct =>
-        {
-            var f = await create(ct).ConfigureAwait(false);
-            try { if (!await body(new(f.Store, f.Clock, ct)).ConfigureAwait(false)) throw new InvalidOperationException(rule); }
-            finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
-        });
+        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) =>
+            ContractCase.For(tag, rule, create, f => f.Cleanup, (f, ct) => test(new(f.Store, f.Clock, ct)));
         return Array.AsReadOnly<ContractCase>([
             Case("[contract:otp-store/create-findactive/returns-null-pair-has-no]",
                 "create / findActive: returns null when the pair has no code",
@@ -165,15 +161,8 @@ public static class OtpContracts
         public async Task<bool> RaceAsync(bool guesses)
         {
             var row = await AddAsync(budget: 5).ConfigureAwait(false);
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var tasks = Enumerable.Range(0, guesses ? 5 : 8).Select(async _ =>
-            {
-                await start.Task.ConfigureAwait(false);
-                return guesses ? await store.RecordAttemptAsync(row.Id, ct).ConfigureAwait(false) : await store.ConsumeAsync(row.Id, ct).ConfigureAwait(false) ? 1 : 0;
-            }).ToArray();
-            start.SetResult();
-            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-            return guesses ? results.Order().SequenceEqual(Enumerable.Range(1, 5)) : results.Sum() == 1;
+            if (guesses) return (await ContractCase.RaceAsync(5, _ => store.RecordAttemptAsync(row.Id, ct), ct).ConfigureAwait(false)).Order().SequenceEqual(Enumerable.Range(1, 5));
+            return (await ContractCase.RaceAsync(8, _ => store.ConsumeAsync(row.Id, ct), ct).ConfigureAwait(false)).Count(won => won) == 1;
         }
         public async Task<bool> TakeAsync(bool pair)
         {

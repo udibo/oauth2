@@ -78,12 +78,7 @@ public sealed class MemoryDeviceAuthorizationService<TClient, TUser> : IDeviceAu
         return Task.FromResult(clock.GetUtcNow() + Lifetime);
     }
 
-    private static string Digest(string code)
-    {
-        var input = Strict.GetBytes(code);
-        try { return Convert.ToHexString(SHA256.HashData(input)); }
-        finally { CryptographicOperations.ZeroMemory(input); }
-    }
+    private static string Digest(string code) => new Secret(code).Sha256Hash();
 
     /// <inheritdoc/>
     public Task<DeviceAuthorization<TClient, TUser>> SaveAsync(DeviceAuthorization<TClient, TUser> authorization, CancellationToken cancellationToken = default)

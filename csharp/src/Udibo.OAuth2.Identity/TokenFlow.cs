@@ -219,10 +219,7 @@ public sealed class TokenFlowService
         => await InspectAsync(purpose, token, cancellationToken).ConfigureAwait(false) as TokenStatus.Valid;
     /// <summary>Return the subject and issuance data only for the caller that claimed the link.</summary>
     public async Task<TokenStatus.Valid?> ConsumeAsync(TokenPurpose purpose, Secret token, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(token);
-        return await ReadAsync(purpose, token, true, cancellationToken).ConfigureAwait(false) as TokenStatus.Valid;
-    }
+        => await ReadAsync(purpose, token, true, cancellationToken).ConfigureAwait(false) as TokenStatus.Valid;
     /// <summary>Inspect link status. Restrict detailed failure information to trusted callers.</summary>
     public async Task<TokenStatus> InspectAsync(TokenPurpose purpose, Secret token, CancellationToken cancellationToken = default)
         => await ReadAsync(purpose, token, false, cancellationToken).ConfigureAwait(false);

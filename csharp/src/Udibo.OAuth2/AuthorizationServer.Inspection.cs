@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Udibo.OAuth2;
@@ -60,16 +59,12 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                     return new HttpResponseMessage(HttpStatusCode.OK);
                 }
                 var body = await DescribeAsync(services, caller.Client, result, cancellationToken).ConfigureAwait(false);
-                var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());
-                JwsKey.ValidateJson(bytes);
-                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
-                response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json;charset=UTF-8");
-                return NoStore(response);
+                return NoStore(Document(body, "no-store"));
             }
             catch (OAuth2Exception error) when (error.Status < 500)
             {
                 if (revoke) return new HttpResponseMessage(HttpStatusCode.OK);
-                return NoStore(EndpointFailure.Respond(FixedAnswer.Introspection, error, request, cancellationToken: cancellationToken));
+                return NoStore(Document(new() { ["active"] = false }, "no-store"));
             }
             catch (OAuth2Exception error) { throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = error }); }
         }

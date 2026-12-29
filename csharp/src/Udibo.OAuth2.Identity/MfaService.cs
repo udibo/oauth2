@@ -142,6 +142,7 @@ public sealed class MfaService
     private readonly IMfaStore store;
     private readonly Totp totp;
     private readonly IRateLimiter limiter;
+    private readonly IdentityHooks hooks;
     private static readonly Action<ILogger, string, Exception?> Failure = LoggerMessage.Define<string>(LogLevel.Warning, new EventId(7, "MfaFailure"), "MFA operation failed during {Operation}");
     /// <summary>Validate settings and allocate the persistent attempt budget.</summary>
     public MfaService(MfaOptions options)
@@ -155,42 +156,16 @@ public sealed class MfaService
         store = options.Store;
         totp = new(options.Clock, options.Algorithm, options.Digits, options.PeriodSeconds);
         limiter = options.RateLimiter ?? new DefaultRateLimiter(new MemoryRateLimitStore(), options.Clock);
+        hooks = new(options.Logger, Failure, options.OnEventAsync, "audit", options.LogOnly);
     }
-#pragma warning disable CA1031 // Audit and reset failures cannot undo a committed operation.
-    private void Report(string operation)
-    {
-        try { if (options.Logger is { } logger) Failure(logger, operation, null); } catch (Exception) { }
-    }
-    private async Task EmitAsync(IdentityEvent e, CancellationToken ct)
-    {
-        if (options.OnEventAsync == null) return;
-        try { await options.OnEventAsync(e, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception) { Report("audit"); }
-    }
-    private async Task ThrottleAsync(string userId, CancellationToken ct)
+    private Task EmitAsync(IdentityEvent e, CancellationToken ct) => hooks.EmitAsync(e, ct);
+    private Task ThrottleAsync(string userId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);
-        RateLimitResult result;
-        try { result = await limiter.CheckAsync("mfa:verify:" + userId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException(); }
-        catch (IdentityException) { throw; }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, TimeSpan.FromSeconds(1), innerException: ex);
-            Report("throttle");
-            return;
-        }
-        if (result.Allowed) return;
-        await EmitAsync(new("mfa.verify.rate_limited", userId) { Enforced = !options.LogOnly, RetryAfter = result.RetryAfter }, ct).ConfigureAwait(false);
-        if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, result.RetryAfter);
+        return hooks.ThrottleAsync(limiter, "mfa:verify:" + userId, "throttle",
+            limit => new("mfa.verify.rate_limited", userId) { Enforced = !options.LogOnly, RetryAfter = limit.RetryAfter }, ct);
     }
-    private async Task ResetAsync(string userId, CancellationToken ct)
-    {
-        try { await limiter.ResetAsync("mfa:verify:" + userId, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception) { Report("reset"); }
-    }
-#pragma warning restore CA1031
+    private Task ResetAsync(string userId, CancellationToken ct) => hooks.ResetAsync(limiter, "mfa:verify:" + userId, ct);
     private static Secret? Usable(Secret? value) => value?.Expose().Length > 0 ? value : null;
     private async Task<Secret?> PendingAsync(string userId, CancellationToken ct)
     {

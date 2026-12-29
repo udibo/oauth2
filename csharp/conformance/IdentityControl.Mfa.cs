@@ -11,8 +11,6 @@ internal sealed partial class IdentityControl
         private MfaService CreateMfa(JsonObject settings)
         {
             Check(settings, "rate_limit", "totp", "log_only", "recovery_code_count");
-            var rate = Settings(settings, "rate_limit");
-            Check(rate, "limit", "window_ms");
             var totp = Settings(settings, "totp");
             Check(totp, "algorithm", "digits", "period_ms", "windows");
             int period = (int?)totp["period_ms"] ?? 30000;
@@ -24,7 +22,7 @@ internal sealed partial class IdentityControl
                 OnEventAsync = CaptureEventAsync,
                 Logger = StderrLogger.Instance,
                 LogOnly = (bool?)settings["log_only"] ?? false,
-                RateLimiter = settings.ContainsKey("rate_limit") ? new DefaultRateLimiter(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms")) : null,
+                RateLimiter = Limiter(settings, "rate_limit"),
                 Algorithm = (string?)totp["algorithm"] switch { null or "SHA-1" => TotpAlgorithm.Sha1, "SHA-256" => TotpAlgorithm.Sha256, "SHA-512" => TotpAlgorithm.Sha512, _ => throw new FormatException() },
                 Digits = (int?)totp["digits"] ?? 6,
                 PeriodSeconds = period / 1000,

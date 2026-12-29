@@ -49,11 +49,10 @@ public sealed class Totp
     private static string Normalize(Secret secret)
     {
         ArgumentNullException.ThrowIfNull(secret);
-        var text = new string(secret.Expose().Where(c => c != '=' && !Space(c)).ToArray()).ToUpperInvariant();
+        var text = new string(secret.Expose().Where(c => c != '=' && !Identifiers.Whitespace.Contains(c, StringComparison.Ordinal)).ToArray()).ToUpperInvariant();
         if (text.Length == 0 || text.Any(c => !Alphabet.Contains(c, StringComparison.Ordinal))) throw new FormatException("Invalid base32 secret.");
         return text;
     }
-    private static bool Space(char c) => c == '\ufeff' || c != '\u0085' && char.IsWhiteSpace(c);
 
     /// <summary>Explicitly decode a confidential enrollment key. Clear the returned buffer after use.</summary>
     public static byte[] DecodeSecret(Secret secret)
@@ -114,7 +113,7 @@ public sealed class Totp
         if (key.IsEmpty) throw new ArgumentException("Empty TOTP key.", nameof(key));
         ArgumentOutOfRangeException.ThrowIfNegative(windows);
         ArgumentNullException.ThrowIfNull(code);
-        var submitted = new string(code.Expose().Where(c => !Space(c)).ToArray());
+        var submitted = new string(code.Expose().Where(c => !Identifiers.Whitespace.Contains(c, StringComparison.Ordinal)).ToArray());
         if (submitted.Length != digits || !submitted.All(char.IsAsciiDigit)) return null;
         var step = Step();
         long? match = null;

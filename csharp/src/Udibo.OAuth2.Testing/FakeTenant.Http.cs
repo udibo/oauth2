@@ -89,12 +89,7 @@ public sealed partial class FakeTenant
                 if (token.User == null) return resourceServer.CreateErrorResponse(new OAuth2Exception(ErrorCode.AccessDenied, new() { Message = "client credentials have no end user" }), cancellationToken);
                 return await server.HandleAsync(request, cancellationToken).ConfigureAwait(false);
             }
-            if (path == "/api/resource-grants")
-            {
-                var listing = ResourceGrants(token, request.RequestUri);
-                listing.Headers.CacheControl = new() { NoStore = true };
-                return listing;
-            }
+            if (path == "/api/resource-grants") return NoStore(ResourceGrants(token, request.RequestUri));
             if (token.User == null) return NoStore(Problem(403, "A machine credential has no self to answer for.", new() { ["reason"] = "machine_token" }));
             var raw = token.AccessToken.Expose();
             if (token.User is not { } user || !credentials.TryGetValue(Digest(raw), out var current)) return Problem(403, "Person required");

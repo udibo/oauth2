@@ -71,8 +71,7 @@ public sealed partial class FakeTenant
         {
             if (offer.User == null)
             {
-                if (!offer.Email.Equals(caller.Email, StringComparison.OrdinalIgnoreCase) || offer.Created.AddDays(7) <= clock.GetUtcNow()) continue;
-                if (!caller.EmailVerified) { unverified = caller.Email; continue; }
+                if (!caller.EmailVerified || !offer.Email.Equals(caller.Email, StringComparison.OrdinalIgnoreCase) || offer.Created.AddDays(7) <= clock.GetUtcNow()) continue;
             }
             else if (offer.User != caller.Id) continue;
             rows.Add((JsonNode)new JsonObject { ["id"] = offer.Id, ["organizationName"] = organizations[offer.Org].Name, ["roleName"] = RoleName(offer.Role) });

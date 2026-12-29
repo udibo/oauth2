@@ -192,21 +192,12 @@ public sealed partial class IdentityService<TUser>
     internal bool HasMail => options.Mail is not null;
     private IdentityMail Mail => options.Mail ?? throw new InvalidOperationException("Configure IdentityServiceOptions.Mail to use email links.");
 
-    private async Task MailLimitAsync(string key, string flow, string email, string? user, CancellationToken ct)
+    private Task MailLimitAsync(string key, string flow, string email, string? user, CancellationToken ct)
     {
         var purpose = flow switch { "password_reset" => TokenPurpose.PasswordReset, "email_verification" => TokenPurpose.EmailVerification, "account_unlock" => TokenPurpose.AccountUnlock, _ => TokenPurpose.SignIn };
         var limiter = (flow == "signin_code" ? options.SignInCodeLimiter : options.MailLimiters.GetValueOrDefault(purpose)) ?? mailLimiter;
-        RateLimitResult check;
-        try { check = await limiter.CheckAsync(key, ct).ConfigureAwait(false) ?? throw new InvalidOperationException(); }
-        catch (IdentityException) { throw; }
-        catch (Exception e) when (!ct.IsCancellationRequested)
-        {
-            if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, TimeSpan.FromSeconds(1), innerException: e);
-            Report("mail limiter"); return;
-        }
-        if (check.Allowed) return;
-        await EmitAsync(new(flow + ".rate_limited", user) { Email = email, RetryAfter = check.RetryAfter, Enforced = !options.LogOnly }, ct).ConfigureAwait(false);
-        if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, check.RetryAfter);
+        return hooks.ThrottleAsync(limiter, key, "mail limiter",
+            check => new(flow + ".rate_limited", user) { Email = email, RetryAfter = check.RetryAfter, Enforced = !options.LogOnly }, ct);
     }
 
     /// <summary>Request recovery without revealing whether an account exists.</summary>

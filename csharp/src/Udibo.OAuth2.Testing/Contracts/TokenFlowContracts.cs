@@ -27,15 +27,8 @@ public static class TokenFlowContracts
     public static IReadOnlyList<ContractCase> Cases(Func<CancellationToken, Task<TokenFlowFixture>> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> body) => new(tag, rule, async ct =>
-        {
-            var fixture = await create(ct).ConfigureAwait(false);
-            try
-            {
-                if (fixture.Subject == fixture.OtherSubject || !await body(new(fixture, ct)).ConfigureAwait(false)) throw new InvalidOperationException(rule);
-            }
-            finally { if (fixture.Cleanup != null) await fixture.Cleanup().ConfigureAwait(false); }
-        });
+        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) =>
+            ContractCase.For(tag, rule, create, f => f.Cleanup, async (f, ct) => f.Subject != f.OtherSubject && await test(new(f, ct)).ConfigureAwait(false));
         return Array.AsReadOnly<ContractCase>([
             Case("[contract:token-flow-store/save-get/returns-null-unknown-token-hash]",
                 "save / get: returns null for an unknown token hash",
@@ -143,10 +136,7 @@ public static class TokenFlowContracts
         {
             await SaveAsync(1).ConfigureAwait(false);
             if (distinct) await SaveAsync(2).ConfigureAwait(false);
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = Enumerable.Range(0, distinct ? 2 : 8).Select(async i => { await start.Task.ConfigureAwait(false); return await ClaimAsync(distinct ? i + 1 : 1, i).ConfigureAwait(false); }).ToArray();
-            start.SetResult();
-            var results = await Task.WhenAll(calls).ConfigureAwait(false);
+            var results = await ContractCase.RaceAsync(distinct ? 2 : 8, i => ClaimAsync(distinct ? i + 1 : 1, i), ct).ConfigureAwait(false);
             return results.Count(x => x) == (distinct ? 2 : 1) && (await GetAsync(1).ConfigureAwait(false))?.ConsumedAt == now.AddMilliseconds(Array.IndexOf(results, true)) &&
                 (!distinct || (await GetAsync(2).ConfigureAwait(false))?.ConsumedAt != null);
         }

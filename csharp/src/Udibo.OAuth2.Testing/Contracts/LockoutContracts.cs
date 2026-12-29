@@ -30,15 +30,8 @@ public static class LockoutContracts
     public static IReadOnlyList<ContractCase> Cases(Func<CancellationToken, Task<LockoutFixture>> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) => new(tag, rule, async ct =>
-        {
-            var f = await create(ct).ConfigureAwait(false);
-            try
-            {
-                if (!await test(new Scenario(f, ct)).ConfigureAwait(false)) throw new InvalidOperationException(rule);
-            }
-            finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
-        });
+        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) =>
+            ContractCase.For(tag, rule, create, f => f.Cleanup, (f, ct) => test(new(f, ct)));
         return Array.AsReadOnly<ContractCase>([
             Case("[contract:lockout-store/get/returns-undefined-account-no-record]",
                 "get: returns undefined for an account with no record",
@@ -147,17 +140,7 @@ public static class LockoutContracts
         {
             for (int i = 0; i < count; i++) await AddAsync().ConfigureAwait(false);
         }
-        private async Task<T[]> RaceAsync<T>(int count, Func<int, Task<T>> action)
-        {
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var tasks = Enumerable.Range(0, count).Select(async i =>
-            {
-                await start.Task.WaitAsync(ct).ConfigureAwait(false);
-                return await action(i).ConfigureAwait(false);
-            }).ToArray();
-            start.SetResult();
-            return await Task.WhenAll(tasks).ConfigureAwait(false);
-        }
+        private Task<T[]> RaceAsync<T>(int count, Func<int, Task<T>> action) => ContractCase.RaceAsync(count, action, ct);
         internal async Task<bool> MissingAsync() => await ReadAsync().ConfigureAwait(false) == null;
         internal async Task<bool> CountedAsync(int count)
         {

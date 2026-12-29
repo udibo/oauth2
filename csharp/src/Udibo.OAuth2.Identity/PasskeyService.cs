@@ -181,6 +181,7 @@ public sealed class PasskeyService
     private readonly PasskeyServiceOptions options;
     private readonly IPasskeyStore store;
     private readonly IRateLimiter limiter;
+    private readonly IdentityHooks hooks;
     private readonly int timeout;
     private readonly string verification;
     private static readonly Action<ILogger, string, Exception?> Failure = LoggerMessage.Define<string>(LogLevel.Warning, new EventId(8, "PasskeyFailure"), "Passkey operation failed during {Operation}");
@@ -197,6 +198,7 @@ public sealed class PasskeyService
         if (!MLDsa.IsSupported && options.Algorithms.Any(a => a is PasskeyAlgorithm.MLDsa44 or PasskeyAlgorithm.MLDsa65 or PasskeyAlgorithm.MLDsa87)) throw new PlatformNotSupportedException("ML-DSA is unavailable.");
         this.options = options; store = options.Store;
         limiter = options.RateLimiter ?? new DefaultRateLimiter(new MemoryRateLimitStore(), options.Clock);
+        hooks = new(options.Logger, Failure, options.OnEventAsync, "audit", options.LogOnly);
         timeout = (int)options.ChallengeLifetime.TotalMilliseconds;
         verification = options.RequireUserVerification ? "required" : "preferred";
     }
@@ -323,7 +325,7 @@ public sealed class PasskeyService
         if (data.Counter <= p.SignCount && p.SignCount != 0) return await FailAsync("sign_count").ConfigureAwait(false);
         var updated = p with { SignCount = data.Counter, BackedUp = (data.Flags & 16) != 0, LastUsedAt = Now() };
         if (!await store.RecordUseAsync(id, new(p.SignCount, data.Counter, updated.BackedUp, updated.LastUsedAt.Value), cancellationToken).ConfigureAwait(false)) return await FailAsync("replayed").ConfigureAwait(false);
-        if (key != null) await ResetAsync(key, cancellationToken).ConfigureAwait(false);
+        if (key != null) await hooks.ResetAsync(limiter, key, cancellationToken).ConfigureAwait(false);
         bool verified = (data.Flags & 4) != 0;
         await EmitAsync(new("passkey.verify.succeeded", subject) { CredentialId = id, UserVerified = verified }, cancellationToken).ConfigureAwait(false);
         return new PasskeyResult.Accepted(updated, verified);
@@ -344,40 +346,9 @@ public sealed class PasskeyService
         await EmitAsync(new("passkey.removed", userId) { CredentialId = credentialId }, cancellationToken).ConfigureAwait(false);
         return true;
     }
-#pragma warning disable CA1031 // Audit and reset failures cannot undo a committed operation.
-    private void Report(string operation)
-    {
-        try { if (options.Logger is { } logger) Failure(logger, operation, null); } catch (Exception) { }
-    }
-    private async Task EmitAsync(IdentityEvent e, CancellationToken ct)
-    {
-        if (options.OnEventAsync == null) return;
-        try { await options.OnEventAsync(e, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception) { Report("audit"); }
-    }
-    private async Task ThrottleAsync(string key, string? userId, string? credentialId, CancellationToken ct)
-    {
-        RateLimitResult result;
-        try { result = await limiter.CheckAsync(key, ct).ConfigureAwait(false) ?? throw new InvalidOperationException(); }
-        catch (IdentityException) { throw; }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, TimeSpan.FromSeconds(1), innerException: ex);
-            Report("throttle");
-            return;
-        }
-        if (result.Allowed) return;
-        await EmitAsync(new("passkey.verify.rate_limited", userId) { CredentialId = credentialId, Enforced = !options.LogOnly, RetryAfter = result.RetryAfter }, ct).ConfigureAwait(false);
-        if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, result.RetryAfter);
-    }
-    private async Task ResetAsync(string key, CancellationToken ct)
-    {
-        try { await limiter.ResetAsync(key, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception) { Report("reset"); }
-    }
-#pragma warning restore CA1031
+    private Task EmitAsync(IdentityEvent e, CancellationToken ct) => hooks.EmitAsync(e, ct);
+    private Task ThrottleAsync(string key, string? userId, string? credentialId, CancellationToken ct) => hooks.ThrottleAsync(limiter, key, "throttle",
+        limit => new("passkey.verify.rate_limited", userId) { CredentialId = credentialId, Enforced = !options.LogOnly, RetryAfter = limit.RetryAfter }, ct);
 }
 
 /// <summary>Internal refusal categories. Avoid exposing account details to the browser.</summary>

@@ -17,12 +17,11 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
     /// <summary>Optionally resolves a human subject. Return null for machine credentials.</summary>
     public Func<JsonElement, CancellationToken, Task<TUser?>>? GetUserAsync { get; init; }
 
-    private static string? Text(JsonElement value, string name) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() : null;
     private static ActorClaim? Actor(JsonElement claims, int depth = 0)
     {
         if (!claims.TryGetProperty("act", out var actor)) return null;
         if (depth >= ActorClaim.MaxDepth || actor.ValueKind != JsonValueKind.Object ||
-            Text(actor, "sub") is not { Length: > 0 } sub || Text(actor, "client_id") is not { Length: > 0 } id) throw new FormatException();
+            JwsKey.Text(actor, "sub") is not { Length: > 0 } sub || JwsKey.Text(actor, "client_id") is not { Length: > 0 } id) throw new FormatException();
         return new(sub, id, Actor(actor, depth + 1));
     }
     internal async Task<Token<TClient, TUser>?> MapAsync(Secret accessToken, JsonElement claims, bool requireBinding, CancellationToken cancellationToken, bool jwt = true, string clientIdClaim = "client_id")
@@ -30,7 +29,7 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
         TokenConfirmation? binding = null;
         if (claims.TryGetProperty("cnf", out var confirmation))
         {
-            if (confirmation.ValueKind != JsonValueKind.Object || Text(confirmation, "jkt") is not { Length: > 0 } jkt) return null;
+            if (confirmation.ValueKind != JsonValueKind.Object || JwsKey.Text(confirmation, "jkt") is not { Length: > 0 } jkt) return null;
             binding = new(jkt);
         }
         else if (requireBinding) return null;
@@ -41,7 +40,7 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
                 seconds < -62135596800d || seconds >= 253402300800d) return null;
             expiry = DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Floor(seconds * 1000));
         }
-        var scopeText = Text(claims, "scope");
+        var scopeText = JwsKey.Text(claims, "scope");
         if (jwt && string.IsNullOrEmpty(scopeText) && claims.TryGetProperty("scp", out var scp))
         {
             if (scp.ValueKind == JsonValueKind.String) scopeText = scp.GetString();
@@ -58,9 +57,9 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
         }
         catch (FormatException) { return null; }
         var client = await GetClientAsync(claims, cancellationToken).ConfigureAwait(false);
-        if (client == null || Text(claims, clientIdClaim) is { } mappedId && mappedId != client.Id || claims.TryGetProperty("client_id", out _) && Text(claims, "client_id") != client.Id) return null;
+        if (client == null || JwsKey.Text(claims, clientIdClaim) is { } mappedId && mappedId != client.Id || claims.TryGetProperty("client_id", out _) && JwsKey.Text(claims, "client_id") != client.Id) return null;
         var user = GetUserAsync == null ? null : await GetUserAsync(claims, cancellationToken).ConfigureAwait(false);
-        if (user != null && (user.Id == client.Id || user.Id != Text(claims, "sub"))) return null;
+        if (user != null && (user.Id == client.Id || user.Id != JwsKey.Text(claims, "sub"))) return null;
         return new(accessToken, client, user) { Scope = scope, Actor = actor, Confirmation = binding, AccessTokenExpiresAt = expiry, Claims = JsonNode.Parse(claims.GetRawText())!.AsObject() };
     }
 }
@@ -197,10 +196,7 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
         catch (ArgumentException) { return null; }
         if (limits.CacheLifetime == TimeSpan.Zero)
             return await MapAsync(credential, await FetchAsync(credential, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-        var bytes = System.Text.Encoding.UTF8.GetBytes(accessToken);
-        string digest;
-        try { digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)); }
-        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+        string digest = credential.Sha256Hash();
         DateTimeOffset start;
         long stamp;
         Entry? hit;

@@ -111,15 +111,9 @@ public sealed partial class OidcProvider : IExternalProvider
     }
     private async Task<JsonElement> LoadAsync(CancellationToken ct)
     {
-        static HttpRequestMessage Request(Uri url)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Accept.ParseAdd("application/json");
-            return request;
-        }
         async Task<JsonElement> GetAsync(string path)
         {
-            var document = await transport.JsonAsync(Request, new Uri(root, path), false, ProtocolDefaults.MaxKeySetBytes, ct).ConfigureAwait(false);
+            var document = await transport.JsonAsync(EndpointHttp.JsonGet, new Uri(root, path), false, ProtocolDefaults.MaxKeySetBytes, ct).ConfigureAwait(false);
             _ = ReadIssuer(document);
             return document;
         }

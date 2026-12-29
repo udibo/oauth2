@@ -238,9 +238,7 @@ public sealed partial class FakeTenant : IDisposable
     {
         if (token.User is not { } user) return new() { ["permissions"] = new JsonArray() };
         var binding = credentials.GetValueOrDefault(Digest(token.AccessToken.Expose()));
-        var result = Claims(user, binding?.Organization);
-        result["username"] = user.Username ?? user.Id;
-        return result;
+        return Claims(user, binding?.Organization);
     }
     private JsonObject Claims(Person user, string? organization)
     {
@@ -252,6 +250,7 @@ public sealed partial class FakeTenant : IDisposable
             claims["org_slug"] = org.Slug;
             claims["org_roles"] = Strings(org.Roles[user.Id]);
         }
+        claims["username"] = user.Username ?? user.Id;
         return claims;
     }
 

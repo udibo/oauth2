@@ -237,7 +237,6 @@ public sealed class DpopVerifier
     }
 
     private static OAuth2Exception Invalid() => new(ErrorCode.InvalidDPoPProof);
-    private static string? Text(JsonElement obj, string key) => obj.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() : null;
 
     private (DpopProof Proof, string Id, string? Nonce, DateTimeOffset Until, double Issued) Validate(string compact, DpopTarget target, DateTimeOffset instant)
     {
@@ -245,24 +244,24 @@ public sealed class DpopVerifier
         int end = compact.IndexOf('.', StringComparison.Ordinal);
         if (end <= 0 || !CryptoProvider.TryDecode(compact[..end], out var bytes)) throw Invalid();
         var header = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
-        if (header.ValueKind != JsonValueKind.Object || Text(header, "alg") != DpopKey.Algorithm || Text(header, "typ") != "dpop+jwt" ||
+        if (header.ValueKind != JsonValueKind.Object || JwsKey.Text(header, "alg") != DpopKey.Algorithm || JwsKey.Text(header, "typ") != "dpop+jwt" ||
             !header.TryGetProperty("jwk", out var key) || key.ValueKind != JsonValueKind.Object ||
-            Text(key, "kty") != "EC" || Text(key, "crv") != "P-256" || Text(key, "x") is not { } x || Text(key, "y") is not { } y ||
+            JwsKey.Text(key, "kty") != "EC" || JwsKey.Text(key, "crv") != "P-256" || JwsKey.Text(key, "x") is not { } x || JwsKey.Text(key, "y") is not { } y ||
             key.EnumerateObject().Any(p => p.Name is "d" or "p" or "q" or "dp" or "dq" or "qi" or "k" or "oth" or "priv")) throw Invalid();
         var publicKey = DpopKey.PublicPoint(x, y);
         using var verifier = JwsKey.ImportPublic(key);
         var payload = verifier.Verify(new Secret(compact), new Snapshot(instant)) ?? throw Invalid();
-        var id = Text(payload, "jti");
-        if (id is not { Length: > 0 and <= 256 } || Text(payload, "htm") != target.Method.Method ||
-            !Uri.TryCreate(Text(payload, "htu"), UriKind.Absolute, out var uri) || DpopTarget.Normalize(uri) != target.Htu ||
+        var id = JwsKey.Text(payload, "jti");
+        if (id is not { Length: > 0 and <= 256 } || JwsKey.Text(payload, "htm") != target.Method.Method ||
+            !Uri.TryCreate(JwsKey.Text(payload, "htu"), UriKind.Absolute, out var uri) || DpopTarget.Normalize(uri) != target.Htu ||
             !payload.TryGetProperty("iat", out var issued) || issued.ValueKind != JsonValueKind.Number ||
             !issued.TryGetDouble(out var seconds) || !double.IsFinite(seconds)) throw Invalid();
         CheckTime(seconds, instant);
-        if (target.AccessHash() is { } hash && Text(payload, "ath") != hash) throw Invalid();
+        if (target.AccessHash() is { } hash && JwsKey.Text(payload, "ath") != hash) throw Invalid();
         var until = DateTimeOffset.FromUnixTimeMilliseconds(checked((long)Math.Ceiling((seconds + age + 60) * 1000)));
         var proof = new DpopProof(publicKey);
         if (target.Binding != null && target.Binding.Jkt != proof.Thumbprint) throw Invalid();
-        return (proof, id, Text(payload, "nonce"), until, seconds);
+        return (proof, id, JwsKey.Text(payload, "nonce"), until, seconds);
     }
 
     private sealed class Snapshot(DateTimeOffset instant) : TimeProvider

@@ -132,11 +132,6 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             if (oidc && services.SigningKeys == null) throw new OAuth2Exception(ErrorCode.NotFound, new() { Message = "OIDC issuance is not enabled" });
             return Document(BuildMetadata(services), options.DiscoveryCacheControl);
         }
-        catch (Exception error)
-        {
-            var mapped = OAuth2Exception.FromException(error, cancellationToken);
-            if (mapped.Status >= 500) options.Report(LogFailure, error);
-            return mapped.ToOAuth2Response();
-        }
+        catch (Exception error) { return EndpointError(error, cancellationToken); }
     }
 }

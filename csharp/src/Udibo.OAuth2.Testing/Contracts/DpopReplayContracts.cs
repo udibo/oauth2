@@ -23,15 +23,8 @@ public static class DpopReplayContracts
     public static IReadOnlyList<ContractCase> Cases(Func<CancellationToken, Task<DpopReplayFixture>> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) => new(tag, rule, async ct =>
-        {
-            var f = await create(ct).ConfigureAwait(false);
-            try
-            {
-                if (!await test(new Scenario(f, ct)).ConfigureAwait(false)) throw new InvalidOperationException(rule);
-            }
-            finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
-        });
+        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) =>
+            ContractCase.For(tag, rule, create, f => f.Cleanup, (f, ct) => test(new(f, ct)));
         return Array.AsReadOnly<ContractCase>([
             Case("[contract:dpop-replay-store/spends-key-once]",
                 "Spends a key once",
@@ -52,18 +45,8 @@ public static class DpopReplayContracts
         private Task<bool> SpendAsync(string key) => fixture.Store.SpendAsync(key, fixture.Clock.GetUtcNow().AddMinutes(1), ct);
         internal async Task<bool> OnceAsync() => await SpendAsync("jkt:jti-1").ConfigureAwait(false) && !await SpendAsync("jkt:jti-1").ConfigureAwait(false);
         internal async Task<bool> DistinctAsync() => await SpendAsync("jkt:jti-1").ConfigureAwait(false) && await SpendAsync("jkt:jti-2").ConfigureAwait(false) && await SpendAsync("other:jti-1").ConfigureAwait(false);
-        internal async Task<bool> RaceAsync()
-        {
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            async Task<bool> WorkerAsync()
-            {
-                await start.Task.WaitAsync(ct).ConfigureAwait(false);
-                return await SpendAsync("jkt:race").ConfigureAwait(false);
-            }
-            var attempts = Enumerable.Range(0, 16).Select(_ => WorkerAsync()).ToArray();
-            start.SetResult();
-            return (await Task.WhenAll(attempts).ConfigureAwait(false)).Count(won => won) == 1;
-        }
+        internal async Task<bool> RaceAsync() =>
+            (await ContractCase.RaceAsync(16, _ => SpendAsync("jkt:race"), ct).ConfigureAwait(false)).Count(won => won) == 1;
         internal async Task<bool> ExpiredAsync() => await fixture.Store.SpendAsync("jkt:expired", fixture.Clock.GetUtcNow().AddSeconds(-1), ct).ConfigureAwait(false) && await SpendAsync("jkt:expired").ConfigureAwait(false);
     }
 }

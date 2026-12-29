@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Udibo.OAuth2;
@@ -48,12 +46,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
 
             var claims = await ClaimsAsync(user, context.Token, cancellationToken).ConfigureAwait(false);
             if (Expiry.IsExpired(options.Clock, context.Token.AccessTokenExpiresAt, options.ClockSkew)) throw new OAuth2Exception(ErrorCode.InvalidToken, new() { Message = "access token has expired" });
-            var bytes = Encoding.UTF8.GetBytes(claims.ToJsonString());
-            JwsKey.ValidateJson(bytes);
-            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
-            response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json;charset=UTF-8");
-            response.Headers.CacheControl = new() { NoStore = true };
-            return response;
+            return Document(claims, "no-store");
         }
         catch (Exception error)
         {
