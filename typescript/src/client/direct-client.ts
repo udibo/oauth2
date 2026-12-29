@@ -542,7 +542,8 @@ export interface DirectClientOptions extends BaseOptions {
   /** Explicit endpoint URLs, bypassing discovery. */
   endpoints?: AuthorizationServerEndpoints;
   /**
-   * The issuer an `id_token`'s `iss` must equal when `endpoints` are given.
+   * The issuer an `id_token`'s `iss`, and an `iss` on the authorization
+   * response (RFC 9207), must equal when `endpoints` are given.
    * Compared only, never fetched: discovery stays off. Required with
    * `endpoints` that include `authorization` or `deviceAuthorization`, since
    * a key set can serve more than one issuer. With `issuer`, the discovered
@@ -1702,8 +1703,8 @@ export class DirectClient implements OAuth2Client {
    * missing `iss` when the metadata advertises
    * `authorization_response_iss_parameter_supported: true`. A missing `iss`
    * is accepted from a server that does not advertise it. A client
-   * configured with `endpoints` has no issuer to compare against, so it
-   * accepts every response.
+   * configured with `endpoints` compares a given `iss` with its
+   * `expectedIssuer`, and accepts every response when it has none.
    *
    * @param params The callback's response parameters, such as
    * `new URL(location.href).searchParams`, or the body of a `form_post` response.
@@ -1737,14 +1738,15 @@ export class DirectClient implements OAuth2Client {
     params: URLSearchParams,
     origin?: string,
   ): Promise<OAuth2Error | undefined> {
-    if (!this.#issuer) return undefined;
-    const metadata = await this.discover();
-    const accepted = [metadata.issuer];
-    if (origin) accepted.push(issuerAtOrigin(metadata.issuer, origin));
+    const metadata = this.#issuer ? await this.discover() : undefined;
+    const issuer = metadata?.issuer ?? this.#expectedIssuer;
+    if (issuer === undefined) return undefined;
+    const accepted = [issuer];
+    if (origin) accepted.push(issuerAtOrigin(issuer, origin));
     const problem = authorizationResponseIssuerProblem(
       params.getAll("iss"),
       accepted,
-      metadata.authorization_response_iss_parameter_supported === true,
+      metadata?.authorization_response_iss_parameter_supported === true,
     );
     return problem === undefined ? undefined : issuerRefusal(problem);
   }

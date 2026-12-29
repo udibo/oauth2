@@ -413,7 +413,8 @@ class DirectClient:
                 ``code_challenge`` and the like) is refused.
             issuer: The issuer, whose discovery document names the endpoints.
             endpoints: The endpoints, in place of ``issuer``.
-            expected_issuer: The issuer an ``id_token``'s ``iss`` must equal
+            expected_issuer: The issuer an ``id_token``'s ``iss``, and an
+                ``iss`` on the authorization response (RFC 9207), must equal
                 when ``endpoints`` are given; compared only, never fetched.
                 Required with endpoints that include ``authorization`` or
                 ``device_authorization``. Leave it out with ``issuer``, whose
@@ -936,6 +937,9 @@ class DirectClient:
     ) -> None:
         """Check an authorization response's ``iss`` (RFC 9207) without exchanging its code.
 
+        A client with fixed ``endpoints`` compares a given ``iss`` with its
+        ``expected_issuer``, and accepts every response when it has none.
+
         Raises:
             OAuth2Error: ``invalid_request`` when ``iss`` is repeated, missing
                 where the issuer advertises it, or names another issuer.
@@ -948,16 +952,21 @@ class DirectClient:
     async def _issuer_refusal(
         self, pairs: list[tuple[str, str]], origin: str | None
     ) -> OAuth2Error | None:
-        if not self._issuer:
+        required = False
+        issuer = self._expected_issuer
+        if self._issuer:
+            metadata = await self.discover()
+            issuer = metadata["issuer"]
+            required = metadata.get("authorization_response_iss_parameter_supported") is True
+        if issuer is None:
             return None
-        metadata = await self.discover()
-        accepted = [metadata["issuer"]]
+        accepted = [issuer]
         if origin:
-            accepted.append(_issuer_at_origin(metadata["issuer"], origin))
+            accepted.append(_issuer_at_origin(issuer, origin))
         problem = authorization_response_issuer_problem(
             [value for name, value in pairs if name == "iss"],
             accepted,
-            required=metadata.get("authorization_response_iss_parameter_supported") is True,
+            required=required,
         )
         return None if problem is None else issuer_refusal(problem)
 
