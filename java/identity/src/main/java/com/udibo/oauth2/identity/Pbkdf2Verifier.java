@@ -207,7 +207,7 @@ public final class Pbkdf2Verifier implements LegacyPasswordVerifier {
     BigDecimal number;
     try {
       number = jsNumber(value);
-    } catch (NumberFormatException e) {
+    } catch (ArithmeticException | NumberFormatException e) {
       return -1;
     }
     if (number == null) {

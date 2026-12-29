@@ -234,6 +234,7 @@ class LegacyPasswordsTest {
     assertEquals(4294967295L, Pbkdf2Verifier.iterations("4294967295"));
     assertEquals(-1, Pbkdf2Verifier.iterations("Infinity"));
     assertEquals(-1, Pbkdf2Verifier.iterations("0xzz"));
+    assertEquals(-1, Pbkdf2Verifier.iterations("100e2147483647"));
   }
 
   @Test
