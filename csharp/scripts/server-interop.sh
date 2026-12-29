@@ -4,29 +4,7 @@ set -euo pipefail
 mkdir -p "$1"
 reports=$(cd "$1" && pwd)
 harness=conformance/bin/Release/net10.0/Udibo.OAuth2.Conformance.dll
-pids=()
-cleanup() {
-  kill -TERM "${pids[@]}" 2>/dev/null || true
-  for pid in "${pids[@]}"; do wait "$pid" || true; done
-}
-trap cleanup EXIT
-start() {
-  local name=$1
-  shift
-  : >"$reports/$name.log"
-  "$@" >"$reports/$name.log" 2>&1 &
-  pids+=("$!")
-}
-address() {
-  local url
-  for _ in {1..150}; do
-    url=$(sed -n 's/^Listening on //p' "$reports/$1.log")
-    if [[ -n "$url" ]]; then echo "$url"; return; fi
-    sleep 0.2
-  done
-  cat "$reports/$1.log" >&2
-  return 1
-}
+source scripts/harness.sh
 start bff-core dotnet "$harness" --bff
 start bff-aspnet dotnet "$harness" --bff-aspnet
 start identity dotnet "$harness" --identity

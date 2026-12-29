@@ -25,11 +25,12 @@ public sealed class BasicAuth
     /// <summary>Decoded client secret.</summary>
     public Secret Password { get; }
 
+    internal static string Form(string value) => Uri.EscapeDataString(value).Replace("%20", "+", StringComparison.Ordinal)
+        .Replace("%2A", "*", StringComparison.Ordinal).Replace("~", "%7E", StringComparison.Ordinal);
+
     /// <summary>Builds a sensitive Authorization header for transmission.</summary>
     public Secret Encode()
     {
-        static string Form(string s) => Uri.EscapeDataString(s).Replace("%20", "+", StringComparison.Ordinal)
-            .Replace("%2A", "*", StringComparison.Ordinal).Replace("~", "%7E", StringComparison.Ordinal);
         var bytes = Encoding.ASCII.GetBytes(Form(Name) + ":" + Form(Password.Expose()));
         return new("Basic " + Convert.ToBase64String(bytes));
     }

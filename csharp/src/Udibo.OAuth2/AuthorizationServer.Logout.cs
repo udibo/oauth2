@@ -118,11 +118,6 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             response.Headers.Location = destination;
             return response;
         }
-        catch (Exception error)
-        {
-            var mapped = OAuth2Exception.FromException(error, cancellationToken);
-            if (mapped.Status >= 500) options.Report(LogFailure, error);
-            return mapped.ToOAuth2Response();
-        }
+        catch (Exception error) { return EndpointError(error, cancellationToken); }
     }
 }

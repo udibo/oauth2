@@ -14,8 +14,6 @@ internal sealed partial class IdentityControl
         {
             Check(settings, "rp_id", "rp_name", "origins", "top_origins", "related_origins", "user_verification", "max_passkeys_per_user", "challenge_ttl_ms", "algorithms", "rate_limit", "log_only");
             relyingParty = new(Text(settings["rp_id"]), Text(settings["rp_name"]), settings["origins"]!.AsArray().Select(Text), settings["top_origins"]?.AsArray().Select(Text)) { RelatedOrigins = [.. settings["related_origins"]?.AsArray().Select(Text) ?? []] };
-            var rate = Settings(settings, "rate_limit");
-            Check(rate, "limit", "window_ms");
             var options = new PasskeyServiceOptions
             {
                 Store = this,
@@ -27,7 +25,7 @@ internal sealed partial class IdentityControl
                 ChallengeLifetime = Duration(settings, "challenge_ttl_ms") ?? TimeSpan.FromMinutes(5),
                 RequireUserVerification = (string?)settings["user_verification"] switch { null or "preferred" => false, "required" => true, _ => throw new FormatException() },
                 LogOnly = (bool?)settings["log_only"] ?? false,
-                RateLimiter = settings.ContainsKey("rate_limit") ? new DefaultRateLimiter(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms")) : null
+                RateLimiter = Limiter(settings, "rate_limit")
             };
             if (settings["algorithms"] is { } algs) options = options with
             {

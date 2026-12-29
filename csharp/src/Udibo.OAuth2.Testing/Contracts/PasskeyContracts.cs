@@ -23,12 +23,8 @@ public sealed record PasskeyFixture<T>(T Store, TimeProvider Clock, string Subje
 /// </code></example>
 public static class PasskeyContracts
 {
-    private static ContractCase Check<T>(Func<CancellationToken, Task<PasskeyFixture<T>>> create, string tag, string rule, Func<PasskeyFixture<T>, CancellationToken, Task<bool>> run) => new(tag, rule, async ct =>
-    {
-        var f = await create(ct).ConfigureAwait(false);
-        try { if (f.Store is IPasskeyStore && f.Subject == f.OtherSubject || !await run(f, ct).ConfigureAwait(false)) throw new InvalidOperationException(rule); }
-        finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
-    });
+    private static ContractCase Check<T>(Func<CancellationToken, Task<PasskeyFixture<T>>> create, string tag, string rule, Func<PasskeyFixture<T>, CancellationToken, Task<bool>> run) =>
+        ContractCase.For(tag, rule, create, f => f.Cleanup, async (f, ct) => (f.Store is not IPasskeyStore || f.Subject != f.OtherSubject) && await run(f, ct).ConfigureAwait(false));
     /// <summary>Test global uniqueness, account isolation and conditional updates.</summary>
     public static IReadOnlyList<ContractCase> Credentials(Func<CancellationToken, Task<PasskeyFixture<IPasskeyStore>>> create)
     {
@@ -90,20 +86,13 @@ public static class PasskeyContracts
                 s=>s.ReadAsync(2))
         ]);
     }
-    private static async Task<T[]> RaceAsync<T>(Func<int, Task<T>> run)
-    {
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var tasks = Enumerable.Range(0, 8).Select(async i => { await start.Task.ConfigureAwait(false); return await run(i).ConfigureAwait(false); }).ToArray();
-        start.SetResult();
-        return await Task.WhenAll(tasks).ConfigureAwait(false);
-    }
     private sealed class ChallengeCase(PasskeyFixture<IPasskeyChallengeStore> f, CancellationToken ct)
     {
         public async Task<bool> ReadAsync(int mode)
         {
             var record = new PasskeyChallenge("c2lnbi1tZQ", PasskeyCeremonyKind.Authentication, "example.com", f.Subject, DateTimeOffset.FromUnixTimeMilliseconds(f.Clock.GetUtcNow().ToUnixTimeMilliseconds()).AddMinutes(5));
             if (mode != 0) await f.Store.PutAsync("id", record, ct).ConfigureAwait(false);
-            var results = mode == 2 ? await RaceAsync(_ => f.Store.TakeAsync("id", ct)).ConfigureAwait(false) : [await f.Store.TakeAsync("id", ct).ConfigureAwait(false)];
+            var results = mode == 2 ? await ContractCase.RaceAsync(8, _ => f.Store.TakeAsync("id", ct), ct).ConfigureAwait(false) : [await f.Store.TakeAsync("id", ct).ConfigureAwait(false)];
             return results.Count(x => x != null) == (mode == 0 ? 0 : 1) && results.All(x => x == null || x == record) && await f.Store.TakeAsync("id", ct).ConfigureAwait(false) == null;
         }
     }
@@ -139,7 +128,7 @@ public static class PasskeyContracts
         }
         public async Task<bool> ParallelAddAsync(bool same)
         {
-            var results = await RaceAsync(i => AddAsync(same ? original : original with { CredentialId = System.Buffers.Text.Base64Url.EncodeToString([(byte)i]) }, same ? 25 : 3)).ConfigureAwait(false);
+            var results = await ContractCase.RaceAsync(8, i => AddAsync(same ? original : original with { CredentialId = System.Buffers.Text.Base64Url.EncodeToString([(byte)i]) }, same ? 25 : 3), ct).ConfigureAwait(false);
             int expected = same ? 1 : 3;
             return results.Count(r => r == PasskeyAddResult.Added) == expected && results.Count(r => r == (same ? PasskeyAddResult.Duplicate : PasskeyAddResult.LimitReached)) == results.Length - expected &&
                 (await f.Store.ListAsync(f.Subject, null, ct).ConfigureAwait(false)).Length == expected;
@@ -150,7 +139,7 @@ public static class PasskeyContracts
             var used = original.CreatedAt.AddDays(1);
             Task<bool> RecordAsync(int i) => f.Store.RecordUseAsync(original.CredentialId, new(0, (uint)i, false, used), ct);
             if (mode == 0) return await f.Store.RemoveAsync(f.Subject, original.CredentialId, ct).ConfigureAwait(false) && !await RecordAsync(1).ConfigureAwait(false);
-            if (mode == 2) return (await RaceAsync(i => RecordAsync(i + 1)).ConfigureAwait(false)).Count(x => x) == 1;
+            if (mode == 2) return (await ContractCase.RaceAsync(8, i => RecordAsync(i + 1), ct).ConfigureAwait(false)).Count(x => x) == 1;
             return await RecordAsync(5).ConfigureAwait(false) && !await RecordAsync(6).ConfigureAwait(false) && await FindAsync().ConfigureAwait(false) is { SignCount: 5, BackedUp: false } p && p.LastUsedAt == used;
         }
         public async Task<bool> OwnerAsync()

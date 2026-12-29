@@ -38,13 +38,7 @@ internal sealed class IssuerKeyCache(EndpointHttp http, Uri endpoint, TimeProvid
     {
         try
         {
-            static HttpRequestMessage Request(Uri uri)
-            {
-                var request = new HttpRequestMessage(HttpMethod.Get, uri);
-                request.Headers.Accept.ParseAdd("application/json");
-                return request;
-            }
-            var document = await http.JsonAsync(Request, endpoint, false, ProtocolDefaults.MaxKeySetBytes, CancellationToken.None).ConfigureAwait(false);
+            var document = await http.JsonAsync(EndpointHttp.JsonGet, endpoint, false, ProtocolDefaults.MaxKeySetBytes, CancellationToken.None).ConfigureAwait(false);
             if (!document.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array || keys.GetArrayLength() > 128)
                 throw EndpointHttp.Invalid("Invalid issuer key set.");
             lock (gate)

@@ -40,7 +40,7 @@ public sealed class JwsKey : IDisposable
         return Import(document.RootElement, true);
     }
 
-    private static string? Text(JsonElement element, string name) =>
+    internal static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static JwsKey Import(JsonElement jwk, bool signing)

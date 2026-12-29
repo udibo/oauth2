@@ -1,6 +1,3 @@
-using System.Buffers.Text;
-using System.Security.Cryptography;
-
 namespace Udibo.OAuth2;
 
 /// <summary>Sender binding for a DPoP proof key.</summary>
@@ -115,8 +112,6 @@ public sealed class OpaqueTokenGenerator<TClient, TUser> : ITokenGenerator<TClie
     private static Task<Secret> Generate(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Span<byte> material = stackalloc byte[32];
-        try { RandomNumberGenerator.Fill(material); return Task.FromResult(new Secret(Base64Url.EncodeToString(material))); }
-        finally { CryptographicOperations.ZeroMemory(material); }
+        return Task.FromResult(Secret.RandomToken());
     }
 }

@@ -32,9 +32,6 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
         }
     }
 
-    private static string? Text(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() : null;
-
     private static UpstreamOAuth2Exception Refused() => EndpointHttp.Invalid("The ID token did not verify.");
 
     internal static JsonElement Header(Secret token, IReadOnlySet<string> allowed, AccessTokenTypes? accessTypes = null, bool logout = false)
@@ -48,12 +45,12 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             JwsKey.ValidateJson(body);
             if (JsonElement.Parse(body, new JsonDocumentOptions { AllowDuplicateProperties = false }).ValueKind != JsonValueKind.Object) throw Refused();
             var header = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            if (header.ValueKind != JsonValueKind.Object || Text(header, "alg") is not { } alg || !allowed.Contains(alg) ||
-                header.TryGetProperty("kid", out _) && Text(header, "kid") is null ||
+            if (header.ValueKind != JsonValueKind.Object || JwsKey.Text(header, "alg") is not { } alg || !allowed.Contains(alg) ||
+                header.TryGetProperty("kid", out _) && JwsKey.Text(header, "kid") is null ||
                 header.TryGetProperty("crit", out _) || header.TryGetProperty("b64", out _) ||
-                (accessTypes != null ? !accessTypes.Contains(Text(header, "typ")) :
-                header.TryGetProperty("typ", out _) && Text(header, "typ")?.ToUpperInvariant() is not ("JWT" or "APPLICATION/JWT") &&
-                (!logout || Text(header, "typ")?.ToUpperInvariant() is not ("LOGOUT+JWT" or "APPLICATION/LOGOUT+JWT"))))
+                (accessTypes != null ? !accessTypes.Contains(JwsKey.Text(header, "typ")) :
+                header.TryGetProperty("typ", out _) && JwsKey.Text(header, "typ")?.ToUpperInvariant() is not ("JWT" or "APPLICATION/JWT") &&
+                (!logout || JwsKey.Text(header, "typ")?.ToUpperInvariant() is not ("LOGOUT+JWT" or "APPLICATION/LOGOUT+JWT"))))
                 throw Refused();
             return header;
         }
@@ -62,18 +59,18 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
 
     internal static bool Candidate(JsonElement jwk, JsonElement header)
     {
-        if (jwk.ValueKind != JsonValueKind.Object || Text(header, "kid") is { } kid && kid != Text(jwk, "kid") ||
-            jwk.TryGetProperty("use", out _) && Text(jwk, "use") != "sig" ||
+        if (jwk.ValueKind != JsonValueKind.Object || JwsKey.Text(header, "kid") is { } kid && kid != JwsKey.Text(jwk, "kid") ||
+            jwk.TryGetProperty("use", out _) && JwsKey.Text(jwk, "use") != "sig" ||
             jwk.TryGetProperty("key_ops", out var ops) && (ops.ValueKind != JsonValueKind.Array ||
             !ops.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "verify"))) return false;
-        var alg = Text(header, "alg");
-        if (jwk.TryGetProperty("alg", out _) && Text(jwk, "alg") != alg) return false;
+        var alg = JwsKey.Text(header, "alg");
+        if (jwk.TryGetProperty("alg", out _) && JwsKey.Text(jwk, "alg") != alg) return false;
         return alg switch
         {
-            "ES256" => Text(jwk, "kty") == "EC" && Text(jwk, "crv") == "P-256",
-            "RS256" => Text(jwk, "kty") == "RSA" && Text(jwk, "n") is { } n && CryptoProvider.TryDecode(n, out var bytes)
+            "ES256" => JwsKey.Text(jwk, "kty") == "EC" && JwsKey.Text(jwk, "crv") == "P-256",
+            "RS256" => JwsKey.Text(jwk, "kty") == "RSA" && JwsKey.Text(jwk, "n") is { } n && CryptoProvider.TryDecode(n, out var bytes)
                 && bytes.Length >= 256 && bytes[0] != 0 && (bytes.Length > 256 || bytes[0] >= 128),
-            "ML-DSA-44" or "ML-DSA-65" or "ML-DSA-87" => Text(jwk, "kty") == "AKP" && Text(jwk, "alg") == alg,
+            "ML-DSA-44" or "ML-DSA-65" or "ML-DSA-87" => JwsKey.Text(jwk, "kty") == "AKP" && JwsKey.Text(jwk, "alg") == alg,
             _ => false
         };
     }
@@ -119,8 +116,8 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             if (date.GetDouble() <= now + skew) return true;
             throw logout ? Refused() : EndpointHttp.Invalid(NotYetValid);
         }
-        var subject = Text(claims, "sub");
-        var issuer = Text(claims, "iss");
+        var subject = JwsKey.Text(claims, "sub");
+        var issuer = JwsKey.Text(claims, "iss");
         if (string.IsNullOrEmpty(Issuer) || string.IsNullOrEmpty(ClientId) || string.IsNullOrEmpty(issuer)) throw Refused();
         if (issuer != Issuer && issuer != AlternateIssuer) throw logout ? Refused() : EndpointHttp.Invalid(IssuerMismatch);
         if (!logout && string.IsNullOrEmpty(subject) ||
@@ -134,9 +131,9 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             multiple = aud.GetArrayLength() > 1;
             if (!aud.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String) || !aud.EnumerateArray().Any(x => x.GetString() == ClientId)) throw Refused();
         }
-        else if (Text(claims, "aud") != ClientId) throw Refused();
-        if (!logout && !IgnoreAuthorizedParty && (multiple || claims.TryGetProperty("azp", out _)) && Text(claims, "azp") != ClientId) throw Refused();
-        if (nonce is not null && (Text(claims, "nonce") is not { } value || value == Secret.Placeholder || !nonce.Matches(new Secret(value)))) throw Refused();
-        if (original is { } previous && (Text(previous, "iss") != issuer || Text(previous, "sub") != subject)) throw Refused();
+        else if (JwsKey.Text(claims, "aud") != ClientId) throw Refused();
+        if (!logout && !IgnoreAuthorizedParty && (multiple || claims.TryGetProperty("azp", out _)) && JwsKey.Text(claims, "azp") != ClientId) throw Refused();
+        if (nonce is not null && (JwsKey.Text(claims, "nonce") is not { } value || value == Secret.Placeholder || !nonce.Matches(new Secret(value)))) throw Refused();
+        if (original is { } previous && (JwsKey.Text(previous, "iss") != issuer || JwsKey.Text(previous, "sub") != subject)) throw Refused();
     }
 }

@@ -26,15 +26,8 @@ public static class MfaContracts
     public static IReadOnlyList<ContractCase> Cases(Func<CancellationToken, Task<MfaFixture>> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> body) => new(tag, rule, async ct =>
-        {
-            var fixture = await create(ct).ConfigureAwait(false);
-            try
-            {
-                if (fixture.Subject == fixture.OtherSubject || !await body(new(fixture, ct)).ConfigureAwait(false)) throw new InvalidOperationException(rule);
-            }
-            finally { if (fixture.Cleanup != null) await fixture.Cleanup().ConfigureAwait(false); }
-        });
+        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) =>
+            ContractCase.For(tag, rule, create, f => f.Cleanup, async (f, ct) => f.Subject != f.OtherSubject && await test(new(f, ct)).ConfigureAwait(false));
         return Array.AsReadOnly<ContractCase>([
             Case("[contract:mfa-store/gettotp-setpendingtotp/returns-undefined-user-no-record]",
                 "getTotp / setPendingTotp: returns undefined for a user with no record",
@@ -134,17 +127,8 @@ public static class MfaContracts
             await store.SetPendingTotpAsync(subject, a, ct).ConfigureAwait(false);
             if (!await store.ActivateTotpAsync(subject, a, number, [], ct).ConfigureAwait(false)) throw new InvalidOperationException("Could not seed active credential.");
         }
-        private static async Task<int> RaceAsync(int count, Func<int, Task<bool>> claim)
-        {
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var tasks = Enumerable.Range(0, count).Select(async index =>
-            {
-                await start.Task.ConfigureAwait(false);
-                return await claim(index).ConfigureAwait(false);
-            }).ToArray();
-            start.SetResult();
-            return (await Task.WhenAll(tasks).ConfigureAwait(false)).Count(won => won);
-        }
+        private async Task<int> RaceAsync(int count, Func<int, Task<bool>> claim) =>
+            (await ContractCase.RaceAsync(count, claim, ct).ConfigureAwait(false)).Count(won => won);
         public async Task<bool> EmptyAsync() => await ReadAsync().ConfigureAwait(false) is null;
         public async Task<bool> PendingOnlyAsync(bool replace, bool stale)
         {

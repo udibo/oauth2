@@ -78,12 +78,7 @@ public sealed partial class FakeTenant
                 Clock = tenant.clock,
                 SigningKeys = tenant.keys,
                 Audience = request.Client.Audience ?? request.Client.Id,
-                UserClaimsAsync = (person, _, _, _, _) =>
-                {
-                    var claims = tenant.Claims(person, tenant.issuingOrganization);
-                    claims["username"] = person.Username ?? person.Id;
-                    return Task.FromResult(claims);
-                }
+                UserClaimsAsync = (person, _, _, _, _) => Task.FromResult(tenant.Claims(person, tenant.issuingOrganization))
             });
             return generator.GenerateAccessTokenAsync(request, cancellationToken);
         }

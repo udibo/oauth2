@@ -137,11 +137,10 @@ public sealed class PermissionChecker
         };
         var answer = await transport.JsonAsync(Create, endpoint, false, 65536, cancellationToken, permissionCheck: true).ConfigureAwait(false);
         static UpstreamOAuth2Exception Invalid() => EndpointHttp.Invalid("Invalid permission check answer.");
-        static string? Field(JsonElement o, string key) => o.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-        if (Field(answer, "subject") is not { Length: > 0 } subject) throw Invalid();
+        if (JwsKey.Text(answer, "subject") is not { Length: > 0 } subject) throw Invalid();
         answer.TryGetProperty("resource", out var echo);
         if (resource == null ? echo.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) :
-            echo.ValueKind != JsonValueKind.Object || Field(echo, "type") != resource.Type || Field(echo, "id") != resource.Id) throw Invalid();
+            echo.ValueKind != JsonValueKind.Object || JwsKey.Text(echo, "type") != resource.Type || JwsKey.Text(echo, "id") != resource.Id) throw Invalid();
         if (!answer.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Object) throw Invalid();
         var decisions = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var name in names)

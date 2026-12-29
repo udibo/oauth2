@@ -176,10 +176,7 @@ public static class IdentityUserContracts
             var id = (await CreateAsync().ConfigureAwait(false)).Id;
             await f.RemoveCredentialAsync(id, ct).ConfigureAwait(false);
             if (await Store.GetCredentialAsync(id, ct).ConfigureAwait(false) is not null) return false;
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = Enumerable.Range(0, 8).Select(async _ => { await start.Task.ConfigureAwait(false); return await Store.ReplaceCredentialAsync(id, null, Replacement, ct).ConfigureAwait(false); }).ToArray();
-            start.SetResult();
-            var results = await Task.WhenAll(calls).ConfigureAwait(false);
+            var results = await ContractCase.RaceAsync(8, _ => Store.ReplaceCredentialAsync(id, null, Replacement, ct), ct).ConfigureAwait(false);
             return results.Count(x => x) == 1 && await HasAsync(id, Replacement).ConfigureAwait(false);
         }
         internal async Task<bool> RaceAsync()
@@ -187,10 +184,7 @@ public static class IdentityUserContracts
             var id = (await CreateAsync().ConfigureAwait(false)).Id;
             var other = await CreateAsync(2).ConfigureAwait(false);
             var choices = "56789abc".Select(c => Value(c, '4', 700000)).ToArray();
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = choices.Select(async c => { await start.Task.ConfigureAwait(false); return await Store.ReplaceCredentialAsync(id, Original, c, ct).ConfigureAwait(false); }).ToArray();
-            start.SetResult();
-            var results = await Task.WhenAll(calls).ConfigureAwait(false);
+            var results = await ContractCase.RaceAsync(choices.Length, i => Store.ReplaceCredentialAsync(id, Original, choices[i], ct), ct).ConfigureAwait(false);
             return results.Count(x => x) == 1 && await HasAsync(id, choices[Array.IndexOf(results, true)]).ConfigureAwait(false) && await HasAsync(other.Id, Original).ConfigureAwait(false);
         }
         internal async Task<bool> ResetAsync(bool fail)

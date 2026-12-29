@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Udibo.OAuth2.Testing;
 
@@ -18,7 +16,6 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
     private readonly IClientService<TClient, TUser> clients;
     private readonly IUserService<TUser> users;
     private readonly AuthorizationCodeDefaults defaults;
-    private static readonly UTF8Encoding Strict = new(false, true);
 
     /// <summary>Creates a store with a ten-minute lifetime by default.</summary>
     public MemoryAuthorizationCodeService(IClientService<TClient, TUser> clients, IUserService<TUser> users, TimeProvider? clock = null, TimeSpan? lifetime = null)
@@ -41,13 +38,6 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
         codes = other.codes;
     }
 
-    private static string Key(string code)
-    {
-        byte[] bytes = Strict.GetBytes(code);
-        try { return Convert.ToHexString(SHA256.HashData(bytes)); }
-        finally { CryptographicOperations.ZeroMemory(bytes); }
-    }
-
     /// <inheritdoc/>
     public Task<Secret> GenerateCodeAsync(TClient client, TUser user, Scope? scope = null, CancellationToken cancellationToken = default)
         => AuthorizationCodeDefaults.GenerateCodeAsync(cancellationToken);
@@ -63,7 +53,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
         cancellationToken.ThrowIfCancellationRequested();
         var stored = new StoredAuthorizationCode(new object(), code.Client.Id, code.User.Id, code.ExpiresAt, code.Scope, code.RedirectUri,
             code.Challenge, code.ChallengeMethod, code.Nonce, code.AuthenticationContext, code.Resource, code.Actor, code.DpopJkt);
-        if (!codes.TryAdd(Key(code.Code.Expose()), stored)) throw new InvalidOperationException("Code already registered.");
+        if (!codes.TryAdd(code.Code.Sha256Hash(), stored)) throw new InvalidOperationException("Code already registered.");
         return Task.FromResult(code);
     }
 
@@ -71,7 +61,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
     public async Task<AuthorizationCode<TClient, TUser>?> GetAsync(string code, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrEmpty(code) || code == Secret.Placeholder || !codes.TryGetValue(Key(code), out var stored)) return null;
+        if (string.IsNullOrEmpty(code) || code == Secret.Placeholder || !codes.TryGetValue(new Secret(code).Sha256Hash(), out var stored)) return null;
         var client = await clients.GetAsync(stored.ClientId, cancellationToken).ConfigureAwait(false);
         var user = await users.GetAsync(stored.UserId, cancellationToken).ConfigureAwait(false);
         if (client == null || user == null || client.Id != stored.ClientId || user.Id != stored.UserId) return null;
@@ -91,7 +81,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
 
     internal bool Claim(string code, Action prepare, CancellationToken cancellationToken)
     {
-        var key = Key(code);
+        var key = new Secret(code).Sha256Hash();
         if (!codes.TryGetValue(key, out var entry)) return false;
         prepare();
         cancellationToken.ThrowIfCancellationRequested();
@@ -102,6 +92,6 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
     public Task<bool> RevokeAsync(string code, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(!string.IsNullOrEmpty(code) && code != Secret.Placeholder && codes.TryRemove(Key(code), out _));
+        return Task.FromResult(!string.IsNullOrEmpty(code) && code != Secret.Placeholder && codes.TryRemove(new Secret(code).Sha256Hash(), out _));
     }
 }

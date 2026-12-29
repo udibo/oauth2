@@ -113,11 +113,9 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
 {
     private readonly IdentityServiceOptions<TUser> options;
     private static readonly Action<ILogger, string, Exception?> HookFailure = LoggerMessage.Define<string>(LogLevel.Warning, new EventId(5, "IdentityHookFailure"), "Identity operation failed during {Operation}");
-    private void Report(string operation)
-    {
-        try { if (options.Logger is { } logger) HookFailure(logger, operation, null); }
-        catch (Exception) { /* A diagnostic sink must not change an authentication decision. */ }
-    }
+    private readonly IdentityHooks hooks;
+    private void Report(string operation) => hooks.Report(operation);
+    private Task EmitAsync(IdentityEvent notification, CancellationToken ct) => hooks.EmitAsync(notification, ct);
     /// <summary>Validate and retain immutable service configuration.</summary>
     public IdentityService(IdentityServiceOptions<TUser> options)
     {
@@ -134,16 +132,9 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         if (options.Codes?.HasLimiter == true) throw new ArgumentException("Configure SignInCodeLimiter on the identity service and omit the standalone email code limiter.", nameof(options));
         if ((options.Codes is null) != (options.SendCodeAsync is null)) throw new ArgumentException("Set Codes and SendCodeAsync together.", nameof(options));
         this.options = options;
+        hooks = new(options.Logger, HookFailure, options.OnEventAsync, "event delivery", options.LogOnly);
         mailLimiter = options.MailLimiter ?? new DefaultRateLimiter(new MemoryRateLimitStore(), options.Clock);
         options.Mail?.Validate();
-    }
-
-    private async Task EmitAsync(IdentityEvent notification, CancellationToken ct)
-    {
-        if (options.OnEventAsync is null) return;
-        try { await options.OnEventAsync(notification, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception) { Report("event delivery"); }
     }
 
     /// <summary>Create a local account after checking the password policy.</summary>
@@ -180,21 +171,8 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         long start = Stopwatch.GetTimestamp();
         var name = Canonical(identifier);
         if (options.SignInLimiter is { } limiter)
-        {
-            RateLimitResult? limit = null;
-            try { limit = await limiter.CheckAsync(Key(name), ct).ConfigureAwait(false) ?? throw new InvalidOperationException(); }
-            catch (IdentityException) { throw; }
-            catch (Exception e) when (!ct.IsCancellationRequested)
-            {
-                if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, TimeSpan.FromSeconds(1), innerException: e);
-                Report("rate check");
-            }
-            if (limit is { Allowed: false })
-            {
-                await EmitAsync(new("sign_in.rate_limited", identifier: name) { RetryAfter = limit.RetryAfter, Enforced = !options.LogOnly }, ct).ConfigureAwait(false);
-                if (!options.LogOnly) throw new IdentityException(IdentityErrorCode.RateLimited, limit.RetryAfter);
-            }
-        }
+            await hooks.ThrottleAsync(limiter, Key(name), "rate check",
+                limit => new("sign_in.rate_limited", identifier: name) { RetryAfter = limit.RetryAfter, Enforced = !options.LogOnly }, ct).ConfigureAwait(false);
 
         var user = name.Length == 0 ? null : await options.Users.FindByIdentifierAsync(name, ct).ConfigureAwait(false);
         bool resolved = user is null;

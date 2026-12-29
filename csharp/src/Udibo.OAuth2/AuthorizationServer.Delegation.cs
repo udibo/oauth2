@@ -171,12 +171,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         }
         requested ??= subject.Scope;
         Constrain(requested);
-        var scope = await services.Policy.AcceptedScopeAsync(client, subject.User, requested, cancellationToken).ConfigureAwait(false) switch
-        {
-            ScopeDecision.Accept => requested,
-            ScopeDecision.Grant accepted => accepted.Scope,
-            _ => throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = requested == null ? "scope required" : "invalid scope" })
-        };
+        var scope = await Grants.AcceptScopeAsync(services.Policy, client, subject.User, requested, cancellationToken).ConfigureAwait(false);
         Constrain(scope);
         entry.Scope = scope;
         if (!grant.ResourceIndicators || services.AcceptResourceAsync == null ? resource != null : !await services.AcceptResourceAsync(client, subject.User, resource ?? subject.Resource, scope, GrantType.TokenExchange, cancellationToken).ConfigureAwait(false))

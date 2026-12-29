@@ -29,13 +29,7 @@ internal sealed class ResourceKeys
 
     private Task<JsonElement> ReadAsync(Uri uri)
     {
-        static HttpRequestMessage Create(Uri target)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Get, target);
-            request.Headers.Accept.ParseAdd("application/json");
-            return request;
-        }
-        return transport.JsonAsync(Create, uri, false, options.MaxResponseBytes, CancellationToken.None, EndpointHttp.CheckResourceStatus);
+        return transport.JsonAsync(EndpointHttp.JsonGet, uri, false, options.MaxResponseBytes, CancellationToken.None, EndpointHttp.CheckResourceStatus);
     }
 
     private async Task<Uri> DiscoverAsync()

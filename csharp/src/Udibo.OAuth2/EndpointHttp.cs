@@ -79,6 +79,13 @@ internal sealed class EndpointHttp
 
     internal static UpstreamOAuth2Exception Invalid(string message) => new(ErrorCode.ServerError, message, null, null);
 
+    internal static HttpRequestMessage JsonGet(Uri uri)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.Accept.ParseAdd("application/json");
+        return request;
+    }
+
     internal static void CheckResourceStatus(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode) throw new UpstreamOAuth2Exception((int)response.StatusCode >= 500 ? ErrorCode.TemporarilyUnavailable : ErrorCode.ServerError, "Issuer endpoint unavailable.", null, null);
@@ -252,15 +259,9 @@ public sealed class IssuerDiscovery
 
     private async Task<JsonElement> FetchAsync(CancellationToken cancellationToken)
     {
-        static HttpRequestMessage Request(Uri url)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Accept.ParseAdd("application/json");
-            return request;
-        }
         async Task<JsonElement> LoadAsync(string path)
         {
-            var document = await transport.JsonAsync(Request, new Uri(issuerBase, path), true, ProtocolDefaults.MaxKeySetBytes, cancellationToken).ConfigureAwait(false);
+            var document = await transport.JsonAsync(EndpointHttp.JsonGet, new Uri(issuerBase, path), true, ProtocolDefaults.MaxKeySetBytes, cancellationToken).ConfigureAwait(false);
             CheckIssuer(document);
             return document;
         }

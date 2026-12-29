@@ -43,7 +43,7 @@ internal static class BffProxyUrl
         {
             var names = pinned.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
             var inbound = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(query));
-            query = string.Join('&', inbound.Where(p => !names.Contains(p.Key)).Concat(pinned).Select(p => Form(p.Key) + "=" + Form(p.Value)));
+            query = string.Join('&', inbound.Where(p => !names.Contains(p.Key)).Concat(pinned).Select(p => BasicAuth.Form(p.Key) + "=" + BasicAuth.Form(p.Value)));
         }
         return root + path + (query.Length > 0 ? "?" + query : "");
     }
@@ -86,5 +86,4 @@ internal static class BffProxyUrl
         }
         return result.ToString();
     }
-    private static string Form(string value) => Uri.EscapeDataString(value).Replace("%20", "+", StringComparison.Ordinal).Replace("%2A", "*", StringComparison.Ordinal).Replace("~", "%7E", StringComparison.Ordinal);
 }

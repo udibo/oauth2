@@ -116,12 +116,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         Scope? scope;
         try
         {
-            scope = await services.Policy.AcceptedScopeAsync(client, auth.User, auth.Scope, ct).ConfigureAwait(false) switch
-            {
-                ScopeDecision.Accept => auth.Scope,
-                ScopeDecision.Grant accept => accept.Scope,
-                _ => throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = auth.Scope == null ? "scope required" : "invalid scope" })
-            };
+            scope = await Grants.AcceptScopeAsync(services.Policy, client, auth.User, auth.Scope, ct).ConfigureAwait(false);
             if (scope is { Tokens.Count: > 0 } && auth.Scope?.Contains(scope) != true)
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "accepted scope exceeds the approved scope" });
         }

@@ -1,6 +1,4 @@
 using System.Collections.Immutable;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Udibo.OAuth2.Testing;
 
@@ -93,7 +91,6 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
     private readonly TimeProvider clock;
     private readonly MemoryAuthorizationCodeService<TClient, TUser>? codes;
     private readonly MemoryDeviceAuthorizationService<TClient, TUser>? devices;
-    private static readonly UTF8Encoding Strict = new(false, true);
 
     /// <summary>Use the same code and device services as the grants that perform the exchanges.</summary>
     public MemoryTokenStore(IClientService<TClient, TUser> clients, IUserService<TUser> users, TimeProvider? clock = null,
@@ -111,13 +108,8 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
     /// <summary>Opens an independent service instance over the same committed state.</summary>
     public MemoryTokenStore<TClient, TUser> OpenHandle() => new(this);
 
-    private static string? Digest(string? value)
-    {
-        if (string.IsNullOrEmpty(value) || value == Secret.Placeholder) return null;
-        byte[] bytes = Strict.GetBytes(value);
-        try { return Convert.ToHexStringLower(SHA256.HashData(bytes)); }
-        finally { CryptographicOperations.ZeroMemory(bytes); }
-    }
+    private static string? Digest(string? value) =>
+        string.IsNullOrEmpty(value) || value == Secret.Placeholder ? null : new Secret(value).Sha256Hash();
 
     private static string Required(string value) => Digest(value) ?? throw new ArgumentException("An empty or redacted credential cannot be persisted.", nameof(value));
 

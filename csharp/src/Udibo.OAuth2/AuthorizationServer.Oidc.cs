@@ -35,7 +35,9 @@ public sealed partial class AuthorizationServer<TClient, TUser>
 
     private static HttpResponseMessage Document(JsonObject document, string caching)
     {
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(document.ToJsonString())) };
+        var bytes = System.Text.Encoding.UTF8.GetBytes(document.ToJsonString());
+        JwsKey.ValidateJson(bytes);
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
         response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json;charset=UTF-8");
         response.Headers.TryAddWithoutValidation("Cache-Control", caching);
         return response;
@@ -57,11 +59,6 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             foreach (var key in keys.PublicKeys) entries.Add(JsonNode.Parse(key.GetRawText()));
             return Document(new() { ["keys"] = entries }, ProtocolDefaults.JwksCacheControl);
         }
-        catch (Exception error)
-        {
-            var mapped = OAuth2Exception.FromException(error, cancellationToken);
-            if (mapped.Status >= 500) options.Report(LogFailure, error);
-            return mapped.ToOAuth2Response();
-        }
+        catch (Exception error) { return EndpointError(error, cancellationToken); }
     }
 }

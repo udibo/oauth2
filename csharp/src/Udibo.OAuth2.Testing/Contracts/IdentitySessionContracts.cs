@@ -120,10 +120,7 @@ public static class IdentitySessionContracts
         internal async Task<bool> RaceAsync()
         {
             await SeedAsync().ConfigureAwait(false);
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = Enumerable.Range(0, 8).Select(async _ => { await start.Task.ConfigureAwait(false); return await AllAsync().ConfigureAwait(false); }).ToArray();
-            start.SetResult();
-            var counts = await Task.WhenAll(calls).ConfigureAwait(false);
+            var counts = await ContractCase.RaceAsync(8, _ => AllAsync(), ct).ConfigureAwait(false);
             if (counts.Sum() != 3 || counts.Any(x => x < 0)) return false;
             for (int i = 1; i <= 4; i++) if (await LiveAsync(i).ConfigureAwait(false) != (i == 4)) return false;
             return true;

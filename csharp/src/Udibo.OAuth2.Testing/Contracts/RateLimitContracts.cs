@@ -32,15 +32,8 @@ public static class RateLimitContracts
     public static IReadOnlyList<ContractCase> Cases(Func<CancellationToken, Task<RateLimitFixture>> create)
     {
         ArgumentNullException.ThrowIfNull(create);
-        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) => new(tag, rule, async ct =>
-        {
-            var f = await create(ct).ConfigureAwait(false);
-            try
-            {
-                if (!await test(new Scenario(f, ct)).ConfigureAwait(false)) throw new InvalidOperationException(rule);
-            }
-            finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
-        });
+        ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> test) =>
+            ContractCase.For(tag, rule, create, f => f.Cleanup, (f, ct) => test(new(f, ct)));
         return Array.AsReadOnly<ContractCase>([
             Case("[contract:rate-limit-store/increment/opens-window-count-1-ends]",
                 "increment: opens a window at count 1 that ends one window from now",
@@ -98,15 +91,8 @@ public static class RateLimitContracts
         }
         internal async Task<bool> RaceAsync()
         {
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var tasks = Enumerable.Range(0, 5).Select(async _ =>
-            {
-                await start.Task.WaitAsync(ct).ConfigureAwait(false);
-                return (await HitAsync().ConfigureAwait(false)).Count;
-            }).ToArray();
-            start.SetResult();
-            var counts = await Task.WhenAll(tasks).ConfigureAwait(false);
-            return counts.Order().SequenceEqual([1L, 2, 3, 4, 5]) && (await HitAsync().ConfigureAwait(false)).Count == 6;
+            var hits = await ContractCase.RaceAsync(5, _ => HitAsync(), ct).ConfigureAwait(false);
+            return hits.Select(hit => hit.Count).Order().SequenceEqual([1L, 2, 3, 4, 5]) && (await HitAsync().ConfigureAwait(false)).Count == 6;
         }
         internal async Task<bool> ResetAsync(bool existing)
         {
