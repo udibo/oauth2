@@ -55,9 +55,6 @@ final class Harness implements RequestHandlerInterface
         if ($this->server !== null && isset($this->state->seed) && (!str_starts_with($path, '/__conformance/') || $path === '/__conformance/device')) {
             return $this->server->handle($request, $this->state);
         }
-        if ($this->state !== null && $path === '/__resource') {
-            return ResourceHarness::serve($request, $this->state);
-        }
         if (!str_starts_with($path, '/__conformance/')) {
             return $this->state === null ? self::json(503, ['error' => 'not_seeded']) : self::json(501, ['error' => 'not_implemented']);
         }

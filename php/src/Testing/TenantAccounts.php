@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Testing;
 
 use Psr\Http\Message\{ServerRequestInterface as Request, ResponseInterface as Response};
-use Udibo\OAuth2\{BasicAuth,ClientRegistration,ErrorCode,OAuth2Error,Scope,Secret,Text,Token,TokenTypeHint,User};
 
 /** @internal Part of the in-memory application fixture. */
 trait TenantAccounts

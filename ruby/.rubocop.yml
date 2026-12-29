@@ -13,7 +13,6 @@ Metrics:
   Enabled: false
 Layout/LineLength:
   Max: 125
-  Exclude: [lib/udibo/http_error/defaults.rb]
 Minitest/MultipleAssertions:
   Enabled: false
 Style/Documentation:

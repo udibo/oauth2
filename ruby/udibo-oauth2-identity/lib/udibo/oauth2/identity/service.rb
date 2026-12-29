@@ -7,6 +7,10 @@ module Udibo
       module Protection
         private
 
+        def now_ms
+          (@clock.now.to_r * 1000).floor
+        end
+
         def emit(type, **fields)
           @events&.call(fields.compact.merge(type: type).freeze)
         rescue StandardError
@@ -73,7 +77,8 @@ module Udibo
         #   service = Udibo::OAuth2::Identity::Service.new(users: store)
         #   service.sign_up(profile: {login: "sam"}, password: Udibo::OAuth2::Secret.new("a long example"))
         def sign_up(profile:, password:)
-          user = @users.create(profile, new_credential(password))
+          @password_policy.check!(password)
+          user = @users.create(profile, @passwords.create(password))
           emit("sign_up", user_id: user.id)
           user
         end
@@ -113,15 +118,6 @@ module Udibo
         end
 
         private
-
-        def new_credential(password)
-          check_password(password)
-          @passwords.create(password)
-        end
-
-        def check_password(password)
-          @password_policy.check!(password)
-        end
 
         def window(name)
           "signin:#{Text.email_fold(name)}"

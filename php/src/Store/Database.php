@@ -53,6 +53,27 @@ final class Database
         }
     }
 
+    /**
+     * Commit when the operation returns. Roll back and rethrow when it throws.
+     * @template T
+     * @param \Closure():T $operation
+     * @return T
+     */
+    public static function transaction(\PDO $connection, #[\SensitiveParameter] \Closure $operation): mixed
+    {
+        $connection->beginTransaction();
+        try {
+            $result = $operation();
+            $connection->commit();
+            return $result;
+        } catch (\Throwable $error) {
+            if ($connection->inTransaction()) {
+                $connection->rollBack();
+            }
+            throw $error;
+        }
+    }
+
     /** @return list<string> */
     public static function columns(\PDO $db, string $table): array
     {

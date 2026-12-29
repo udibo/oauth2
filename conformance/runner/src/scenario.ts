@@ -3,6 +3,8 @@ import { join, relative } from "node:path";
 
 import { parse } from "yaml";
 
+import { isRecord } from "./match.ts";
+
 /** Root of the conformance suite (`conformance/`). */
 export const SUITE_ROOT: string = join(import.meta.dirname, "..", "..");
 
@@ -61,11 +63,7 @@ export interface ScenarioFile {
 const ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const STEP_KINDS = ["request", "clock", "login", "device", "call"] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function fail(path: string, message: string): never {
+export function fail(path: string, message: string): never {
   throw new Error(`${path}: ${message}`);
 }
 
@@ -176,11 +174,23 @@ export function parseScenarioFile(
   return { path, area: data.area, seed, scenarios };
 }
 
-function yamlFiles(dir: string): string[] {
+export function yamlFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
+}
+
+/** Throws when two scenarios in `files` share an id. */
+export function checkUniqueIds(files: { path: string; scenarios: { id: string }[] }[]): void {
+  const seen = new Map<string, string>();
+  for (const file of files) {
+    for (const { id } of file.scenarios) {
+      const other = seen.get(id);
+      if (other) throw new Error(`${file.path}: id ${id} is also used in ${other}`);
+      seen.set(id, file.path);
+    }
+  }
 }
 
 /** Loads every scenario file under `scenarios/` and checks ids are unique across the suite. */
@@ -192,13 +202,6 @@ export function loadScenarioFiles(root: string = SUITE_ROOT): ScenarioFile[] {
       root,
     ),
   );
-  const seen = new Map<string, string>();
-  for (const file of files) {
-    for (const { id } of file.scenarios) {
-      const other = seen.get(id);
-      if (other) throw new Error(`${file.path}: id ${id} is also used in ${other}`);
-      seen.set(id, file.path);
-    }
-  }
+  checkUniqueIds(files);
   return files;
 }

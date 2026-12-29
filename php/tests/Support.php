@@ -45,17 +45,16 @@ trait FiberRace
     }
 }
 
-/**
- * @param Closure(array):array $answer
- * @param array<string, string> $env
- */
-function runConformanceWorker(string $script, Closure $answer, array $env = []): void
+/** @param array<string, string> $env */
+function runConformanceWorker(string $script, Harness $harness, array $env = []): void
 {
     $worker = proc_open(['node', $script], [['pipe', 'r'], ['pipe', 'w'], STDERR], $pipes, __DIR__ . '/..', $env + getenv());
     PHPUnit\Framework\Assert::assertIsResource($worker);
     try {
         while (($line = fgets($pipes[1])) !== false) {
-            $reply = json_encode($answer(json_decode($line, true, flags: JSON_THROW_ON_ERROR)), JSON_THROW_ON_ERROR) . "\n";
+            [$method, $path, $headers, $body] = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+            $response = $harness->handle(new Nyholm\Psr7\ServerRequest($method, $path, $headers, base64_decode($body, true)));
+            $reply = json_encode([$response->getStatusCode(), $response->getHeaders(), base64_encode((string) $response->getBody())], JSON_THROW_ON_ERROR) . "\n";
             PHPUnit\Framework\Assert::assertSame(strlen($reply), fwrite($pipes[0], $reply));
         }
     } finally {

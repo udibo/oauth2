@@ -38,20 +38,12 @@ final readonly class PdoTokenRows implements TokenRowsInterface
     private function transaction(#[\SensitiveParameter] \Closure $operation): mixed
     {
         Database::check($this->db);
-        $this->db->beginTransaction();
-        try {
+        return Database::transaction($this->db, function () use ($operation): mixed {
             if ($this->driver === 'sqlite') {
                 $this->db->exec('UPDATE udibo_tokens SET live = live WHERE 0 = 1');
             }
-            $result = $operation();
-            $this->db->commit();
-            return $result;
-        } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $e;
-        }
+            return $operation();
+        });
     }
 
     public function matching(TokenIndex $index, string $hash): array

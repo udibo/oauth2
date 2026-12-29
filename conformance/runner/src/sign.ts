@@ -2,6 +2,8 @@ import { exportJWK, generateKeyPair, type CryptoKey, type JWK } from "jose";
 
 import { createHmac, createPrivateKey, generateKeyPairSync, KeyObject, sign as nodeSign } from "node:crypto";
 
+import { isRecord } from "./match.ts";
+
 interface Signer {
   kid: string;
   alg: string;
@@ -91,10 +93,6 @@ export async function signToken(spec: SignSpec): Promise<string> {
     dsaEncoding: "ieee-p1363",
   });
   return `${input}.${signature.toString("base64url")}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

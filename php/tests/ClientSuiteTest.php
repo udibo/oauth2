@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../conformance/Harness.php';
@@ -12,11 +11,6 @@ final class ClientSuiteTest extends TestCase
 {
     public function testClientScenarios(): void
     {
-        $harness = new Harness();
-        runConformanceWorker('scripts/client.ts', static function (array $line) use ($harness): array {
-            [$method, $path, $body] = $line;
-            $response = $harness->handle(new ServerRequest($method, $path, [], $body));
-            return [$response->getStatusCode(), (string) $response->getBody()];
-        });
+        runConformanceWorker('scripts/client.ts', new Harness());
     }
 }

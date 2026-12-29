@@ -128,7 +128,6 @@ trait LockoutStoreContract
     public function testLockoutSet(): void
     {
         $s = $this->lockouts();
-        $now = $this->attemptTime();
         $s->set('A', new LockoutRecord(3, $this->attemptTime(800)));
         $this->checkSnapshot(3, 800);
     }
@@ -137,7 +136,6 @@ trait LockoutStoreContract
     public function testLockoutReplace(): void
     {
         $s = $this->lockouts();
-        $now = $this->attemptTime();
         $s->set('A', new LockoutRecord(3, $this->attemptTime(800)));
         $s->set('A', new LockoutRecord(9));
         $this->checkSnapshot(9);

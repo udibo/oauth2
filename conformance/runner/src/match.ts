@@ -33,7 +33,7 @@ export function interpolate(value: unknown, vars: Vars): unknown {
   return value;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -51,7 +51,7 @@ function typeOf(value: unknown): string {
   return typeof value;
 }
 
-function show(value: unknown): string {
+export function show(value: unknown): string {
   return value === undefined ? "absent" : JSON.stringify(value);
 }
 

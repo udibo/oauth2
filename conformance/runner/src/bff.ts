@@ -1,14 +1,16 @@
 import { request as httpRequest } from "node:http";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { parse } from "yaml";
 
+import { command } from "./client.ts";
+import { readPath } from "./execute.ts";
 import type { FakeServer, ScriptedResponse } from "./fake-server.ts";
 import { CookieJar, parseSetCookie, type RequestContext } from "./jar.ts";
-import { interpolate, match, type Vars } from "./match.ts";
+import { interpolate, isRecord, match, type Vars } from "./match.ts";
 import { collectParams, type Params } from "./params.ts";
-import { SUITE_ROOT } from "./scenario.ts";
+import { checkUniqueIds, fail, SUITE_ROOT, yamlFiles } from "./scenario.ts";
 import { signAll } from "./sign.ts";
 
 /** Who started a browser request, which decides `Sec-Fetch-Site`, `Origin` and the cookies it carries. */
@@ -93,14 +95,6 @@ const MODIFIERS = new Set(["jar", "initiator", "kind", "headers", "form", "body"
 const ID = /^bff(?:[.-][a-z0-9]+)+$/;
 const INITIATORS = new Set(["none", "same-origin", "same-site", "cross-site"]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function fail(path: string, message: string): never {
-  throw new Error(`${path}: ${message}`);
-}
-
 function validateStep(path: string, step: unknown, nested = false): BffStep {
   if (!isRecord(step)) fail(path, "a step must be a mapping");
   const kinds = KINDS.filter((kind) => kind in step);
@@ -173,20 +167,10 @@ export function parseBffScenarioFile(path: string, source: string): BffScenarioF
 
 /** Loads every file under `bff-scenarios/` and checks ids are unique. */
 export function loadBffScenarioFiles(root: string = SUITE_ROOT): BffScenarioFile[] {
-  const dir = join(root, "bff-scenarios");
-  const files = readdirSync(dir, { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort()
-    .map((file) => parseBffScenarioFile(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8")));
-  const seen = new Map<string, string>();
-  for (const file of files) {
-    for (const { id } of file.scenarios) {
-      const other = seen.get(id);
-      if (other) throw new Error(`${file.path}: id ${id} is also used in ${other}`);
-      seen.set(id, file.path);
-    }
-  }
+  const files = yamlFiles(join(root, "bff-scenarios")).map((file) =>
+    parseBffScenarioFile(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8")),
+  );
+  checkUniqueIds(files);
   return files;
 }
 
@@ -220,22 +204,6 @@ interface ScenarioState {
 
 const DEFAULT_CLOCK_SECONDS = 1767225600;
 const CROSS_SITE_ORIGIN = "https://attacker.example";
-
-async function control(target: URL, path: string, body: unknown): Promise<{ status: number; json: unknown }> {
-  const response = await fetch(new URL(`/__conformance/${path}`, target), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body ?? {}),
-  });
-  const text = await response.text();
-  let json: unknown;
-  try {
-    json = text ? JSON.parse(text) : undefined;
-  } catch {
-    json = text;
-  }
-  return { status: response.status, json };
-}
 
 function jarFor(state: ScenarioState, name = "main"): CookieJar {
   let jar = state.jars.get(name);
@@ -407,15 +375,6 @@ function checkBrowser(subject: Record<string, unknown>, expected: BffExpect): st
   return problems;
 }
 
-function readPath(value: unknown, path: string[]): unknown {
-  let current = value;
-  for (const key of path) {
-    if (typeof current !== "object" || current === null) return undefined;
-    current = (current as Record<string, unknown>)[key];
-  }
-  return current;
-}
-
 function capture(state: ScenarioState, subject: unknown, captures: Record<string, string> | undefined, label: string): void {
   for (const [name, source] of Object.entries(captures ?? {})) {
     const path = source.split(".");
@@ -474,7 +433,7 @@ async function runStep(state: ScenarioState, raw: BffStep, label: string): Promi
     return;
   }
   if (step.clock) {
-    const result = await control(state.target, "clock", step.clock);
+    const result = await command(state.target, "clock", step.clock);
     const now = readPath(result.json, ["now"]);
     if (result.status >= 400 || typeof now !== "number") {
       throw new Error(`${label}: harness refused clock: ${JSON.stringify(result.json)}`);
@@ -547,7 +506,7 @@ export async function runBffScenario(target: string, fakes: BffFakes, scenario: 
   fakes.issuer.reset();
   fakes.upstream.reset();
   const targetUrl = new URL(target);
-  const reset = await control(targetUrl, "bff/reset", {});
+  const reset = await command(targetUrl, "bff/reset", {});
   if (reset.status >= 400) throw new Error(`BFF harness refused reset: ${JSON.stringify(reset.json)}`);
   const vars: Vars = {
     issuer: fakes.issuer.url,
@@ -563,7 +522,7 @@ export async function runBffScenario(target: string, fakes: BffFakes, scenario: 
   );
   const origin = new URL(typeof body.origin === "string" ? body.origin : targetUrl.origin);
   vars.origin = origin.origin;
-  const configured = await control(targetUrl, "bff/configure", body);
+  const configured = await command(targetUrl, "bff/configure", body);
   if (configured.status >= 400) throw new Error(`BFF harness refused configure: ${JSON.stringify(configured.json)}`);
   const state: ScenarioState = {
     target: targetUrl,

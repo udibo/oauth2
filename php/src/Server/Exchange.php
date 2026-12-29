@@ -425,9 +425,7 @@ final readonly class Exchange
             $issuedActor = $grant->impersonate !== null && ($grant->impersonate)($client, $subject, $actor, $scope, $resource, $other) === true ? $subject->actor : $actor;
             $expiry = $s->policy->accessTokenExpiresAt($client, $user, $scope);
             foreach ([$subject->accessTokenExpiresAt,$other?->accessTokenExpiresAt] as $cap) {
-                if ($cap !== null && ($expiry === null || $cap < $expiry)) {
-                    $expiry = $cap;
-                }
+                $expiry = RefreshTokenGrant::capAtFamilyExpiry($expiry, $cap);
             }
             $access = $s->generator->generateAccessToken(new AccessTokenRequest($client, $user, $scope, $subject->authenticationContext, $expiry, $resource, new AccessTokenExtensions($issuedActor, $binding)));
             if ($access->expose() === '') {
@@ -767,12 +765,12 @@ final readonly class Exchange
         if ($binding !== null) {
             $this->assertStoredBinding($saved, $binding, $authorization !== null || $prior !== null);
         }
+        $actual = $saved instanceof RefreshToken ? $saved->token : $saved;
         if ($actor !== null) {
-            $persisted = $saved instanceof RefreshToken ? $saved->token : $saved;
-            $kept = self::sameActor($actor, $persisted->actor);
-            $stored = $kept ? $s->tokens->getToken($persisted->accessToken->expose()) : null;
+            $kept = self::sameActor($actor, $actual->actor);
+            $stored = $kept ? $s->tokens->getToken($actual->accessToken->expose()) : null;
             if (!$kept || !self::sameActor($actor, $stored?->actor)) {
-                $s->tokens->revoke($persisted->accessToken->expose(), TokenTypeHint::AccessToken);
+                $s->tokens->revoke($actual->accessToken->expose(), TokenTypeHint::AccessToken);
                 if ($kept && $stored === null) {
                     $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
                     throw new OAuth2Error(ErrorCode::InvalidGrant);
@@ -780,7 +778,6 @@ final readonly class Exchange
                 throw new OAuth2Error(ErrorCode::ServerError);
             }
         }
-        $actual = $saved instanceof RefreshToken ? $saved->token : $saved;
         if ($authorization !== null && $authorization->challenge === null
             && ($actual->nonce !== $authorization->nonce || $actual->user === null || $actual->scope?->contains(new Scope('openid')) !== true)) {
             throw new OAuth2Error(ErrorCode::ServerError);

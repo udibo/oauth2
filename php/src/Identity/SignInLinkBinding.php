@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Udibo\OAuth2\Identity;
 
+use Udibo\OAuth2\Crypto\Jwk;
 use Udibo\OAuth2\Secret;
 
 /** Browser nonce and public digest for a sign-in link. */
@@ -20,7 +21,7 @@ final readonly class SignInLinkBinding
     ) {}
     private static function digest(#[\SensitiveParameter] Secret $nonce): string
     {
-        return rtrim(strtr(base64_encode(hash('sha256', $nonce->expose(), true)), '+/', '-_'), '=');
+        return Jwk::encode(hash('sha256', $nonce->expose(), true));
     }
     private static function valid(#[\SensitiveParameter] Secret $nonce): bool
     {
@@ -30,7 +31,7 @@ final readonly class SignInLinkBinding
     public static function create(#[\SensitiveParameter] ?Secret $nonce = null, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): self
     {
         if ($nonce === null || !self::valid($nonce)) {
-            $nonce = new Secret(rtrim(strtr(base64_encode((new \Random\Randomizer($engine))->getBytes(32)), '+/', '-_'), '='));
+            $nonce = new Secret(Jwk::encode((new \Random\Randomizer($engine))->getBytes(32)));
         }
         return new self($nonce, self::digest($nonce));
     }

@@ -6,7 +6,7 @@ import { parse } from "yaml";
 import { createHash } from "node:crypto";
 
 import { FakeServer, fakeMetadata, type ReceivedRequest, type ScriptedResponse } from "./fake-server.ts";
-import { interpolate, match, type Vars } from "./match.ts";
+import { interpolate, match, show, type Vars } from "./match.ts";
 import type { Params } from "./params.ts";
 import { fakeJwks, signAll } from "./sign.ts";
 import { SUITE_ROOT } from "./scenario.ts";
@@ -645,11 +645,6 @@ export function shapeProblems(op: string, answer: CallAnswer, ops: OpsFile): str
   return problems;
 }
 
-/**
- * An error answer is `{ code, status, retry_after_ms? }` with a numeric status
- * and a positive retry, or `{ code }` alone for `unexpected` and the external
- * sign-in codes.
- */
 let providerTextMax: number | undefined;
 function providerTextMaxChars(): number {
   providerTextMax ??= loadIdentityDefaults().get("provider_text_max_chars");
@@ -675,6 +670,11 @@ export function externalMessageProblems(op: string, message: string, maxChars: n
   return problems;
 }
 
+/**
+ * An error answer is `{ code, status, retry_after_ms? }` with a numeric status
+ * and a positive retry, `{ code }` alone for `unexpected`, or
+ * `{ code, message }` for the external sign-in codes.
+ */
 export function errorShapeProblems(op: string, error: unknown, externalCodes: string[] = [], providerTextMax = 200): string[] {
   if (typeof error !== "object" || error === null || Array.isArray(error)) {
     return [`${op}: error must be an object, got ${JSON.stringify(error)}`];
@@ -828,10 +828,6 @@ async function post(target: string, path: string, body: unknown): Promise<{ stat
 
 // Headers every HTTP client sets on its own; scenarios match the ones the library chose.
 const TRANSPORT_HEADERS = new Set(["host", "connection", "content-length", "x-forwarded-host", "user-agent", "accept-encoding", "accept-language", "sec-fetch-mode"]);
-
-function show(value: unknown): string {
-  return value === undefined ? "absent" : JSON.stringify(value);
-}
 
 /** The harness refused a configure body or does not serve an op. */
 export class Unsupported extends Error {}
@@ -1144,6 +1140,15 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
       expectParallel(answers, step.expect as ParallelExpect | undefined, where);
       return;
     }
+    const captureFrom = (answer: CallAnswer): void => {
+      for (const [name, path] of Object.entries(step.capture ?? {})) {
+        const value = pick(answer, path);
+        if (value === undefined) {
+          throw new Error(`${where}: capture ${name} found nothing at ${path}: ${JSON.stringify(answer)}`);
+        }
+        vars[name] = value;
+      }
+    };
     const op = step.call!;
     const iterations: Vars[] = [];
     if (step.each) {
@@ -1170,23 +1175,11 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
         expectAnswer(answer, step.expect as IdentityExpect | undefined, `${where} #${n + 1}`, vars);
       });
       const last = answers.at(-1);
-      if (last && step.capture) {
-        for (const [name, path] of Object.entries(step.capture)) {
-          const value = pick(last, path);
-          if (value === undefined) throw new Error(`${where}: capture ${name} found nothing at ${path}: ${JSON.stringify(last)}`);
-          vars[name] = value;
-        }
-      }
+      if (last) captureFrom(last);
       return;
     }
     const answer = await call(op, resolve(step.args ?? {}, vars), where);
-    for (const [name, path] of Object.entries(step.capture ?? {})) {
-      const value = pick(answer, path);
-      if (value === undefined) {
-        throw new Error(`${where}: capture ${name} found nothing at ${path}: ${JSON.stringify(answer)}`);
-      }
-      vars[name] = value;
-    }
+    captureFrom(answer);
     expectAnswer(answer, credentialIds(step.expect, authenticator) as IdentityExpect | undefined, where, vars);
   };
 
