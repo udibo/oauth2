@@ -2656,13 +2656,14 @@ class AuthorizationServerClass<
     }
 
     const { searchParams } = redirectUrl;
-    searchParams.set("error", error.extensions.error ?? "server_error");
+    const { extensions, detail, type } = toOAuth2Error(error);
+    searchParams.set("error", extensions.error ?? "server_error");
     // Use detail, never raw error.message, so 5xx server_error detail isn't leaked into the redirect.
-    const description = error.extensions.error_description ?? error.detail;
+    const description = extensions.error_description ?? detail;
     if (description) {
       searchParams.set("error_description", description);
     }
-    const errorUri = error.extensions.error_uri ?? error.type;
+    const errorUri = extensions.error_uri ?? type;
     if (errorUri) {
       searchParams.set("error_uri", errorUri);
     }

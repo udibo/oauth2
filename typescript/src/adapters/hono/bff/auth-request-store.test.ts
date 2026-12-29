@@ -634,7 +634,7 @@ async function buildFixture() {
       redirectUri: REDIRECT_URI,
       endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
       idTokenKeys: { keys: [] },
-      expectedIssuer: "https://auth.example.com",
+      expectedIssuer: ISSUER,
       fetch: localAuthServerFetch(authServer),
     });
     const bff = new HonoBff({

@@ -343,6 +343,15 @@ export function assertTokenResponse(
       new ServerError(`the ${what} returned an id_token that did not verify`),
     );
   }
+  if (
+    "token_type" in body &&
+    (typeof body.token_type !== "string" ||
+      !/^(?:Bearer|DPoP)$/i.test(body.token_type))
+  ) {
+    throw markUpstream(
+      new ServerError(`the ${what} returned an invalid "token_type"`),
+    );
+  }
   for (const field of ["refresh_token", "scope"]) {
     const value = body[field];
     if (

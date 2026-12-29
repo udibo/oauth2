@@ -281,7 +281,7 @@ async function buildFixture(
       revocation: REVOKE_URL,
     },
     idTokenKeys: { keys: [] },
-    expectedIssuer: "https://auth.example.com",
+    expectedIssuer: ISSUER,
     fetch: localAuthServerFetch(authServer),
   });
 
@@ -381,7 +381,7 @@ describe("HonoBff", () => {
       redirectUri: REDIRECT_URI,
       endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
       idTokenKeys: { keys: [] },
-      expectedIssuer: "https://auth.example.com",
+      expectedIssuer: ISSUER,
       fetch: localAuthServerFetch(fixture.authServer),
       ...overrides,
     });
@@ -416,7 +416,7 @@ describe("HonoBff", () => {
         endSession: "https://idp.example/end_session",
       },
       idTokenKeys: { keys: [] },
-      expectedIssuer: "https://auth.example.com",
+      expectedIssuer: ISSUER,
       fetch: localAuthServerFetch(fixture.authServer),
     });
   }
@@ -2523,7 +2523,7 @@ describe("HonoBff", () => {
           revocation: REVOKE_URL,
         },
         idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+        expectedIssuer: ISSUER,
         fetch: localAuthServerFetch(fixture.authServer),
       });
       const bff = new HonoBff({

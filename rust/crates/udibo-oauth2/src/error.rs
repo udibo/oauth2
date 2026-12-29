@@ -305,7 +305,7 @@ pub fn default_exposed_description(status: StatusCode) -> &'static str {
 /// optionally a description, an error URI and the error that caused it.
 ///
 /// The description is exposed to the client only when the error's status is
-/// below 500, unless [`with_expose`](Self::with_expose) says otherwise, so an
+/// below 500 and [`with_expose`](Self::with_expose) does not hide it, so an
 /// internal message on a `server_error` never reaches the response; an error
 /// that exposes nothing sends the [default for its
 /// status](default_exposed_description).
@@ -391,8 +391,10 @@ impl OAuth2Error {
         self
     }
 
-    /// Whether the description is sent to the client. Defaults to whether the
-    /// status is below 500.
+    /// Whether the description is sent to the client when the status is below
+    /// 500, which it is by default. From 500 it is never sent; give the client
+    /// a public one with
+    /// [`with_exposed_description`](Self::with_exposed_description).
     #[must_use]
     pub fn with_expose(mut self, expose: bool) -> Self {
         self.expose = Some(expose);
@@ -505,7 +507,7 @@ impl OAuth2Error {
 
     /// Whether the description is sent to the client.
     pub fn expose(&self) -> bool {
-        self.expose.unwrap_or(self.status.as_u16() < 500)
+        self.status.as_u16() < 500 && self.expose.unwrap_or(true)
     }
 
     /// The `error_description` the client receives: the one set with

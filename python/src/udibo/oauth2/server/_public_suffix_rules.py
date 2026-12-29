@@ -6,9 +6,9 @@ Generated from the TypeScript snapshot by scripts/public_suffix.py; do not edit.
 from typing import Final
 
 SOURCE: Final = "https://publicsuffix.org/list/public_suffix_list.dat"
-RETRIEVED: Final = "2026-12-23"
-SHA256: Final = "b16474c7928c9cfba39539a6b40d546266e4b1f5576b4d8d5fe849ec5b2a0272"
-RULE_COUNT: Final = 10632
+RETRIEVED: Final = "2026-12-28"
+SHA256: Final = "1e517643606d13f3eff2f0b10e76e2617a257784f0737cd1e75e11134b6b52c7"
+RULE_COUNT: Final = 10637
 
 # One rule per line, punycode encoded, exactly as publicsuffix.org writes them.
 RULES: Final = """\
@@ -8227,6 +8227,7 @@ static-access.net
 merka.space
 craft.me
 realm.cz
+hosting.agentlab.page
 hosting.agentlab.run
 ctfd.io
 crbts.app
@@ -9510,6 +9511,7 @@ mcpre.ru
 mediatech.by
 mediatech.dev
 hra.health
+appmedo.com
 medusajs.app
 medusajs.site
 meetsurge.page
@@ -9981,6 +9983,7 @@ us.platform.sh
 playcode.site
 pley.games
 plurabase.app
+poehali.ws
 cans.page
 onporter.run
 co.bn
@@ -9990,6 +9993,7 @@ mock.pstmn.io
 httpbin.org
 *.prairielearn-user-content.com
 prequalifyme.today
+previewship.net
 xen.prgmr.com
 ec.cc
 eu.cc
@@ -10057,6 +10061,7 @@ readthedocs.io
 rwx.run
 rhcloud.com
 instances.spawn.cc
+apps.redo.cloud
 *.clusters.rdpa.co
 *.srvrless.rdpa.co
 reliantlabs.dev

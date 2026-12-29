@@ -116,7 +116,7 @@ class OAuth2ExceptionTest {
     IllegalStateException cause = new IllegalStateException("db");
     OAuth2Exception local =
         OAuth2Exception.builder(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE)
-            .description("busy")
+            .description("held diagnostic")
             .uri("https://docs.example/busy")
             .expose(true)
             .cause(cause)
@@ -136,7 +136,13 @@ class OAuth2ExceptionTest {
     assertEquals(
         Optional.of(HttpException.MEDIA_TYPE), answered.headers().firstValue("content-type"));
     assertSame(cause, answered.getCause());
-    assertEquals("busy", answered.description());
+    assertEquals("held diagnostic", answered.message());
+    assertFalse(answered.exposed());
+    assertEquals(
+        OAuth2Exception.of(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "hidden").detail(),
+        answered.description());
+    assertFalse(answered.toOAuth2Json().contains("held diagnostic"));
+    assertFalse(answered.toJson().contains("held diagnostic"));
     assertEquals(Optional.of("https://docs.example/busy"), answered.uri());
     assertEquals(30L, answered.extensions().get("retryIn"));
     assertEquals(local.toJson(), answered.toJson());

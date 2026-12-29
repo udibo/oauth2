@@ -37,7 +37,9 @@ export interface OAuth2ProblemDetailsExtensions {
 /**
  * Options for an OAuth2 error class: every {@linkcode HttpErrorOptions} member
  * but `message`, which is the constructor's first argument. A `status`,
- * `title` or extension given here replaces the class's default.
+ * `title` or extension given here replaces the class's default. `expose` has
+ * no effect from status 500: a server error never sends its message. Give
+ * `detail` to send a public description of one.
  */
 export type OAuth2ErrorOptions<
   Extensions extends OAuth2ProblemDetailsExtensions =
@@ -74,10 +76,12 @@ function oauth2ErrorClass<Extensions extends OAuth2ProblemDetailsExtensions>(
     E extends Extensions = Extensions,
   > extends HttpError<E> {
     constructor(message?: string, options: OAuth2ErrorOptions<E> = {}) {
+      const status = options.status ?? defaults.status ?? 500;
       super({
         ...options,
         message,
-        status: options.status ?? defaults.status,
+        status,
+        expose: status < 500 ? options.expose : false,
         title: options.title ?? defaults.title,
         extensions: { ...defaults.extensions, ...options.extensions } as E,
       });
@@ -191,6 +195,10 @@ export function isLocalOAuth2Error(value: unknown): value is OAuth2Error {
  * `WWW-Authenticate`, plus `DPoP-Nonce` on `use_dpop_nonce` and `Retry-After`
  * on `temporarily_unavailable`, reach the response. A `Set-Cookie` or
  * `Location` set on an error is dropped.
+ *
+ * A plain `HttpError` with an OAuth2 code, status 500 or above and
+ * `expose: true` has its exposed message replaced, **in place**, by the
+ * default text for its status.
  */
 export function toOAuth2Error(error: unknown): OAuth2Error {
   const oauth2Error = isLocalOAuth2Error(error)
@@ -204,6 +212,12 @@ export function toOAuth2Error(error: unknown): OAuth2Error {
     oauth2Error.type = oauth2Error.extensions.error_uri;
   }
   filterErrorHeaders(oauth2Error, oauth2Error.extensions.error ?? "");
+  if (oauth2Error.expose && oauth2Error.status >= 500) {
+    oauth2Error.expose = false;
+    if (oauth2Error.detail === oauth2Error.message) {
+      oauth2Error.detail = new HttpError({ status: oauth2Error.status }).detail;
+    }
+  }
 
   return oauth2Error;
 }
