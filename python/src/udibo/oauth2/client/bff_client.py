@@ -33,7 +33,6 @@ from udibo.oauth2.client.events import (
     ErrorEvent,
     EventBus,
     LoggedOutEvent,
-    OAuth2ClientEvent,
     OAuth2ClientEventListener,
     Subscription,
 )
@@ -265,9 +264,6 @@ class BffClient:
         """Call ``listener`` with each ``logged_out`` and ``error`` event until unsubscribed."""
         return self._events.subscribe(listener)
 
-    def _emit(self, event: OAuth2ClientEvent) -> None:
-        self._events.emit(event)
-
     def _url(self, path: str, return_to: str | None) -> str:
         url = f"{self._base}{path}"
         if return_to:
@@ -314,7 +310,7 @@ class BffClient:
                     "session may still be live"
                 )
             )
-        self._emit(LoggedOutEvent(reason="user"))
+        self._events.emit(LoggedOutEvent(reason="user"))
         return LogoutRedirect(url=target.href)
 
     def login_continuation(self, return_to: str | None) -> str:
@@ -396,7 +392,7 @@ class BffClient:
             return await self._read_session()
         except Exception as error:  # noqa: BLE001 - the probe never raises
             if not quiet:
-                self._emit(ErrorEvent(error))
+                self._events.emit(ErrorEvent(error))
             return SIGNED_OUT
 
     async def _read_session(self) -> SessionState:
@@ -497,7 +493,7 @@ class BffClient:
         )
         response = await self._send(sent, "BFF", limits)
         if response.status == 401:
-            self._emit(LoggedOutEvent(reason="session_expired"))
+            self._events.emit(LoggedOutEvent(reason="session_expired"))
         return response
 
 

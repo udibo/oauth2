@@ -14,7 +14,7 @@ from __future__ import annotations
 import inspect
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final, Generic, Literal, cast
 
@@ -610,7 +610,7 @@ class ResourceServer(Generic[ClientT, UserT]):
                 if dpop.nonce.required is None
                 else await resolve(dpop.nonce.required(None)) is not False
             )
-        options = dpop if dpop.clock is not None else _with_clock(dpop, self._clock)
+        options = dpop if dpop.clock is not None else replace(dpop, clock=self._clock)
         try:
             proof = await verify_dpop_proof(
                 request.headers,
@@ -731,16 +731,6 @@ def _close(awaitable: object) -> None:
     close = getattr(awaitable, "close", None)
     if callable(close):
         close()
-
-
-def _with_clock(options: DpopOptions, clock: Clock) -> DpopOptions:
-    return DpopOptions(
-        replay_store=options.replay_store,
-        max_age=options.max_age,
-        max_future=options.max_future,
-        nonce=options.nonce,
-        clock=clock,
-    )
 
 
 class _ProtectMiddleware(Generic[ClientT, UserT]):

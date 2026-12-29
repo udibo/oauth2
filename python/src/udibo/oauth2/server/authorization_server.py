@@ -1286,7 +1286,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
                 else await _maybe_await(dpop.nonce.required(client))
             )
             nonce_required = required is not False
-        options = dpop if dpop.clock is not None else _with_clock(dpop, self._clock)
+        options = dpop if dpop.clock is not None else replace(dpop, clock=self._clock)
         proof = await verify_dpop_proof(
             request.headers,
             DpopProofTarget(method="POST", url=url, nonce_required=nonce_required),
@@ -1524,7 +1524,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             authorized_scope=result.authorized_scope,
             handle_consent=handle_consent,
             authentication=(
-                authentication if actor is None else _with_actor(authentication, actor)
+                authentication if actor is None else replace(authentication, actor=actor)
             ),
         )
         if isinstance(consented, Response):
@@ -2300,18 +2300,6 @@ def _query_of(request: Request) -> Form:
     if url is None:
         raise InvalidRequestError("invalid request URL")
     return Form.decode(url.search.removeprefix("?"))
-
-
-def _with_actor(
-    authentication: AuthorizeAuthenticationRequest[ClientT], actor: ActorClaim
-) -> AuthorizeAuthenticationRequest[ClientT]:
-
-    return replace(authentication, actor=actor)
-
-
-def _with_clock(options: DpopOptions, clock: Clock) -> DpopOptions:
-
-    return replace(options, clock=clock)
 
 
 def _grants_by_type(

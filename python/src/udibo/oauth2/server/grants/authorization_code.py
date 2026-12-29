@@ -204,11 +204,7 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             InvalidClientError: When there is no such client.
 
         """
-
-        async def look_up() -> ClientT | None:
-            return await client_service.get(client_id)
-
-        found = await fixed_answer(look_up)
+        found = await fixed_answer(lambda: client_service.get(client_id))
         if found is None or found[0] is None:
             raise InvalidClientError("client not found")
         return found[0]
@@ -221,11 +217,7 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
         credentials = extract_client_credentials(token_request.request, token_request.body)
         code_verifier = token_request.body.get("code_verifier")
         if code_verifier and not self.require_client_authentication:
-
-            async def look_up() -> ClientT | None:
-                return await client_service.get(credentials.client_id)
-
-            found = await fixed_answer(look_up)
+            found = await fixed_answer(lambda: client_service.get(credentials.client_id))
             if found is None or found[0] is None:
                 raise InvalidClientError("client authentication failed")
             return AuthenticatedClient(client=found[0], method="none")

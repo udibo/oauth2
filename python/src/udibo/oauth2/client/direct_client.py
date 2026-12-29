@@ -1158,7 +1158,6 @@ class DirectClient:
         self._require_refresh_token_storage()
         endpoint = await self._require_endpoint("device_authorization")
         body = URLSearchParams("")
-        body.set("client_id", self._client_id)
         chosen = scope if scope is not None else self._scope
         if chosen:
             body.set("scope", chosen)
@@ -1209,7 +1208,6 @@ class DirectClient:
             body = URLSearchParams("")
             body.set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
             body.set("device_code", device_code)
-            body.set("client_id", self._client_id)
             try:
                 response = await self._post_token(body)
             except OAuth2Error as error:
@@ -1786,8 +1784,7 @@ class DirectClient:
             body.set("client_secret", secret.expose())
         elif secret is not None:
             headers["authorization"] = encode_basic_auth(self._client_id, secret.expose())
-            body.delete("client_id")
-        elif not body.has("client_id"):
+        else:
             body.set("client_id", self._client_id)
 
     async def _post_token(
@@ -1877,7 +1874,6 @@ class DirectClient:
             await self._refresh_token_storage.clear()
         if self._auth_request_storage is not None:
             await self._auth_request_storage.clear()
-
 
 
 def _check_timeout(value: timedelta, option: str) -> float:

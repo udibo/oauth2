@@ -388,7 +388,7 @@ class IdTokenKeySet:
         if "crit" in header:
             raise self._refuse(f'{label}\'s id_token has a "crit" header, which is refused.')
         typ = header.get("typ", ABSENT)
-        if typ is not ABSENT and not (isinstance(typ, str) and _lower(typ) in types):
+        if typ is not ABSENT and not (isinstance(typ, str) and typ.lower() in types):
             raise self._refuse(
                 f"{label}'s id_token has typ \"{quote_value(typ)}\"; an ID token's typ, when "
                 "present, is JWT."
@@ -426,9 +426,3 @@ class IdTokenKeySet:
             if self._verifies(jwk, alg, signing_input, signature):
                 return VerifiedIdToken(claims, alg, jwk)
         raise self._refuse(f"{label}'s id_token signature did not verify against its JWKS.")
-
-
-def _lower(value: str) -> str:
-    # JavaScript's toLowerCase on the ASCII letters that matter here; a
-    # non-ASCII typ never matches the allowed values either way.
-    return value.lower() if value.isascii() else value

@@ -27,23 +27,6 @@ def encode_hex(data: bytes) -> str:
     return data.hex()
 
 
-def _encode_bits(data: bytes, alphabet: str, bits_per_char: int) -> str:
-    out: list[str] = []
-    buffer = 0
-    bits = 0
-    mask = (1 << bits_per_char) - 1
-    for byte in data:
-        buffer = (buffer << 8) | byte
-        bits += 8
-        while bits >= bits_per_char:
-            bits -= bits_per_char
-            out.append(alphabet[(buffer >> bits) & mask])
-        buffer &= (1 << bits) - 1
-    if bits > 0:
-        out.append(alphabet[(buffer << (bits_per_char - bits)) & mask])
-    return "".join(out)
-
-
 def _pad(encoded: str, multiple: int) -> str:
     return encoded + "=" * ((multiple - len(encoded) % multiple) % multiple)
 
@@ -110,7 +93,7 @@ def decode_base64url(text: str) -> bytes:
 
 def encode_base32(data: bytes) -> str:
     """RFC 4648 base32 with padding."""
-    return _pad(_encode_bits(data, _BASE32, 5), 8)
+    return base64.b32encode(data).decode("ascii")
 
 
 def decode_base32(text: str) -> bytes:

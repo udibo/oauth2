@@ -437,8 +437,6 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
                 raise InvalidTargetError("invalid resource")
         elif requested_resource is not None:
             raise InvalidTargetError("invalid resource")
-        else:
-            resource = subject.resource
         if resource is not None:
             record["resource"] = resource
         context = TokenExchangeContext(

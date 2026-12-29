@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Final, TypeVar
 
@@ -34,8 +33,6 @@ async def fixed_answer(run: Callable[[], Awaitable[_T]]) -> tuple[_T] | None:
     """
     try:
         return (await run(),)
-    except asyncio.CancelledError:
-        raise
     except Exception as error:
         if isinstance(error, OAuth2Error) and is_local_oauth2_error(error):
             if error.status < 500:

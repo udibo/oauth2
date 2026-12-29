@@ -289,12 +289,8 @@ def _check_client_data(
 
 def _check_rp_id_hash(data: AuthenticatorData, rp_id: str) -> None:
     expected = hashlib.sha256(rp_id.encode("utf-8")).digest()
-    if not _equal(data.rp_id_hash, expected):
+    if not hmac.compare_digest(data.rp_id_hash, expected):
         raise Invalid
-
-
-def _equal(a: bytes, b: bytes) -> bool:
-    return hmac.compare_digest(a, b)
 
 
 def _check_flags(data: AuthenticatorData, expected: Expected) -> None:

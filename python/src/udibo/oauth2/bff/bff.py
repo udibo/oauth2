@@ -60,6 +60,7 @@ from udibo.oauth2.bff.options import (
 from udibo.oauth2.bff.proxy import DEFAULT_PROXY_LIMITS, DEFAULT_PROXY_MAX_REQUEST_BYTES, BffProxy
 from udibo.oauth2.bff.session_store import (
     DEFAULT_SESSION_MAX_AGE,
+    BackchannelLogoutStore,
     EncryptedCookieSessionStore,
     RefreshLease,
     SessionData,
@@ -2131,10 +2132,7 @@ class Bff:
         ):
             response = _refused("invalid_request", "invalid logout_token")
             return replace(response, headers=response.headers + no_store)
-        store = self._store
-        if not supports_backchannel_logout(store):
-            response = _refused("not_supported", "the session store cannot end sessions by logout")
-            return replace(response, headers=response.headers + no_store)
+        store = cast("BackchannelLogoutStore", self._store)
         refused = (
             None
             if options.replay_store is None

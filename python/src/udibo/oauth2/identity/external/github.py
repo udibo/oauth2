@@ -133,9 +133,7 @@ class _GithubProvider(ClosingConnector):
     ) -> None:
         self.default_scopes = tuple(scopes)
         self._client_id = client_id
-        self._client_secret = (
-            client_secret if isinstance(client_secret, Secret) else Secret(client_secret)
-        )
+        self._client_secret = Secret.of(client_secret)
         self._transport = OwnedTransport(transport)
 
     async def build_authorization_url(self, request: ExternalAuthorizationUrlInput, /) -> str:

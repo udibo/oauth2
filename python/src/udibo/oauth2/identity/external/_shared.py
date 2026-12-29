@@ -238,25 +238,22 @@ async def send_to_provider(
     *,
     provider: str,
     source: str,
-    timeout: float | None = None,  # noqa: ASYNC109 - applied around any transport
 ) -> Response:
     """Send ``request``, turning a failure into an ``ExternalAuthError``.
 
     ``source`` names the endpoint, such as ``"the Acme profile endpoint"``.
-    ``timeout`` is in seconds, :data:`PROVIDER_REQUEST_TIMEOUT` by default.
 
     Raises:
         ExternalAuthError: ``PROVIDER_ERROR`` when the provider cannot be
             reached in time or its response is larger than the cap.
 
     """
-    if timeout is None:
-        timeout = PROVIDER_REQUEST_TIMEOUT
     limits = HttpLimits(
-        timeout=timedelta(seconds=timeout), max_response_bytes=MAX_PROVIDER_RESPONSE_BYTES
+        timeout=timedelta(seconds=PROVIDER_REQUEST_TIMEOUT),
+        max_response_bytes=MAX_PROVIDER_RESPONSE_BYTES,
     )
     try:
-        async with asyncio.timeout(timeout):
+        async with asyncio.timeout(PROVIDER_REQUEST_TIMEOUT):
             response = await transport.send(request, limits)
     except ResponseTooLargeError as error:
         raise ExternalAuthError(
