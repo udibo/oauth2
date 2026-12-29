@@ -1,7 +1,4 @@
-"""What every grant shares: the protocol, scope parsing and token generation.
-
-Ported from ``typescript/src/server/grants/grant.ts``.
-"""
+"""What every grant shares: the protocol, scope parsing and token generation."""
 
 from __future__ import annotations
 

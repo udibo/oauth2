@@ -1,7 +1,4 @@
-"""The refresh token grant (RFC 6749 section 6) with rotation and replay detection.
-
-Ported from ``typescript/src/server/grants/refresh-token.ts``.
-"""
+"""The refresh token grant (RFC 6749 section 6) with rotation and replay detection."""
 
 from __future__ import annotations
 

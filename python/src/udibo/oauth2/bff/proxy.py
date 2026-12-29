@@ -95,7 +95,6 @@ class BffProxy:
         propagates, so the server logs it.
         """
         if scope["type"] == "websocket":
-            # The proxy forwards HTTP only: refuse the handshake rather than fail.
             await receive()
             await send({"type": "websocket.close", "code": 1008})
             return

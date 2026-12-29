@@ -1,8 +1,8 @@
 """Signing keys, the providers that hold them, JWT signing and the JWT access token generator.
 
-Ported from ``typescript/src/server/signing-keys.ts``. The JWS primitives are
-synchronous (see ``PORTING.md``); the providers, the token generator and the
-size check are asynchronous like the services they plug into.
+The JWS primitives are synchronous (see ``PORTING.md``); the providers, the
+token generator and the size check are asynchronous like the services they plug
+into.
 """
 
 from __future__ import annotations

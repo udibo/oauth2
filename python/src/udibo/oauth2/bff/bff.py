@@ -804,13 +804,8 @@ class Bff:
                 "EncryptedCookieAuthRequestStorage, MemoryAuthRequestStorageFactory, or a "
                 "factory over storage every instance shares."
             )
-        for name, method in (
-            ("create", "create"),
-            ("read", "read"),
-            ("update", "update"),
-            ("destroy", "destroy"),
-        ):
-            if not callable(getattr(session_store, method, None)):
+        for name in ("create", "read", "update", "destroy"):
+            if not callable(getattr(session_store, name, None)):
                 raise TypeError(f"Bff session_store must implement {name}()")
         _check_option_types(
             cookie=(cookie, BffCookieOptions),
@@ -1468,8 +1463,6 @@ class Bff:
             and not self._csrf_header_ok(request)
         )
 
-    # -- refresh ---------------------------------------------------------------------
-
     async def _resolve_session_entry(self, request: Request, jar: CookieJar) -> _Resolution:
         cookie_value = jar.get(self._cookie_name)
         if not cookie_value:
@@ -1671,8 +1664,6 @@ class Bff:
         )
         self._write_login_state(jar, login_state)
 
-    # -- shared helpers --------------------------------------------------------------
-
     def _safe_return_to(self, value: str | None) -> str:
         return safe_return_to(value, self._default_return_to, max_length=self._max_return_to_length)
 
@@ -1833,8 +1824,6 @@ class Bff:
             session_expires_in=expires_in,
             logout_url=self._paths.logout,
         )
-
-    # -- routes ----------------------------------------------------------------------
 
     async def _login(self, request: Request, jar: CookieJar) -> Response:
         query = _query(request)

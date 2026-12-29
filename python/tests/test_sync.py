@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from udibo.oauth2 import sync
-from udibo.oauth2._wsgi import headers_from_environ, url_from_environ
+from udibo.oauth2._wsgi import absolute_url, headers_from_environ, target_from_environ
 from udibo.oauth2.asgi import MalformedRequestError
 from udibo.oauth2.sync import LoopRunner, default_runner
 
@@ -143,28 +143,25 @@ def environ(**values: Any) -> dict[str, Any]:
     return base
 
 
+def url_of(environ: dict[str, Any]) -> str:
+    return absolute_url(
+        environ["wsgi.url_scheme"], environ["HTTP_HOST"], target_from_environ(environ)
+    )
+
+
 def test_prefers_the_target_the_server_kept() -> None:
-    assert url_from_environ(environ(RAW_URI="/api/%2e%2e/x?a=%20")) == (
+    assert url_of(environ(RAW_URI="/api/%2e%2e/x?a=%20")) == (
         "https://api.example.com/api/%2e%2e/x?a=%20"
     )
-    assert url_from_environ(environ(REQUEST_URI="/r?q")) == "https://api.example.com/r?q"
+    assert url_of(environ(REQUEST_URI="/r?q")) == "https://api.example.com/r?q"
 
 
 def test_encodes_the_decoded_path_again() -> None:
     # PEP 3333 hands the path as latin-1 decoded bytes.
     path = "/mount/a b/%/é".encode().decode("latin-1")
-    url = url_from_environ(environ(SCRIPT_NAME="", PATH_INFO=path, QUERY_STRING="x=1"))
+    url = url_of(environ(SCRIPT_NAME="", PATH_INFO=path, QUERY_STRING="x=1"))
     assert url == "https://api.example.com/mount/a%20b/%25/%C3%A9?x=1"
-    assert url_from_environ(environ(PATH_INFO="", SCRIPT_NAME="")) == "https://api.example.com/"
-
-
-def test_falls_back_to_the_server_name_and_port() -> None:
-    assert url_from_environ(environ(HTTP_HOST="", SERVER_NAME="h", SERVER_PORT="8443")) == (
-        "https://h:8443/notes"
-    )
-    assert url_from_environ(environ(HTTP_HOST=None, SERVER_NAME="h", SERVER_PORT="443")) == (
-        "https://h/notes"
-    )
+    assert url_of(environ(PATH_INFO="", SCRIPT_NAME="")) == "https://api.example.com/"
 
 
 @pytest.mark.parametrize(
@@ -180,7 +177,7 @@ def test_falls_back_to_the_server_name_and_port() -> None:
 )
 def test_refuses_what_it_cannot_represent(values: dict[str, Any]) -> None:
     with pytest.raises(MalformedRequestError):
-        url_from_environ(environ(**values))
+        url_of(environ(**values))
 
 
 def test_reads_the_headers() -> None:

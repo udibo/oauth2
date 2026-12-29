@@ -609,8 +609,6 @@ class PasskeyService:
     def _timeout_ms(self) -> int:
         return self._challenge_ttl // timedelta(milliseconds=1)
 
-    # Registration
-
     async def start_registration(
         self, *, relying_party: PasskeyRelyingParty, user: PasskeyUser
     ) -> PasskeyCeremony[PasskeyRegistrationOptions]:
@@ -734,8 +732,6 @@ class PasskeyService:
             )
         )
         return PasskeyRegistered(passkey, verified.user_verified)
-
-    # Sign-in
 
     async def start_authentication(
         self, *, relying_party: PasskeyRelyingParty, user_id: str | None = None
@@ -888,8 +884,6 @@ class PasskeyService:
             verified.user_verified,
         )
 
-    # Management
-
     async def list_passkeys(self, user_id: str, rp_id: str | None = None) -> list[Passkey]:
         """The user's passkeys, optionally for one relying party."""
         return await self._store.list_passkeys(user_id, rp_id)
@@ -907,8 +901,6 @@ class PasskeyService:
         if removed is True:
             await self._emit(PasskeyRemovedEvent(user_id=user_id, credential_id=credential_id))
         return removed is True
-
-    # Internals
 
     def _expected(self, challenge: str, relying_party: PasskeyRelyingParty) -> _webauthn.Expected:
         return _webauthn.Expected(

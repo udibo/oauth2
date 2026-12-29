@@ -538,8 +538,6 @@ class DirectClient:
             algorithms=self._id_token_algorithms,
         )
 
-    # Lifetime ---------------------------------------------------------------
-
     async def aclose(self) -> None:
         """Let shared exchanges in flight finish, then close the transport this client created.
 
@@ -585,8 +583,6 @@ class DirectClient:
                 allow_private_network=self._allow_private_network
             )
         return self._owned_transport
-
-    # Events and properties --------------------------------------------------
 
     def subscribe(self, listener: OAuth2ClientEventListener, /) -> Subscription:
         """Call ``listener`` with each event until the returned subscription ends."""
@@ -638,8 +634,6 @@ class DirectClient:
     def redirect_uri(self) -> str | None:
         """The configured redirect URI."""
         return self._redirect_uri
-
-    # Discovery --------------------------------------------------------------
 
     async def discover(self) -> AuthorizationServerMetadata:
         """Fetch and adopt the issuer's discovery document, or return the fresh one held.
@@ -788,8 +782,6 @@ class DirectClient:
         if self._redirect_uri and origin:
             return _with_origin(self._redirect_uri, origin)
         return self._redirect_uri
-
-    # Sign-in ----------------------------------------------------------------
 
     async def login(
         self,
@@ -1059,8 +1051,6 @@ class DirectClient:
         self._emit(AuthenticatedEvent(tokens))
         return tokens
 
-    # Refresh ----------------------------------------------------------------
-
     async def refresh(self) -> Secret:
         """Refresh the session with the stored refresh token and return the new access token.
 
@@ -1155,8 +1145,6 @@ class DirectClient:
                 self._emit(ErrorEvent(error))
             raise
 
-    # Device authorization (RFC 8628) ----------------------------------------
-
     async def start_device_authorization(
         self, *, scope: str | None = None
     ) -> DeviceAuthorizationResponse:
@@ -1237,8 +1225,6 @@ class DirectClient:
             self._emit(AuthenticatedEvent(tokens))
             return tokens
 
-    # Token management (RFC 7662, RFC 7009) ----------------------------------
-
     async def introspect(
         self,
         token: str | Secret,
@@ -1302,8 +1288,6 @@ class DirectClient:
         )
         if not response.ok:
             raise _http.error_from_response(response, what)
-
-    # User -------------------------------------------------------------------
 
     async def get_user_info(self) -> UserInfoClaims:
         """Read the UserInfo endpoint with the current access token.
@@ -1549,8 +1533,6 @@ class DirectClient:
             return await self._fetch_user_info(quiet=quiet)
         return None
 
-    # Resource requests ------------------------------------------------------
-
     async def fetch(self, request: Request, /, *, limits: HttpLimits | None = None) -> Response:
         """Send ``request`` with the current access token.
 
@@ -1624,8 +1606,6 @@ class DirectClient:
         if tokens.token_type != "DPoP" or not _asks_for_dpop_nonce(first):
             return first
         return await authorized()
-
-    # Sign-out and session ---------------------------------------------------
 
     async def logout(self, *, return_to: str | None = None) -> LogoutRedirect:
         """Clear the session, revoke its refresh token (best effort), return the end-session URL.
@@ -1789,8 +1769,6 @@ class DirectClient:
         while len(self._dpop_nonces) > _MAX_DPOP_NONCE_ORIGINS:
             self._dpop_nonces.popitem(last=False)
 
-    # Requests to the token endpoint -----------------------------------------
-
     def _require_auth_request_storage(self) -> AuthRequestStorage:
         if self._auth_request_storage is None:
             raise TypeError(_MISSING_AUTH_REQUEST_STORAGE)
@@ -1852,8 +1830,6 @@ class DirectClient:
         self._record_dpop_nonce(endpoint, response)
         return _http.receive_json(response, what)
 
-    # Session storage --------------------------------------------------------
-
     async def _save_tokens(
         self, response: dict[str, object], version: int, *, preserve_refresh_token: bool = False
     ) -> TokenBundle:
@@ -1902,8 +1878,6 @@ class DirectClient:
         if self._auth_request_storage is not None:
             await self._auth_request_storage.clear()
 
-
-# Helpers ----------------------------------------------------------------------
 
 
 def _check_timeout(value: timedelta, option: str) -> float:

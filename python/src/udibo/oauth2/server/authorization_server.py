@@ -1,7 +1,7 @@
 """The OAuth 2.0 authorization server: authorize, token, revocation, introspection, metadata.
 
-Ported from ``typescript/src/server/authorization-server.ts``, OpenID Connect
-(ID tokens, JWKS, UserInfo and RP-initiated end session) included.
+OpenID Connect (ID tokens, JWKS, UserInfo and RP-initiated end session) is
+included.
 """
 
 from __future__ import annotations

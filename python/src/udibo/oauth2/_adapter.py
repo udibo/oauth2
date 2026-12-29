@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from typing import Any, Final
 
 from udibo.oauth2.authorization import RequireConditions
@@ -140,6 +139,3 @@ async def proxy_answer(proxy: BffProxy, request: Request) -> Response:
         return await proxy.handle(request)
     except SessionCookieTooLargeError as error:
         return _too_large_answer(error)
-
-
-Converter = Callable[[], Request]

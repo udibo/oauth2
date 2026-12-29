@@ -1,7 +1,4 @@
-"""The authorization code grant (RFC 6749 section 4.1) with PKCE (RFC 7636).
-
-Ported from ``typescript/src/server/grants/authorization-code.ts``.
-"""
+"""The authorization code grant (RFC 6749 section 4.1) with PKCE (RFC 7636)."""
 
 from __future__ import annotations
 

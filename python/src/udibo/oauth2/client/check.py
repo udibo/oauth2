@@ -1,7 +1,4 @@
-"""Ask an application's check endpoint which permissions a caller holds.
-
-Ported from ``typescript/src/client/check.ts``.
-"""
+"""Ask an application's check endpoint which permissions a caller holds."""
 
 from __future__ import annotations
 

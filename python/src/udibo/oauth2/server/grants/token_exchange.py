@@ -1,7 +1,6 @@
 """The token exchange grant (RFC 8693) for delegation.
 
-Ported from ``typescript/src/server/grants/token-exchange.ts``. Only access
-tokens are exchanged, and the issued token names who acts in ``act``.
+Only access tokens are exchanged, and the issued token names who acts in ``act``.
 """
 
 from __future__ import annotations

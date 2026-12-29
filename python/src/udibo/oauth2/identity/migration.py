@@ -69,7 +69,6 @@ _SCRYPT_MAX_PARALLELISM: Final = 4
 _SCRYPT_MAXMEM_CEILING: Final = 2**31 - 1  # hashlib.scrypt refuses a larger maxmem
 _SCRYPT_MAX_MEMORY_LIMIT: Final = _SCRYPT_MAXMEM_CEILING - (1 << 21)
 
-_PBKDF2_DIGEST: Final = {"sha1": "sha1", "sha256": "sha256", "sha512": "sha512"}
 _PBKDF2_DIGEST_BYTES: Final = {"sha1": 20, "sha256": 32, "sha512": 64}
 _PBKDF2_ITERATION_COST: Final = {"sha1": 1, "sha256": 1, "sha512": 2}
 _PASSLIB_PBKDF2: Final = re.compile(
@@ -299,9 +298,9 @@ def _parse_django(phc: str) -> _Pbkdf2Parsed | None:
     if len(parts) != 4:
         return None
     algorithm, raw_iterations, salt, checksum = parts
-    digest = _PBKDF2_DIGEST.get(algorithm.removeprefix("pbkdf2_"))
+    digest = algorithm.removeprefix("pbkdf2_")
     iterations = _iterations(raw_iterations)
-    if digest is None or iterations is None:
+    if digest not in _PBKDF2_DIGEST_BYTES or iterations is None:
         return None
     try:
         return _Pbkdf2Parsed(digest, iterations, utf8_encode(salt), decode_base64(checksum))
@@ -313,10 +312,10 @@ def _parse_phc_pbkdf2(phc: str) -> _Pbkdf2Parsed | None:
     parsed = parse_phc(phc)
     if parsed is None or parsed.salt is None or parsed.hash is None:
         return None
-    digest = _PBKDF2_DIGEST.get(parsed.id.removeprefix("pbkdf2-"))
+    digest = parsed.id.removeprefix("pbkdf2-")
     raw = parsed.params.get("i", parsed.params.get("rounds"))
     iterations = None if raw is None else _iterations(raw)
-    if digest is None or iterations is None:
+    if digest not in _PBKDF2_DIGEST_BYTES or iterations is None:
         return None
     return _Pbkdf2Parsed(digest, iterations, parsed.salt, parsed.hash)
 
@@ -325,7 +324,7 @@ def _parse_passlib(match: re.Match[str]) -> _Pbkdf2Parsed | None:
     digest_name, rounds, salt, checksum = match.groups()
     try:
         return _Pbkdf2Parsed(
-            _PBKDF2_DIGEST[digest_name or "sha1"],
+            digest_name or "sha1",
             int(rounds),
             _decode_padded(salt.replace(".", "+")),
             _decode_padded(checksum.replace(".", "+")),

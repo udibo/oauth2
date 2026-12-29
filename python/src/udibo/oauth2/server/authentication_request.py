@@ -1,7 +1,4 @@
-"""The OIDC ``prompt``, ``max_age`` and ``acr_values`` of an authorization request.
-
-Ported from ``typescript/src/server/authentication-request.ts``.
-"""
+"""The OIDC ``prompt``, ``max_age`` and ``acr_values`` of an authorization request."""
 
 from __future__ import annotations
 

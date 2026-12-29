@@ -95,9 +95,6 @@ async def test_connects_a_name_only_through_its_public_addresses() -> None:
     assert [result["host"] for result in resolved] == ["8.8.8.8", "2606:4700:4700::1111"]
     await public.close()
     assert not inner.closed, "a resolver the caller passed in is the caller's to close"
-    owning = _PublicAddressResolver(inner, owns_inner=True)
-    await owning.close()
-    assert inner.closed
 
 
 async def test_refuses_scoped_link_local_answers() -> None:

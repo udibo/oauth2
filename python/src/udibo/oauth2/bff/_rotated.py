@@ -41,10 +41,6 @@ class RotatedCookies:
         self._successors: dict[str, _Successor] = {}
         self._pending: list[PendingReplacement] = []
 
-    def remember(self, previous: str, successor: str) -> None:
-        """Record that ``successor`` replaced ``previous``."""
-        self.finish(self.start(previous), successor)
-
     def start(self, previous: str) -> PendingReplacement:
         """Start a refresh of ``previous``.
 

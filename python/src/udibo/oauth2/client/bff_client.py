@@ -261,16 +261,12 @@ class BffClient:
         """Close the transport this client created."""
         await self.aclose()
 
-    # Events -------------------------------------------------------------------
-
     def subscribe(self, listener: OAuth2ClientEventListener, /) -> Subscription:
         """Call ``listener`` with each ``logged_out`` and ``error`` event until unsubscribed."""
         return self._events.subscribe(listener)
 
     def _emit(self, event: OAuth2ClientEvent) -> None:
         self._events.emit(event)
-
-    # URLs ---------------------------------------------------------------------
 
     def _url(self, path: str, return_to: str | None) -> str:
         url = f"{self._base}{path}"
@@ -330,8 +326,6 @@ class BffClient:
             default_return_to="/",
         )
 
-    # Cookies ------------------------------------------------------------------
-
     def _cookie_jar(self) -> CookieJar:
         # Built on first use: aiohttp's jar needs the running loop.
         if self._jar is None:
@@ -377,8 +371,6 @@ class BffClient:
         )
         self._store_cookies(request.url, response)
         return response
-
-    # Session ------------------------------------------------------------------
 
     async def get_session(self) -> SessionState:
         """Probe the BFF's session route; never raises.
@@ -458,8 +450,6 @@ class BffClient:
             return _PATH.match(path) is not None and _QUERY.match(query) is not None
         url = parse_url(value)
         return url is not None and url.origin == self._origin and _origin_url_ok(url, value)
-
-    # Requests -----------------------------------------------------------------
 
     async def fetch(self, request: Request, /, *, limits: HttpLimits | None = None) -> Response:
         """Send ``request`` to the BFF with the session cookie and the CSRF header.

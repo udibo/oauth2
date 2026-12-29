@@ -1,7 +1,7 @@
 """The resource owner password credentials grant (RFC 6749 section 4.3).
 
-Ported from ``typescript/src/server/grants/password.ts``. RFC 9700 says not
-to use this grant; it is here for migrations from systems that already do.
+RFC 9700 says not to use this grant; it is here for migrations from systems
+that already do.
 """
 
 from __future__ import annotations

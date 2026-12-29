@@ -231,21 +231,17 @@ def _git(*args: str) -> str:
     return result.stdout.strip()
 
 
-def _lines(value: str) -> list[str]:
-    return value.splitlines() if value else []
-
-
 def read_history(head: str) -> tuple[Version, list[Commit]] | None:
     """The last released version merged into ``head`` and the commits since.
 
     ``None`` when a ``python/v*`` tag is not merged into ``head``: a newer run
     has released past it.
     """
-    if _lines(_git("tag", "--no-merged", head, "--list", f"{TAG_PREFIX}*")):
+    if _git("tag", "--no-merged", head, "--list", f"{TAG_PREFIX}*").splitlines():
         return None
     tags = [
         (version, tag)
-        for tag in _lines(_git("tag", "--merged", head, "--list", f"{TAG_PREFIX}*"))
+        for tag in _git("tag", "--merged", head, "--list", f"{TAG_PREFIX}*").splitlines()
         if (version := _tag_version(tag)) is not None
     ]
     if not tags:
@@ -256,10 +252,12 @@ def read_history(head: str) -> tuple[Version, list[Commit]] | None:
             commit,
             _git("log", "-1", "--format=%B", commit),
             tuple(
-                _lines(_git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit))
+                _git(
+                    "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit
+                ).splitlines()
             ),
         )
-        for commit in _lines(_git("rev-list", "--reverse", f"{last_tag}..{head}"))
+        for commit in _git("rev-list", "--reverse", f"{last_tag}..{head}").splitlines()
     ]
     return last, commits
 

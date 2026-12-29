@@ -738,8 +738,6 @@ class IdentityService(Generic[U]):
             clock=clock,
         )
 
-    # Sign-up and sign-in
-
     async def sign_up(self, *, password: str, profile: Mapping[str, object]) -> U:
         """Create a user with ``password``, checked against the password policy.
 
@@ -903,8 +901,6 @@ class IdentityService(Generic[U]):
         normalize = self._normalize_identifier
         return trimmed if normalize is None else trim_text(normalize(trimmed))
 
-    # Password reset
-
     async def request_password_reset(self, email: str) -> None:
         """Mail a reset link to the account with ``email``, if there is one.
 
@@ -938,10 +934,9 @@ class IdentityService(Generic[U]):
         if user is None:
             await self._hold_to_floor(started_at, unmailed())
             return
-        found = user
 
         async def mint() -> None:
-            to = await self._mail_address(found)
+            to = await self._mail_address(user)
             if to is None:
                 await unmailed()
                 return
@@ -949,9 +944,9 @@ class IdentityService(Generic[U]):
                 tokens,
                 hook="send_password_reset",
                 to=to,
-                subject=found.id,
+                subject=user.id,
                 ttl=self._ttl.password_reset,
-                requested=PasswordResetRequestedEvent(email=normalized, user_id=found.id),
+                requested=PasswordResetRequestedEvent(email=normalized, user_id=user.id),
             )
 
         await self._hold_to_floor(started_at, self._trap_mint_failure("password_reset", mint))
@@ -1021,8 +1016,6 @@ class IdentityService(Generic[U]):
             await self._emit(PasswordResetFailedEvent(reason=reason, user_id=user_id))
             raise
 
-    # Email verification
-
     async def request_email_verification(self, *, user_id: str, email: str) -> None:
         """Mail a verification link for ``email`` to it.
 
@@ -1086,8 +1079,6 @@ class IdentityService(Generic[U]):
         await self._emit(EmailVerificationCompletedEvent(user_id=user_id, email=email))
         return EmailVerified(user_id, email)
 
-    # Account unlock
-
     async def request_account_unlock(self, *, user_id: str, email: str) -> None:
         """Mail an unlock link for a locked account to ``email``.
 
@@ -1143,8 +1134,6 @@ class IdentityService(Generic[U]):
         await self._emit(AccountUnlockCompletedEvent(user_id=user_id))
         return AccountUnlocked(user_id)
 
-    # Passwordless
-
     async def request_sign_in_link(
         self, email: str, *, ttl: timedelta | None = None, binding: str | None = None
     ) -> None:
@@ -1181,10 +1170,9 @@ class IdentityService(Generic[U]):
         if user is None:
             await self._hold_to_floor(started_at, unmailed())
             return
-        found = user
 
         async def mint() -> None:
-            to = await self._mail_address(found)
+            to = await self._mail_address(user)
             if to is None:
                 await unmailed()
                 return
@@ -1192,9 +1180,9 @@ class IdentityService(Generic[U]):
                 tokens,
                 hook="send_sign_in_link",
                 to=to,
-                subject=found.id,
+                subject=user.id,
                 ttl=self._ttl.sign_in_link if ttl is None else ttl,
-                requested=SignInLinkRequestedEvent(email=normalized, user_id=found.id),
+                requested=SignInLinkRequestedEvent(email=normalized, user_id=user.id),
                 binding=binding,
             )
 
@@ -1270,24 +1258,23 @@ class IdentityService(Generic[U]):
         if user is None:
             await self._hold_to_floor(started_at, unmailed())
             return
-        found = user
 
         async def mint() -> None:
-            to = await self._mail_address(found)
+            to = await self._mail_address(user)
             if to is None:
                 await unmailed()
                 return
 
             async def deliver(code: Secret, expires_at: datetime, code_id: str) -> None:
-                await self._deliver_code(to, code, found.id, expires_at, code_id)
+                await self._deliver_code(to, code, user.id, expires_at, code_id)
 
             await otp.request(
                 email=to,
                 purpose=TokenPurpose.SIGN_IN,
                 on_deliver=deliver,
-                subject=found.id,
+                subject=user.id,
             )
-            await self._emit(SignInCodeRequestedEvent(email=normalized, user_id=found.id))
+            await self._emit(SignInCodeRequestedEvent(email=normalized, user_id=user.id))
 
         await self._hold_to_floor(started_at, self._trap_mint_failure("signin_code", mint))
 
@@ -1521,8 +1508,6 @@ class IdentityService(Generic[U]):
             )
         )
 
-    # Tokens and delivery
-
     async def _void_passwordless_credentials(
         self, tokens: TokenFlowService, subject: str, email: str | None
     ) -> None:
@@ -1658,13 +1643,12 @@ class IdentityService(Generic[U]):
         message = DeliveryMessage(
             to=to, token=token, subject=subject, expires_at=expires_at, url=url, binding=binding
         )
-        sender = send
 
         async def invalidate() -> None:
             if self._tokens is not None:
                 await self._tokens.consume(_DELIVERY_PURPOSES[hook], token)
 
-        await self._trap_delivery_failure(_HOOK_NAMES[hook], lambda: sender(message), invalidate)
+        await self._trap_delivery_failure(_HOOK_NAMES[hook], lambda: send(message), invalidate)
 
     async def _deliver_code(
         self, to: str, code: Secret, subject: str, expires_at: datetime, code_id: str
@@ -1674,13 +1658,12 @@ class IdentityService(Generic[U]):
         if send is None:
             return
         message = CodeDeliveryMessage(to=to, code=code, subject=subject, expires_at=expires_at)
-        sender = send
 
         async def invalidate() -> None:
             if self._otp is not None:
                 await self._otp.invalidate_code(code_id)
 
-        await self._trap_delivery_failure("sendSignInCode", lambda: sender(message), invalidate)
+        await self._trap_delivery_failure("sendSignInCode", lambda: send(message), invalidate)
 
     async def _trap_delivery_failure(
         self,

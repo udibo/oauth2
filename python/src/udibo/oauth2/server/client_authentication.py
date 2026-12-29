@@ -1,7 +1,4 @@
-"""Client authentication at the token, revocation, introspection and device endpoints.
-
-Ported from ``typescript/src/server/client-authentication.ts``.
-"""
+"""Client authentication at the token, revocation, introspection and device endpoints."""
 
 from __future__ import annotations
 

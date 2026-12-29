@@ -81,11 +81,6 @@ def _decode_bits(
     return bytes(out)
 
 
-def encode_base64(data: bytes) -> str:
-    """Standard base64 with padding."""
-    return _pad(_encode_bits(data, _BASE64, 6), 4)
-
-
 def decode_base64(text: str) -> bytes:
     """Standard base64; padding optional, trailing bits ignored."""
     return _decode_bits(

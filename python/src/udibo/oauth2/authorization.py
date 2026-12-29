@@ -85,11 +85,7 @@ class OrganizationMatch:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OrganizationRequirement:
-    """A route's organization condition.
-
-    ``organization`` is the organization the request must act in; ``None``
-    accepts any active organization.
-    """
+    """A route's organization condition."""
 
     organization: OrganizationMatch | None = None
     """The organization the request must act in; ``None`` accepts any active organization."""

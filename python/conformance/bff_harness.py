@@ -74,7 +74,6 @@ _KEYS: Final[dict[str, frozenset[str]]] = {
     "resolve_user": frozenset({"sub"}),
 }
 _COOKIE_SECRET: Final = "conformance-bff-cookie-secret-0123456789abcdef"
-_NOT_FOUND: Final = Response(status=404)
 
 
 class InvalidConfigurationError(Exception):

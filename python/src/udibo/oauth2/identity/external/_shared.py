@@ -14,7 +14,6 @@ from ada_url import URLSearchParams
 
 from udibo.oauth2 import _json
 from udibo.oauth2._id_token_claims import id_token_claims_problem
-from udibo.oauth2._id_token_keys import quote_value
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.client._checks import authorization_response_issuer_problem
 from udibo.oauth2.client._http import sanitize_provider_text
@@ -93,11 +92,6 @@ def describe_error(error: BaseException) -> str:
     if isinstance(error, (TransportTimeoutError, TimeoutError)):
         return "timed out"
     return sanitize_provider_text(str(error) or type(error).__name__)
-
-
-def quote_provider_value(value: object) -> str:
-    """Render a value a provider chose for a message: text as is, anything else as JSON."""
-    return quote_value(value)
 
 
 _LOOPBACK_PREFIX: Final = re.compile(
