@@ -57,8 +57,11 @@ For a confidential client, keep the secret on the backend.
   [SQLite](https://github.com/dexidp/dex/blob/v2.46.1/storage/sql/sqlite.go#L37-L39) and
   [memory](https://github.com/dexidp/dex/blob/v2.46.1/storage/memory/memory.go#L70-L74) allow one
   operation at a time, so neither finishes. Use PostgreSQL, or enable
-  sessions, which skips the second read. For server sign-out,
-  enable the experimental `DEX_SESSIONS_ENABLED=true` flag and register
+  sessions with the experimental `DEX_SESSIONS_ENABLED=true` flag. Dex then
+  refreshes from the claims it saved at the last sign-in without contacting
+  the upstream provider, so upstream changes wait for the next sign-in.
+  Users who signed in before you enabled sessions must sign in again.
+  For server sign-out, enable sessions and register
   `postLogoutRedirectURIs` on the client. Check that discovery now advertises
   `end_session_endpoint`. Without it, clearing the app's tokens alone cannot
   end a provider session.
@@ -85,7 +88,7 @@ For a confidential client, keep the secret on the backend.
   including `userInfo` and `jwks`, and pin `expectedIssuer` to the configured
   issuer. Check that the document's issuer matches before using the URLs.
   Request `offline_access` for rotating refresh tokens. Authelia
-  [does not support](https://www.authelia.com/integration/openid-connect/introduction/#security)
+  [does not support](https://www.authelia.com/integration/openid-connect/introduction/#support-chart)
   RP-initiated logout, so it has no end-session URL.
 
   For the API, configure `access_token_signed_response_alg: RS256` and

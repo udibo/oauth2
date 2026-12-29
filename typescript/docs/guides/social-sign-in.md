@@ -106,9 +106,10 @@ client; PKCE is on either way.
 
 **Getting the credentials.** Both presets need an OAuth client registered with
 the provider. Register exactly the `redirectUri` you pass to `start`: the same
-scheme, host, port, path and trailing slash. On GitHub, leave
+scheme, host, port, path and trailing slash. On GitHub, turn
 [wildcard matching](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#redirect-urls)
-off for that URL. A mismatch shows up as a `provider_error` naming
+off for that URL. It is already on for OAuth apps created before August 3, 2026.
+A mismatch on GitHub shows up as a `provider_error` naming
 `redirect_uri_mismatch`. The connector refuses a `redirectUri` with a `#`,
 even at the very end. Write a hash inside a query value as `%23`.
 
@@ -255,7 +256,7 @@ published for that issuer.
   keying on it would lose every linked account when you replace yours.
 - **`emailVerified` is always `false`.** Microsoft warns that
   tenant administrators, and sometimes users,
-  [can control this claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
+  [can control the `email` claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
   It could name one of your customers' addresses, so prove the address yourself
   before you link an account by it. Microsoft's optional
   `xms_edov` claim describes the address's domain, not the mailbox. The
@@ -331,15 +332,17 @@ another provider is refused before the code is redeemed, and set
 `authorizationResponseIssParameterSupported: true` as well when it always sends
 one.
 
-**The OIDC, Google, Apple, Microsoft and configured `oauth2Provider` connectors
-check the callback's `iss`** (RFC 9207) before they redeem the code, so a
+**The OIDC, Google, Apple, Microsoft, GitHub, Discord and configured
+`oauth2Provider` connectors check the callback's `iss`** (RFC 9207) before they redeem the code, so a
 response from one provider is not accepted at another provider's callback.
 Generic `oidcProvider` and Google compare it with the discovered issuer and
 require it when discovery advertises
 `authorization_response_iss_parameter_supported`; Apple compares it with
-`https://appleid.apple.com`; Microsoft requires it on the same terms,
-and one that is present must name a directory that `audience` allows and match
-the ID token; `oauth2Provider`
+`https://appleid.apple.com`; Microsoft also requires it only
+when its discovery document advertises that parameter, and one that is present
+must name a directory that `audience` allows and match the ID token; GitHub
+compares it with `https://github.com` when present; Discord requires
+`https://discord.com`; `oauth2Provider`
 compares it with `issuer` when you configure one. A refused callback is
 `invalid_callback`.
 

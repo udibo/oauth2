@@ -258,8 +258,9 @@ has these limits:
   OAuth2 provider publishes no discovery document, so the connector has nothing
   to compare against until you set `issuer`, and it requires `iss` only when
   you also set `authorizationResponseIssParameterSupported`.
-- **`githubProvider` and `discordProvider` do not check `iss`.** Neither preset
-  has an issuer configured to compare it with.
+- **`githubProvider` does not require `iss`.** It refuses an `iss` other than
+  `https://github.com` and accepts a callback without one. `discordProvider`
+  requires `https://discord.com`.
 - **The Apple connector does not require `iss`.** It has no discovery step to
   learn whether Apple sends the parameter. It refuses an `iss` other than
   `https://appleid.apple.com` and accepts a callback without one.
@@ -267,7 +268,8 @@ has these limits:
   Microsoft has one issuer per directory, so before redeeming the code it
   accepts any directory that `audience` allows, and afterwards requires the ID
   token's `iss`. It accepts a callback without one unless
-  [Microsoft's discovery document](https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration)
+  Microsoft's discovery document for your `audience` (for example,
+  [`common`](https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration))
   sets `authorization_response_iss_parameter_supported` to `true`.
 - **A custom `ExternalProvider` checks `iss` itself.** The flow refuses a
   callback with more than one `iss` and hands a single one to `fetchProfile` as

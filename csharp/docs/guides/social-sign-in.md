@@ -64,9 +64,9 @@ remains stable when you replace an app registration, while Microsoft’s `sub`
 changes.
 
 **Microsoft email is always unverified.** `EmailVerified` stays false even when
-`xms_edov` is true. Microsoft warns that tenant
-administrators, and sometimes users, [can control this claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
-Domain verification does not prove control of that mailbox.
+`xms_edov` is true. Microsoft warns that tenant administrators, and sometimes users,
+[can control the `email` claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
+A verified domain does not prove control of that mailbox.
 
 ## Check the provider settings
 

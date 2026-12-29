@@ -11143,9 +11143,10 @@ client; PKCE is on either way.
 
 **Getting the credentials.** Both presets need an OAuth client registered with
 the provider. Register exactly the `redirectUri` you pass to `start`: the same
-scheme, host, port, path and trailing slash. On GitHub, leave
+scheme, host, port, path and trailing slash. On GitHub, turn
 [wildcard matching](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#redirect-urls)
-off for that URL. A mismatch shows up as a `provider_error` naming
+off for that URL. It is already on for OAuth apps created before August 3, 2026.
+A mismatch on GitHub shows up as a `provider_error` naming
 `redirect_uri_mismatch`. The connector refuses a `redirectUri` with a `#`,
 even at the very end. Write a hash inside a query value as `%23`.
 
@@ -11292,7 +11293,7 @@ published for that issuer.
   keying on it would lose every linked account when you replace yours.
 - **`emailVerified` is always `false`.** Microsoft warns that
   tenant administrators, and sometimes users,
-  [can control this claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
+  [can control the `email` claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
   It could name one of your customers' addresses, so prove the address yourself
   before you link an account by it. Microsoft's optional
   `xms_edov` claim describes the address's domain, not the mailbox. The
@@ -11368,15 +11369,17 @@ another provider is refused before the code is redeemed, and set
 `authorizationResponseIssParameterSupported: true` as well when it always sends
 one.
 
-**The OIDC, Google, Apple, Microsoft and configured `oauth2Provider` connectors
-check the callback's `iss`** (RFC 9207) before they redeem the code, so a
+**The OIDC, Google, Apple, Microsoft, GitHub, Discord and configured
+`oauth2Provider` connectors check the callback's `iss`** (RFC 9207) before they redeem the code, so a
 response from one provider is not accepted at another provider's callback.
 Generic `oidcProvider` and Google compare it with the discovered issuer and
 require it when discovery advertises
 `authorization_response_iss_parameter_supported`; Apple compares it with
-`https://appleid.apple.com`; Microsoft requires it on the same terms,
-and one that is present must name a directory that `audience` allows and match
-the ID token; `oauth2Provider`
+`https://appleid.apple.com`; Microsoft also requires it only
+when its discovery document advertises that parameter, and one that is present
+must name a directory that `audience` allows and match the ID token; GitHub
+compares it with `https://github.com` when present; Discord requires
+`https://discord.com`; `oauth2Provider`
 compares it with `issuer` when you configure one. A refused callback is
 `invalid_callback`.
 
@@ -12815,8 +12818,11 @@ For a confidential client, keep the secret on the backend.
   [SQLite](https://github.com/dexidp/dex/blob/v2.46.1/storage/sql/sqlite.go#L37-L39) and
   [memory](https://github.com/dexidp/dex/blob/v2.46.1/storage/memory/memory.go#L70-L74) allow one
   operation at a time, so neither finishes. Use PostgreSQL, or enable
-  sessions, which skips the second read. For server sign-out,
-  enable the experimental `DEX_SESSIONS_ENABLED=true` flag and register
+  sessions with the experimental `DEX_SESSIONS_ENABLED=true` flag. Dex then
+  refreshes from the claims it saved at the last sign-in without contacting
+  the upstream provider, so upstream changes wait for the next sign-in.
+  Users who signed in before you enabled sessions must sign in again.
+  For server sign-out, enable sessions and register
   `postLogoutRedirectURIs` on the client. Check that discovery now advertises
   `end_session_endpoint`. Without it, clearing the app's tokens alone cannot
   end a provider session.
@@ -12843,7 +12849,7 @@ For a confidential client, keep the secret on the backend.
   including `userInfo` and `jwks`, and pin `expectedIssuer` to the configured
   issuer. Check that the document's issuer matches before using the URLs.
   Request `offline_access` for rotating refresh tokens. Authelia
-  [does not support](https://www.authelia.com/integration/openid-connect/introduction/#security)
+  [does not support](https://www.authelia.com/integration/openid-connect/introduction/#support-chart)
   RP-initiated logout, so it has no end-session URL.
 
   For the API, configure `access_token_signed_response_alg: RS256` and
@@ -15949,8 +15955,9 @@ has these limits:
   OAuth2 provider publishes no discovery document, so the connector has nothing
   to compare against until you set `issuer`, and it requires `iss` only when
   you also set `authorizationResponseIssParameterSupported`.
-- **`githubProvider` and `discordProvider` do not check `iss`.** Neither preset
-  has an issuer configured to compare it with.
+- **`githubProvider` does not require `iss`.** It refuses an `iss` other than
+  `https://github.com` and accepts a callback without one. `discordProvider`
+  requires `https://discord.com`.
 - **The Apple connector does not require `iss`.** It has no discovery step to
   learn whether Apple sends the parameter. It refuses an `iss` other than
   `https://appleid.apple.com` and accepts a callback without one.
@@ -15958,7 +15965,8 @@ has these limits:
   Microsoft has one issuer per directory, so before redeeming the code it
   accepts any directory that `audience` allows, and afterwards requires the ID
   token's `iss`. It accepts a callback without one unless
-  [Microsoft's discovery document](https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration)
+  Microsoft's discovery document for your `audience` (for example,
+  [`common`](https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration))
   sets `authorization_response_iss_parameter_supported` to `true`.
 - **A custom `ExternalProvider` checks `iss` itself.** The flow refuses a
   callback with more than one `iss` and hands a single one to `fetchProfile` as
