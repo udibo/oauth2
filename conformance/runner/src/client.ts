@@ -1,12 +1,13 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { parse } from "yaml";
 
-import type { FakeServer, ReceivedRequest, ScriptedResponse } from "./fake-server.ts";
-import { interpolate, match, type Vars } from "./match.ts";
+import { readPath } from "./execute.ts";
+import type { FakeServer, ScriptedResponse } from "./fake-server.ts";
+import { interpolate, isRecord, match, type Vars } from "./match.ts";
 import { collectParams, type Params } from "./params.ts";
-import { loadSeed, mergeSeed, SUITE_ROOT } from "./scenario.ts";
+import { checkUniqueIds, fail, loadSeed, mergeSeed, SUITE_ROOT, yamlFiles } from "./scenario.ts";
 import { signAll } from "./sign.ts";
 
 /** The time a client harness clock starts at after `reset`, in seconds. */
@@ -80,14 +81,6 @@ const COMMANDS = new Set([
   "reset",
 ]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function fail(path: string, message: string): never {
-  throw new Error(`${path}: ${message}`);
-}
-
 function validateStep(path: string, step: unknown, suite: ClientSuite): ClientStep {
   if (!isRecord(step)) fail(path, "a step must be a mapping");
   const kinds: readonly string[] = KINDS[suite];
@@ -159,22 +152,10 @@ export function loadClientScenarioFiles(
   root: string = SUITE_ROOT,
   suite: ClientSuite = "client",
 ): ClientScenarioFile[] {
-  const dir = join(root, DIRS[suite]);
-  const files = readdirSync(dir, { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort()
-    .map((file) =>
-      parseClientScenarioFile(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8"), suite),
-    );
-  const seen = new Map<string, string>();
-  for (const file of files) {
-    for (const { id } of file.scenarios) {
-      const other = seen.get(id);
-      if (other) throw new Error(`${file.path}: id ${id} is also used in ${other}`);
-      seen.set(id, file.path);
-    }
-  }
+  const files = yamlFiles(join(root, DIRS[suite])).map((file) =>
+    parseClientScenarioFile(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8"), suite),
+  );
+  checkUniqueIds(files);
   return files;
 }
 
@@ -183,7 +164,8 @@ interface CommandResult {
   json: unknown;
 }
 
-async function command(target: string, path: string, body: unknown): Promise<CommandResult> {
+/** POSTs `body` to a harness control route, `/__conformance/<path>`. */
+export async function command(target: string | URL, path: string, body: unknown): Promise<CommandResult> {
   const response = await fetch(new URL(`/__conformance/${path}`, target), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -197,15 +179,6 @@ async function command(target: string, path: string, body: unknown): Promise<Com
     json = text;
   }
   return { status: response.status, json };
-}
-
-function readPath(value: unknown, path: string[]): unknown {
-  let current = value;
-  for (const key of path) {
-    if (typeof current !== "object" || current === null) return undefined;
-    current = (current as Record<string, unknown>)[key];
-  }
-  return current;
 }
 
 function authorizeUrl(json: unknown): { url: string | undefined; query: Params } {
@@ -242,8 +215,26 @@ function checkResult(result: CommandResult, expected: ClientExpect): string[] {
   return problems;
 }
 
-function pick(requests: ReceivedRequest[], index: number): ReceivedRequest | undefined {
-  return requests.at(index);
+function finishStep(
+  step: ClientStep,
+  label: string,
+  action: string,
+  problems: string[],
+  subject: unknown,
+  vars: Vars,
+): void {
+  if (problems.length > 0) {
+    throw new Error(
+      `${label} ${action}:\n- ${problems.join("\n- ")}\ngot:\n${JSON.stringify(subject, null, 2).slice(0, 2000)}`,
+    );
+  }
+  for (const [name, source] of Object.entries(step.capture ?? {})) {
+    const value = captureFrom(subject, source);
+    if (value === undefined) {
+      throw new Error(`${label}: capture ${name} from ${source} found nothing\ngot:\n${JSON.stringify(subject)}`);
+    }
+    vars[name] = value;
+  }
 }
 
 async function runStep(
@@ -276,23 +267,12 @@ async function runStep(
     if (expected) problems = checkResult(result, expected);
   } else {
     const requests = fake.received(step.received!);
-    const request = pick(requests, step.index ?? -1);
+    const request = requests.at(step.index ?? -1);
     subject = request;
     if (expected?.count !== undefined) problems.push(...match(requests.length, expected.count, "count"));
     if (expected?.request !== undefined) problems.push(...match(request, expected.request, "request"));
   }
-  if (problems.length > 0) {
-    throw new Error(
-      `${label} ${step.client ?? step.received}:\n- ${problems.join("\n- ")}\ngot:\n${JSON.stringify(subject, null, 2).slice(0, 2000)}`,
-    );
-  }
-  for (const [name, source] of Object.entries(step.capture ?? {})) {
-    const value = captureFrom(subject, source);
-    if (value === undefined) {
-      throw new Error(`${label}: capture ${name} from ${source} found nothing\ngot:\n${JSON.stringify(subject)}`);
-    }
-    vars[name] = value;
-  }
+  finishStep(step, label, step.client ?? step.received!, problems, subject, vars);
 }
 
 interface VisitResult {
@@ -344,18 +324,7 @@ async function runCrossStep(
       problems.push(...match({ url: result.location, query: result.query }, expected.location, "location"));
     }
   }
-  if (problems.length > 0) {
-    throw new Error(
-      `${label} ${step.client ?? "visit"}:\n- ${problems.join("\n- ")}\ngot:\n${JSON.stringify(subject, null, 2).slice(0, 2000)}`,
-    );
-  }
-  for (const [name, source] of Object.entries(step.capture ?? {})) {
-    const value = captureFrom(subject, source);
-    if (value === undefined) {
-      throw new Error(`${label}: capture ${name} from ${source} found nothing\ngot:\n${JSON.stringify(subject)}`);
-    }
-    vars[name] = value;
-  }
+  finishStep(step, label, step.client ?? "visit", problems, subject, vars);
 }
 
 /**

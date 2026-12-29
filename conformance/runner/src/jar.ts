@@ -6,7 +6,6 @@ export interface StoredCookie {
   hostOnly: boolean;
   path: string;
   secure: boolean;
-  httpOnly: boolean;
   sameSite: "Strict" | "Lax" | "None";
   /** Epoch seconds, or `undefined` for a session cookie. */
   expires: number | undefined;
@@ -102,9 +101,7 @@ export class CookieJar {
     let domain: string | undefined;
     let path: string | undefined;
     let secure = false;
-    let httpOnly = false;
     let sameSite: StoredCookie["sameSite"] = "Lax";
-    let sameSiteSet = false;
     for (const attribute of attributes) {
       const index = attribute.indexOf("=");
       const key = (index < 0 ? attribute : attribute.slice(0, index)).trim().toLowerCase();
@@ -127,19 +124,15 @@ export class CookieJar {
         case "secure":
           secure = true;
           break;
-        case "httponly":
-          httpOnly = true;
-          break;
         case "samesite": {
           const lower = raw.toLowerCase();
           sameSite = lower === "strict" ? "Strict" : lower === "none" ? "None" : "Lax";
-          sameSiteSet = true;
           break;
         }
       }
     }
     if (secure && !isTrustworthy(url)) return "Secure set from an insecure origin";
-    if (sameSiteSet && sameSite === "None" && !secure) return "SameSite=None without Secure";
+    if (sameSite === "None" && !secure) return "SameSite=None without Secure";
     if (name.startsWith("__Secure-") && !secure) return "__Secure- prefix without Secure";
     if (name.startsWith("__Host-") && (!secure || domain !== undefined || path !== "/")) {
       return "__Host- prefix needs Secure, no Domain and Path=/";
@@ -172,7 +165,6 @@ export class CookieJar {
       hostOnly,
       path: cookiePath,
       secure,
-      httpOnly,
       sameSite,
       expires: expiry,
       created,
@@ -221,7 +213,6 @@ export class CookieJar {
       hostOnly: true,
       path,
       secure: false,
-      httpOnly: false,
       sameSite: "Lax",
       expires: undefined,
       created: ++this.#counter,

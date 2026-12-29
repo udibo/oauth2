@@ -1,4 +1,11 @@
 area: client.tokens
+configure: &configure
+  client: configure
+  with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+authorize: &authorize
+  client: authorize
+  with: { scope: openid offline_access }
+  capture: { state: authorize_url.query.state }
 scenarios:
   - id: client.tokens.refresh-rotation
     title: Refreshing sends the held refresh token and keeps the rotated one the server returns
@@ -7,11 +14,8 @@ scenarios:
           "POST /token":
             - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
             - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
         expect: { status: 200 }
@@ -31,11 +35,8 @@ scenarios:
           "POST /token":
             - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
             - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600 } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
       - client: refresh
@@ -48,8 +49,7 @@ scenarios:
           "GET /.well-known/oauth-authorization-server": { json: { issuer: "${issuer}", authorization_endpoint: "${issuer}/authorize", token_endpoint: "${issuer}/token" } }
           "GET /.well-known/openid-configuration": { json: { issuer: "${issuer}", authorization_endpoint: "${issuer}/authorize", token_endpoint: "${issuer}/token" } }
           "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - *configure
       - client: authorize
         with: { scope: profile }
         capture: { state: authorize_url.query.state }
@@ -67,8 +67,7 @@ scenarios:
       - fake:
           "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
           "POST /revoke": { status: 200 }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - *configure
       - client: authorize
         with: { scope: openid }
         capture: { state: authorize_url.query.state }
@@ -89,8 +88,7 @@ scenarios:
       - fake:
           "POST /token": { json: { access_token: at-1, token_type: Bearer, expires_in: 3600 } }
           "GET /resource": { json: { ok: true } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - *configure
       - client: authorize
         with: { scope: openid }
         capture: { state: authorize_url.query.state }
@@ -110,11 +108,8 @@ scenarios:
           "POST /token":
             - { json: { access_token: at-1, token_type: Bearer, expires_in: 0, refresh_token: rt-1 } }
             - { json: { access_token: at-2, token_type: Bearer, refresh_token: rt-2 } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
         expect: { status: 200, json: { access_token: at-1, expires_at: "${now}" } }
@@ -131,11 +126,8 @@ scenarios:
           "GET /resource":
             - { status: 401, headers: { www-authenticate: 'Bearer error="invalid_token"' } }
             - { json: { ok: true } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
       - client: request
@@ -155,11 +147,8 @@ scenarios:
           "GET /resource":
             - { status: 401, headers: { www-authenticate: 'Basic realm="api", Bearer realm="api", error=invalid_token' } }
             - { json: { ok: true } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
       - client: request
@@ -178,11 +167,8 @@ scenarios:
             - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
           "GET /resource":
             - { status: 401, headers: { www-authenticate: 'Basic error="invalid_token", Bearer realm="api"' } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
       - client: request
@@ -201,11 +187,8 @@ scenarios:
             - { json: { access_token: at-1, token_type: Bearer, expires_in: 3600, refresh_token: rt-1 } }
           "GET /resource":
             - { status: 401, headers: { www-authenticate: 'Bearer error="insufficient_scope", error_description="not invalid_token, error=invalid_token"' } }
-      - client: configure
-        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
-      - client: authorize
-        with: { scope: openid offline_access }
-        capture: { state: authorize_url.query.state }
+      - *configure
+      - *authorize
       - client: callback
         with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
       - client: request

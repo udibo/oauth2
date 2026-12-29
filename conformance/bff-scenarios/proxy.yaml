@@ -17,6 +17,11 @@ sign-in: &sign-in
 items: &items
   upstream:
     "GET /v1/items": { json: { items: [1, 2] } }
+login: &login
+  - browser: GET /auth/login
+    capture: { state: location.query.state }
+  - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+    initiator: cross-site
 scenarios:
   - id: bff.proxy.forwards-bearer
     title: A proxied request reaches the upstream with the session's access token, without the browser's cookies, and keeps the path and query
@@ -135,10 +140,7 @@ scenarios:
                 id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
             - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600 } }
             - { json: { access_token: at-3, token_type: Bearer, expires_in: 3600 } }
-      - browser: GET /auth/login
-        capture: { state: location.query.state }
-      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
-        initiator: cross-site
+      - *login
       - *items
       - clock: { advance: 3541 }
       - browser: GET /api/items
@@ -166,10 +168,7 @@ scenarios:
                 refresh_token: rt-1
                 id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
             - { hold: refresh, json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
-      - browser: GET /auth/login
-        capture: { state: location.query.state }
-      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
-        initiator: cross-site
+      - *login
       - *items
       - clock: { advance: 3541 }
       - parallel:
@@ -207,10 +206,7 @@ scenarios:
                 id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
             - { status: 503, text: unavailable }
             - { json: { access_token: at-2, token_type: Bearer, expires_in: 3600, refresh_token: rt-2 } }
-      - browser: GET /auth/login
-        capture: { state: location.query.state }
-      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
-        initiator: cross-site
+      - *login
       - *items
       - clock: { advance: 3601 }
       - browser: GET /api/items
@@ -241,10 +237,7 @@ scenarios:
                 refresh_token: rt-1
                 id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
             - { status: 400, json: { error: invalid_grant } }
-      - browser: GET /auth/login
-        capture: { state: location.query.state }
-      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
-        initiator: cross-site
+      - *login
       - *items
       - clock: { advance: 3601 }
       - browser: GET /api/items

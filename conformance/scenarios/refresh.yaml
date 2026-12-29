@@ -50,7 +50,6 @@ scenarios:
                   iat: 1767225660
                   auth_time: 1767225500
                   nonce: { $one_of: [{ $absent: true }, login-nonce] }
-        capture: { refresh_2: json.refresh_token }
 
   - id: refresh.rotation.replay-revokes-family
     title: Replaying a rotated refresh token fails and revokes the token that replaced it
