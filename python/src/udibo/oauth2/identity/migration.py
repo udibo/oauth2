@@ -162,11 +162,7 @@ class _VerifySlots:
     __slots__ = ("_limit", "_lock", "_taken")
 
     def __init__(self, limit: int) -> None:
-        if isinstance(limit, bool) or not isinstance(limit, int):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise TypeError("max_concurrent must be an int")
-        if limit < 1:
-            raise ValueError("max_concurrent must be at least 1")
-        self._limit = limit
+        self._limit = _check_limit("max_concurrent", limit)
         self._taken = 0
         self._lock = threading.Lock()
 

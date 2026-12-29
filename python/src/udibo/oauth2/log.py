@@ -23,11 +23,10 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any, Final, TypeAlias
-from urllib.parse import quote
 
 from ada_url import URLSearchParams
 
-from udibo.oauth2._url import parse_url
+from udibo.oauth2._url import encode_uri_component, parse_url
 from udibo.oauth2._wsgi import target_from_environ
 from udibo.oauth2.asgi import ASGIApp, Message, Receive, Scope, Send
 
@@ -61,11 +60,6 @@ _NORMALIZED_METHODS: Final = frozenset({"DELETE", "GET", "HEAD", "OPTIONS", "POS
 _STATUS: Final = re.compile(r"[0-9]{3}")
 
 
-def _encode_uri_component(value: str) -> str:
-    # The characters JavaScript's encodeURIComponent leaves as they are.
-    return quote(value, safe="!'()*-._~")
-
-
 def redacted_request_target(url: str) -> str:
     """Return the request target of ``url`` with every query value replaced by ``[redacted]``.
 
@@ -89,7 +83,7 @@ def redacted_request_target(url: str) -> str:
     names = list(URLSearchParams(parsed.search).keys())
     if not names:
         return parsed.pathname
-    query = "&".join(f"{_encode_uri_component(name)}={_REDACTED}" for name in names)
+    query = "&".join(f"{encode_uri_component(name)}={_REDACTED}" for name in names)
     return f"{parsed.pathname}?{query}"
 
 

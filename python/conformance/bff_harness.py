@@ -10,21 +10,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import math
-import os
 import re
-import signal
-import threading
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, Final, cast
 
-from _frameworks import Framework, WsgiApp, django_app, run_wsgi
+from _frameworks import Framework, WsgiApp, django_app, run_asgi, run_wsgi
+from _harness import move_clock, serve_app, start_clock
 from aiohttp import web
 
 from udibo.oauth2._url import parse_url
-from udibo.oauth2.asgi import ASGIApp, Message, Receive, Send
+from udibo.oauth2.asgi import ASGIApp, Receive, Send
 from udibo.oauth2.asgi import Scope as AsgiScope
 from udibo.oauth2.bff import (
     BackchannelLogoutOptions,
@@ -44,9 +41,6 @@ from udibo.oauth2.server.dpop import MemoryDpopReplayStore
 from udibo.oauth2.sync import LoopRunner
 from udibo.oauth2.testing import ManualClock
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits
-
-DEFAULT_CLOCK_SECONDS: Final = 1767225600
-"""The default clock, 2026-01-01T00:00:00Z, per ``conformance/HARNESS.md``."""
 
 _KEYS: Final[dict[str, frozenset[str]]] = {
     "": frozenset(
@@ -78,27 +72,6 @@ _COOKIE_SECRET: Final = "conformance-bff-cookie-secret-0123456789abcdef"
 
 class InvalidConfigurationError(Exception):
     """A configure body this harness cannot honour; answers ``400 invalid_request``."""
-
-
-def _start_clock() -> ManualClock:
-    return ManualClock(datetime.fromtimestamp(DEFAULT_CLOCK_SECONDS, UTC))
-
-
-def _as_int(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-def move_clock(clock: ManualClock, body: object) -> str | None:
-    """Apply a ``POST /__conformance/clock`` body and return why it was refused, if it was."""
-    move: dict[str, Any] = body if isinstance(body, dict) else {}  # pyright: ignore[reportUnknownVariableType]
-    to, by = _as_int(move.get("set")), _as_int(move.get("advance"))
-    if to is not None and "advance" not in move:
-        clock.set(datetime.fromtimestamp(to, UTC))
-        return None
-    if by is not None and by > 0 and "set" not in move:
-        clock.advance(timedelta(seconds=by))
-        return None
-    return "the body is { set: <epoch seconds> } or { advance: <positive seconds> }"
 
 
 def _origin_of(url: str) -> str:
@@ -341,65 +314,6 @@ def _mounted(prefix: str, proxy: BffProxy) -> ASGIApp:
     return app
 
 
-async def run_asgi(app: ASGIApp, request: web.Request) -> web.StreamResponse:
-    """Run ``app`` for one aiohttp request, as an ASGI server would."""
-    raw_path, _, query = request.raw_path.partition("?")
-    host = request.transport.get_extra_info("sockname") if request.transport else None
-    scope: AsgiScope = {
-        "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": f"{request.version.major}.{request.version.minor}",
-        "method": request.method,
-        "scheme": "http",
-        "path": request.path,
-        "raw_path": raw_path.encode("latin-1"),
-        "query_string": query.encode("latin-1"),
-        "root_path": "",
-        "headers": [(name.lower(), value) for name, value in request.raw_headers],
-        "server": None if host is None else (host[0], host[1]),
-    }
-    finished = False
-
-    async def receive() -> Message:
-        nonlocal finished
-        if finished:
-            # As a server does: the client stays connected until the
-            # response is sent (Django watches for an early disconnect).
-            await answered.wait()
-            return {"type": "http.disconnect"}
-        chunk = await request.content.readany()
-        if not chunk:
-            finished = True
-            return {"type": "http.request", "body": b"", "more_body": False}
-        return {"type": "http.request", "body": chunk, "more_body": True}
-
-    status = 500
-    headers: list[tuple[str, str]] = []
-    body = bytearray()
-
-    async def send(message: Message) -> None:
-        nonlocal status
-        if message["type"] == "http.response.start":
-            status = message["status"]
-            headers.extend(
-                (name.decode("latin-1"), value.decode("latin-1"))
-                for name, value in message.get("headers", [])
-            )
-        elif message["type"] == "http.response.body":
-            body.extend(message.get("body", b""))
-
-    answered = asyncio.Event()
-    try:
-        await app(scope, receive, send)
-    finally:
-        answered.set()
-    response = web.Response(status=status, body=bytes(body))
-    for name, value in headers:
-        if name.lower() != "content-length":
-            response.headers.add(name, value)
-    return response
-
-
 def _invalid(status: int, message: str) -> web.Response:
     return web.json_response(
         {"error": "invalid_request", "error_description": message}, status=status
@@ -412,7 +326,7 @@ class BffHarness:
     def __init__(self, framework: Framework = Framework.ASGI) -> None:
         self.framework = framework
         self.origin = ""
-        self._clock = _start_clock()
+        self._clock = start_clock()
         self._built: Built | None = None
         self.app = web.Application(client_max_size=1024**3)
         self.app.router.add_route("*", "/{tail:.*}", self._handle)
@@ -453,7 +367,7 @@ class BffHarness:
             return web.json_response({"now": math.floor(self._clock.now().timestamp())})
         if path == "/__conformance/bff/reset":
             await self._replace(None)
-            self._clock = _start_clock()
+            self._clock = start_clock()
             return web.Response(status=204)
         if path == "/__conformance/bff/configure":
             fields: dict[str, Any] = body if isinstance(body, dict) else {}  # pyright: ignore[reportUnknownVariableType]
@@ -469,33 +383,11 @@ class BffHarness:
 async def serve(port: int, *, exit_with_stdin: bool, framework: Framework = Framework.ASGI) -> None:
     """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
     harness = BffHarness(framework)
-    runner = web.AppRunner(harness.app, access_log=None)
-    await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", port)
-    await site.start()
-    bound = runner.addresses[0][1]
-    harness.origin = f"http://127.0.0.1:{bound}"
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
-    print(f"Listening on {harness.origin}", flush=True)
 
-    if exit_with_stdin:
+    def bound(origin: str) -> None:
+        harness.origin = origin
 
-        def watch_stdin() -> None:
-            # The raw descriptor, not sys.stdin: a thread blocked in a buffered
-            # read holds its lock and aborts interpreter shutdown.
-            while os.read(0, 65536):
-                pass
-            with contextlib.suppress(RuntimeError):  # the loop already closed
-                loop.call_soon_threadsafe(stop.set)
-
-        threading.Thread(target=watch_stdin, name="stdin-watch", daemon=True).start()
-    try:
-        await stop.wait()
-    finally:
-        await runner.cleanup()
+    await serve_app(harness.app, port, exit_with_stdin=exit_with_stdin, bound=bound)
 
 
 def main() -> None:

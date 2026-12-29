@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
-from typing import Final, TypeVar
+from typing import Any, Final, TypeVar
 
 from udibo.oauth2 import _json
 from udibo.oauth2.errors import OAuth2Error, ServerError, is_local_oauth2_error
@@ -14,9 +15,11 @@ __all__ = [
     "NO_STORE",
     "fixed_answer",
     "json_response",
+    "notify",
     "oauth2_error_response",
 ]
 
+_LOGGER: Final = logging.getLogger("udibo.oauth2.server")
 _T = TypeVar("_T")
 
 JSON_CONTENT_TYPE: Final = "application/json;charset=UTF-8"
@@ -40,6 +43,20 @@ async def fixed_answer(run: Callable[[], Awaitable[_T]]) -> tuple[_T] | None:
             if str(error.code) == "server_error":
                 raise
         raise ServerError("unexpected error", cause=error) from error
+
+
+async def notify(
+    hook: Callable[[Any], Awaitable[None] | None] | None, event: object, failure: str
+) -> None:
+    """Call an application's event ``hook``; an exception from it is logged as ``failure``."""
+    if hook is None:
+        return
+    try:
+        result = hook(event)
+        if result is not None:
+            await result
+    except Exception:
+        _LOGGER.exception(failure)
 
 
 def json_response(

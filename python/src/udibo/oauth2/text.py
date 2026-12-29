@@ -12,6 +12,9 @@ import enum
 import re
 from typing import Final
 
+from udibo.oauth2._crypto.encoding import decode_base64
+from udibo.oauth2._url import decode_uri_component
+
 __all__ = [
     "MAX_SAFE_INTEGER",
     "IdentifierKind",
@@ -44,8 +47,6 @@ _PHONE: Final = re.compile(
 _ASCII_DIGIT: Final = re.compile("[0-9]")
 _NON_NEGATIVE_INTEGER: Final = re.compile("[0-9]+")
 _HEX: Final = frozenset(b"0123456789abcdefABCDEF")
-_BASE64_ALPHABET: Final = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-_BASE64_VALUES: Final = {char: index for index, char in enumerate(_BASE64_ALPHABET)}
 _ASCII_WHITESPACE: Final = frozenset("\t\n\x0c\r ")
 _SURROGATE: Final = re.compile("[\ud800-\udfff]")
 _ASTRAL: Final = re.compile("[\U00010000-\U0010ffff]")
@@ -180,21 +181,12 @@ def forgiving_base64_decode(value: str) -> bytes | None:
             data = data[:-2]
         elif data.endswith("="):
             data = data[:-1]
-    if len(data) % 4 == 1:
+    if "=" in data:
         return None
-    out = bytearray()
-    buffer = 0
-    bits = 0
-    for char in data:
-        digit = _BASE64_VALUES.get(char)
-        if digit is None:
-            return None
-        buffer = (buffer << 6) | digit
-        bits += 6
-        if bits >= 8:
-            bits -= 8
-            out.append((buffer >> bits) & 0xFF)
-    return bytes(out)
+    try:
+        return decode_base64(data)
+    except ValueError:
+        return None
 
 
 def form_url_decode_strict(value: str) -> str:
@@ -204,26 +196,8 @@ def form_url_decode_strict(value: str) -> str:
     percent sequence or invalid UTF-8 is kept exactly as received, as
     JavaScript's ``decodeURIComponent`` fails on it.
     """
-    spaced = value.replace("+", " ")
-    out: list[str] = []
-    index = 0
-    while index < len(spaced):
-        if spaced[index] != "%":
-            out.append(spaced[index])
-            index += 1
-            continue
-        run = bytearray()
-        while index < len(spaced) and spaced[index] == "%":
-            pair = spaced[index + 1 : index + 3]
-            if len(pair) != 2 or not all(char in "0123456789abcdefABCDEF" for char in pair):
-                return value
-            run.append(int(pair, 16))
-            index += 3
-        try:
-            out.append(run.decode("utf-8"))
-        except UnicodeDecodeError:
-            return value
-    return "".join(out)
+    decoded = decode_uri_component(value.replace("+", " "))
+    return value if decoded is None else decoded
 
 
 def form_url_encode(value: str) -> str:

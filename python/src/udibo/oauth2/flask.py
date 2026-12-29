@@ -63,12 +63,15 @@ except ImportError as _error:  # pragma: no cover - the test environment has the
     raise ImportError("udibo.oauth2.flask needs Flask: install udibo-oauth2[flask]") from _error
 
 from udibo.oauth2._adapter import (
+    NOT_FOUND,
     authenticate_bff,
     authenticate_resource,
     check_cached,
     check_conditions,
+    check_runner,
     proxy_answer,
     reads_token_body,
+    runner_or_default,
     scope_of,
 )
 from udibo.oauth2._wsgi import absolute_url, headers_from_environ, target_from_environ
@@ -103,7 +106,7 @@ from udibo.oauth2.server.authorization_server import (
     HandleConsent,
 )
 from udibo.oauth2.server.resource_server import AuthenticatedContext, ResourceServer
-from udibo.oauth2.sync import LoopRunner, default_runner
+from udibo.oauth2.sync import LoopRunner
 
 __all__ = [
     "PROXIED_METHODS",
@@ -131,9 +134,6 @@ _ALL_METHODS: Final = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS
 # Kept in the WSGI environ, which belongs to one request; flask.g belongs to
 # the app context, which requests handled inside one shared context share.
 _CONTEXT_KEY: Final = "udibo.oauth2.context"
-_NOT_FOUND: Final = Response(
-    status=404, headers=(("content-type", "text/plain;charset=UTF-8"),), body=b"404 Not Found"
-)
 
 
 class ViewDecorator(Protocol):
@@ -210,15 +210,6 @@ def to_flask_response(response: Response, /) -> FlaskResponse:
 # Running on the loop -------------------------------------------------------------
 
 
-def _runner(runner: LoopRunner | None) -> LoopRunner:
-    return default_runner() if runner is None else runner
-
-
-def _check_runner(runner: object) -> None:
-    if runner is not None and not isinstance(runner, LoopRunner):
-        raise TypeError("runner must be a LoopRunner")
-
-
 def _serve(
     limit: int,
     answer: Callable[[Request], Any],
@@ -233,8 +224,8 @@ def _serve(
         return to_flask_response(body_refusal(limit) if oauth_refusals else too_large)
     except MalformedRequestError as error:
         return to_flask_response(malformed_refusal(str(error)) if oauth_refusals else _BAD_REQUEST)
-    result = cast("Response | None", _runner(runner).run(answer(converted)))
-    return to_flask_response(_NOT_FOUND if result is None else result)
+    result = cast("Response | None", runner_or_default(runner).run(answer(converted)))
+    return to_flask_response(NOT_FOUND if result is None else result)
 
 
 # The authorization server ------------------------------------------------------
@@ -268,7 +259,7 @@ def _routes(
 ) -> dict[Endpoint, Route]:
     if server.throw_on_error:
         raise ValueError(f"{caller} answers every error itself; unset throw_on_error")
-    _check_runner(runner)
+    check_runner(runner)
     return endpoint_routes(
         cast("AuthorizationServer[Any, Any]", server),
         cast("AuthenticateUser[Any, Any] | None", authenticate_user),
@@ -429,7 +420,7 @@ def _resource_check(
         except (MalformedRequestError, RequestBodyTooLargeError):
             malformed = InvalidRequestError("malformed request")
             return to_flask_response(server.handle_auth_error(malformed))
-        outcome = _runner(runner).run(
+        outcome = runner_or_default(runner).run(
             authenticate_resource(server, converted, required, conditions)
         )
         if isinstance(outcome, Response):
@@ -465,7 +456,7 @@ def protect(
 
     """
     required = scope_of(scope)
-    _check_runner(runner)
+    check_runner(runner)
     return _guard(_resource_check(cast("ResourceServer[Any, Any]", server), required, None, runner))
 
 
@@ -491,7 +482,7 @@ def require(
 
     """
     checked = check_conditions(conditions)
-    _check_runner(runner)
+    check_runner(runner)
     return _guard(_resource_check(cast("ResourceServer[Any, Any]", server), None, checked, runner))
 
 
@@ -515,7 +506,7 @@ def bff_blueprint(
         TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
 
     """
-    _check_runner(runner)
+    check_runner(runner)
     limit = bff.max_body_bytes
 
     def view() -> FlaskResponse:
@@ -566,14 +557,16 @@ def bff_protect(
 
     """
     required = scope_of(scope)
-    _check_runner(runner)
+    check_runner(runner)
 
     def check() -> FlaskResponse | None:
         try:
             converted = from_flask_request()
         except MalformedRequestError:
             return to_flask_response(_BAD_REQUEST)
-        context, refusal, cookies = _runner(runner).run(authenticate_bff(bff, converted, required))
+        context, refusal, cookies = runner_or_default(runner).run(
+            authenticate_bff(bff, converted, required)
+        )
         if refusal is not None:
             return to_flask_response(refusal)
         assert context is not None
@@ -602,7 +595,7 @@ def bff_proxy(
         TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
 
     """
-    _check_runner(runner)
+    check_runner(runner)
     limit = proxy.max_request_bytes
 
     def view(**_kwargs: Any) -> FlaskResponse:
@@ -639,7 +632,7 @@ def identity_blueprint(
         TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
 
     """
-    _check_runner(runner)
+    check_runner(runner)
     limit = routes.max_body_bytes
 
     def view() -> FlaskResponse:

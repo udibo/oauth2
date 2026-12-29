@@ -5,7 +5,6 @@ Only access tokens are exchanged, and the issued token names who acts in ``act``
 
 from __future__ import annotations
 
-import inspect
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
@@ -26,6 +25,8 @@ from udibo.oauth2.errors import (
 from udibo.oauth2.models import ActorClaim, ClientT, Token, UserT
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import is_secret_placeholder
+from udibo.oauth2.server._claims import resolve
+from udibo.oauth2.server._endpoint import notify
 from udibo.oauth2.server._form import Form
 from udibo.oauth2.server._resource_indicator import resource_indicator_of
 from udibo.oauth2.server.authorization_services import (
@@ -141,10 +142,6 @@ class TokenExchangeEvent(Generic[ClientT, UserT]):
 
 
 _Policy = Callable[[TokenExchangeContext[ClientT, UserT]], bool | Awaitable[bool]]
-
-
-async def _answer(value: object) -> object:
-    return await value if inspect.isawaitable(value) else value
 
 
 def _actor_depth(actor: ActorClaim | None) -> int:
@@ -312,7 +309,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         )
         if authenticated.method == "none" and (
             self._allow_public_client is None
-            or await _answer(self._allow_public_client(authenticated.client)) is not True
+            or await resolve(self._allow_public_client(authenticated.client)) is not True
         ):
             raise InvalidClientError("client authentication failed")
         return authenticated
@@ -345,14 +342,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         return token
 
     async def _emit(self, event: TokenExchangeEvent[ClientT, UserT]) -> None:
-        if self._on_exchange is None:
-            return
-        try:
-            result = self._on_exchange(event)
-            if result is not None:
-                await result
-        except Exception:
-            _LOGGER.exception("token exchange audit hook failed")
+        await notify(self._on_exchange, event, "token exchange audit hook failed")
 
     async def _exchange(  # noqa: PLR0912, PLR0915 - the checks of RFC 8693 section 2.2, in order
         self,
@@ -450,10 +440,10 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         self._assert_may_act(subject.claims, actor)
         if len(subject_token.split(".")) == 3:
             self._assert_may_act(await self._signed_subject_claims(subject_token), actor)
-        if self._may_act is not None and await _answer(self._may_act(context)) is not True:
+        if self._may_act is not None and await resolve(self._may_act(context)) is not True:
             raise InvalidRequestError("invalid token exchange")
         impersonate = (
-            self._impersonation is not None and await _answer(self._impersonation(context)) is True
+            self._impersonation is not None and await resolve(self._impersonation(context)) is True
         )
         issued_actor = subject.actor if impersonate else actor
         record["actor"] = issued_actor

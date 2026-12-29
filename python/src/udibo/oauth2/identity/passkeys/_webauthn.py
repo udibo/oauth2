@@ -41,7 +41,6 @@ __all__ = [
     "VerifiedAssertion",
     "VerifiedRegistration",
     "der_signature_to_raw",
-    "is_canonical_base64url",
     "parse_authenticator_data",
     "read_cose_key",
     "rsa_modulus_bits_allowed",
@@ -206,14 +205,6 @@ def _decode_field(value: str) -> bytes:
         return decode_base64url(value)
     except ValueError:
         raise Invalid from None
-
-
-def is_canonical_base64url(value: str) -> bool:
-    """Whether ``value`` is unpadded base64url that re-encodes to itself."""
-    try:
-        return encode_base64url(decode_base64url(value)) == value
-    except ValueError:
-        return False
 
 
 def _truthy(value: object) -> bool:

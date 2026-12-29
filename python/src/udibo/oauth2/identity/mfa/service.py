@@ -8,14 +8,13 @@ and the policy for when a second factor is required.
 from __future__ import annotations
 
 import enum
-import logging
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final, TypeAlias
 
 from udibo.oauth2._crypto.totp import validate_totp_params
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
-from udibo.oauth2.identity._enforce import enforce_rate_limit
+from udibo.oauth2.identity._enforce import enforce_rate_limit, reset_rate_limit
 from udibo.oauth2.identity.errors import IdentityError, IdentityErrorCode
 from udibo.oauth2.identity.events import (
     IdentityEvent,
@@ -64,7 +63,6 @@ __all__ = [
     "MfaVerifyFailureReason",
 ]
 
-_LOGGER: Final = logging.getLogger("udibo.oauth2.identity")
 _MISSING_STORE: Final = (
     "MfaService requires store. Pass an MfaStore every instance shares, or "
     "MemoryMfaStore for a single process, tests and local development."
@@ -503,13 +501,7 @@ class MfaService:
         )
 
     async def _reset_throttle(self, user_id: str) -> None:
-        try:
-            await self._rate_limiter.reset(f"mfa:verify:{user_id}")
-        except Exception as error:  # noqa: BLE001 - the code is already spent
-            _LOGGER.error(  # noqa: TRY400 - the backend's traceback adds nothing
-                "MFA rate-limit reset failed; the window stays filled until it lapses: %s",
-                error,
-            )
+        await reset_rate_limit(self._rate_limiter, f"mfa:verify:{user_id}", flow="MFA")
 
     async def _failed(self, user_id: str, reason: MfaVerifyFailureReason) -> MfaRejected:
         replayed = reason is MfaVerifyFailureReason.REPLAYED

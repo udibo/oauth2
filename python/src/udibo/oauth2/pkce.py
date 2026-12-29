@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import re
@@ -16,6 +15,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from typing import Final
 
+from udibo.oauth2._crypto.encoding import encode_base64url
 from udibo.oauth2.text import utf8_encode
 
 __all__ = [
@@ -42,13 +42,9 @@ ChallengeMethod = Callable[[str], str]
 """Turns a code verifier into its challenge."""
 
 
-def _base64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
 def s256_challenge(verifier: str) -> str:
     """Return the ``S256`` challenge of ``verifier``: base64url(SHA-256(verifier))."""
-    return _base64url(hashlib.sha256(utf8_encode(verifier)).digest())
+    return encode_base64url(hashlib.sha256(utf8_encode(verifier)).digest())
 
 
 CHALLENGE_METHODS: Final[Mapping[str, ChallengeMethod]] = {"S256": s256_challenge}
@@ -92,7 +88,7 @@ def verify_code_challenge(verifier: str, challenge: str, method: str = "S256") -
 
 def generate_code_verifier() -> str:
     """Generate a code verifier from 32 random bytes."""
-    return _base64url(secrets.token_bytes(32))
+    return encode_base64url(secrets.token_bytes(32))
 
 
 def generate_state() -> str:

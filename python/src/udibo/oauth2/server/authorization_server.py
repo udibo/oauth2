@@ -6,7 +6,6 @@ included.
 
 from __future__ import annotations
 
-import inspect
 import logging
 import math
 import re
@@ -547,10 +546,6 @@ class _Begun(Generic[ClientT, UserT]):
     grant: Grant[ClientT, Any] | None
 
 
-async def _maybe_await(value: object) -> object:
-    return await value if inspect.isawaitable(value) else value
-
-
 def _authorization_response_redirect(url: URL, issuer: str | None) -> Response:
     if issuer:
         _set_query(url, "iss", issuer)
@@ -797,7 +792,6 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             max_token_body_bytes=max_token_body_bytes,
             error_format=error_format,
             dpop=dpop,
-            dpop_url=self._resource_dpop_url,
             throw_on_error=throw_on_error,
         )
         """Protects APIs with this server's tokens."""
@@ -846,7 +840,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         """
         context = cast(
             "AuthorizationServerContext[ClientT, UserT]",
-            await _maybe_await(self._resolve(request)),
+            await resolve(self._resolve(request)),
         )
         missing = self._missing_grant_service(context.services)
         if missing is not None:
@@ -873,15 +867,6 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         _request: Request, context: ResourceServerContext[ClientT, UserT]
     ) -> str | None:
         return context.userinfo_url if isinstance(context, _UserInfoContext) else None
-
-    @staticmethod
-    def _resource_dpop_url(
-        request: Request, context: ResourceServerContext[ClientT, UserT]
-    ) -> str | None:
-        url = parse_url(request.url)
-        if context.origin is None or url is None:
-            return None
-        return f"{context.origin}{url.pathname}"
 
     def _missing_grant_service(
         self, services: AuthorizationServerServices[ClientT, UserT]
@@ -1281,9 +1266,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         nonce_required = False
         if dpop.nonce is not None:
             required = (
-                True
-                if dpop.nonce.required is None
-                else await _maybe_await(dpop.nonce.required(client))
+                True if dpop.nonce.required is None else await resolve(dpop.nonce.required(client))
             )
             nonce_required = required is not False
         options = dpop if dpop.clock is not None else replace(dpop, clock=self._clock)
@@ -1707,7 +1690,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         if self._on_rotated_out_revocation is None:
             return
         try:
-            await _maybe_await(self._on_rotated_out_revocation(event))
+            await resolve(self._on_rotated_out_revocation(event))
         except Exception:
             _LOGGER.exception("on_rotated_out_revocation hook failed")
 
@@ -1776,7 +1759,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             return {"active": False}
         if (
             self._can_introspect_token is not None
-            and (await _maybe_await(self._can_introspect_token(client, token, resolved.token_type)))
+            and (await resolve(self._can_introspect_token(client, token, resolved.token_type)))
             is not True
         ):
             return {"active": False}
@@ -1809,7 +1792,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         if self._introspection_claims is None:
             return merged
         extensions = dict(
-            cast("Mapping[str, object]", await _maybe_await(self._introspection_claims(token)))
+            cast("Mapping[str, object]", await resolve(self._introspection_claims(token)))
         )
         hidden = ("act", "cnf") if token.user is not None else ("sub", "username", "act", "cnf")
         for name in hidden:

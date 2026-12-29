@@ -62,12 +62,15 @@ except ImportError as _error:  # pragma: no cover - the test environment has the
     raise ImportError("udibo.oauth2.django needs Django: install udibo-oauth2[django]") from _error
 
 from udibo.oauth2._adapter import (
+    NOT_FOUND,
     authenticate_bff,
     authenticate_resource,
     check_cached,
     check_conditions,
+    check_runner,
     proxy_answer,
     reads_token_body,
+    runner_or_default,
     scope_of,
 )
 from udibo.oauth2._wsgi import absolute_url, headers_from_environ, target_from_environ
@@ -102,7 +105,7 @@ from udibo.oauth2.server.authorization_server import (
     HandleConsent,
 )
 from udibo.oauth2.server.resource_server import AuthenticatedContext, ResourceServer
-from udibo.oauth2.sync import LoopRunner, default_runner
+from udibo.oauth2.sync import LoopRunner
 
 __all__ = [
     "ViewDecorator",
@@ -132,9 +135,6 @@ class ViewDecorator(Protocol):
 
 
 _CONTEXT_ATTRIBUTE: Final = "_udibo_oauth2_context"
-_NOT_FOUND: Final = Response(
-    status=404, headers=(("content-type", "text/plain;charset=UTF-8"),), body=b"404 Not Found"
-)
 
 
 # Conversion ----------------------------------------------------------------------
@@ -295,17 +295,13 @@ def to_django_response(response: Response, /) -> HttpResponse:
 # Running on the right loop -----------------------------------------------------
 
 
-def _runner(runner: LoopRunner | None) -> LoopRunner:
-    return default_runner() if runner is None else runner
-
-
 async def _on_loop(
     request: HttpRequest, coroutine: Coroutine[Any, Any, T], runner: LoopRunner | None
 ) -> T:
     """Await ``coroutine`` on the server's loop (ASGI) or the runner's (WSGI)."""
     if isinstance(request, ASGIRequest):
         return await coroutine
-    return await _runner(runner).run_async(coroutine)
+    return await runner_or_default(runner).run_async(coroutine)
 
 
 def _blocking(
@@ -317,12 +313,7 @@ def _blocking(
     """Run ``work`` from a sync view on the server's loop (ASGI) or the runner's (WSGI)."""
     if isinstance(request, ASGIRequest):
         return async_to_sync(work)(converted)
-    return _runner(runner).run(work(converted))
-
-
-def _check_runner(runner: object) -> None:
-    if runner is not None and not isinstance(runner, LoopRunner):
-        raise TypeError("runner must be a LoopRunner")
+    return runner_or_default(runner).run(work(converted))
 
 
 # The authorization server ------------------------------------------------------
@@ -369,7 +360,7 @@ def authorization_server_urls(
         raise ValueError(
             "authorization_server_urls answers every error itself; unset throw_on_error"
         )
-    _check_runner(runner)
+    check_runner(runner)
     routes = route_table(
         cast("AuthorizationServer[Any, Any]", server),
         cast("AuthenticateUser[Any, Any]", authenticate_user),
@@ -405,7 +396,7 @@ def endpoint_view(
     """
     if server.throw_on_error:
         raise ValueError("endpoint_view answers every error itself; unset throw_on_error")
-    _check_runner(runner)
+    check_runner(runner)
     if not isinstance(endpoint, Endpoint):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise TypeError("endpoint must be an Endpoint")
     if endpoint is Endpoint.AUTHORIZATION and authenticate_user is None:
@@ -559,7 +550,7 @@ def protect(
 
     """
     required = scope_of(scope)
-    _check_runner(runner)
+    check_runner(runner)
     rs = cast("ResourceServer[Any, Any]", server)
 
     return _decorator(*_resource_guard(rs, required, None), runner)
@@ -583,7 +574,7 @@ def require(
 
     """
     checked = check_conditions(conditions)
-    _check_runner(runner)
+    check_runner(runner)
     rs = cast("ResourceServer[Any, Any]", server)
 
     return _decorator(*_resource_guard(rs, None, checked), runner)
@@ -604,7 +595,7 @@ def bff_urls(bff: Bff, /, *, runner: LoopRunner | None = None) -> list[URLPatter
         TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
 
     """
-    _check_runner(runner)
+    check_runner(runner)
     limit = bff.max_body_bytes
 
     async def view(request: HttpRequest) -> HttpResponse:
@@ -615,7 +606,7 @@ def bff_urls(bff: Bff, /, *, runner: LoopRunner | None = None) -> list[URLPatter
         except MalformedRequestError:
             return to_django_response(_BAD_REQUEST)
         answer = await _on_loop(request, answer_route(bff, converted), runner)
-        return to_django_response(_NOT_FOUND if answer is None else answer)
+        return to_django_response(NOT_FOUND if answer is None else answer)
 
     routed = csrf_exempt(view)
     paths = bff.paths
@@ -648,7 +639,7 @@ def bff_protect(
 
     """
     required = scope_of(scope)
-    _check_runner(runner)
+    check_runner(runner)
 
     def prepare(request: HttpRequest) -> HttpResponse | Request:
         try:
@@ -679,7 +670,7 @@ def bff_proxy(
         TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
 
     """
-    _check_runner(runner)
+    check_runner(runner)
     limit = proxy.max_request_bytes
 
     async def view(request: HttpRequest, *_args: Any, **_kwargs: Any) -> HttpResponse:
@@ -716,7 +707,7 @@ def identity_urls(
         TypeError: When ``runner`` is not a :class:`~udibo.oauth2.sync.LoopRunner`.
 
     """
-    _check_runner(runner)
+    check_runner(runner)
     limit = routes.max_body_bytes
 
     async def view(request: HttpRequest) -> HttpResponse:
@@ -727,7 +718,7 @@ def identity_urls(
         except MalformedRequestError:
             return to_django_response(_BAD_REQUEST)
         answer = await _on_loop(request, routes.handle(converted), runner)
-        return to_django_response(_NOT_FOUND if answer is None else answer)
+        return to_django_response(NOT_FOUND if answer is None else answer)
 
     routed = csrf_exempt(view)
     return [path(route.removeprefix("/"), routed) for route in routes.mounted_paths]

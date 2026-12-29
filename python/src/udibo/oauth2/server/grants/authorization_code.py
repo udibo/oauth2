@@ -36,7 +36,7 @@ from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import Secret, is_secret_placeholder
 from udibo.oauth2.server._claims import copy_actor
 from udibo.oauth2.server._code_request import validate_code_request
-from udibo.oauth2.server._endpoint import fixed_answer
+from udibo.oauth2.server._endpoint import fixed_answer, notify
 from udibo.oauth2.server._resource_indicator import assert_stored_resource, resource_indicator_of
 from udibo.oauth2.server.authorization_services import (
     AuthorizationServerServices,
@@ -494,20 +494,12 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             )
         if not revoked:
             return InvalidGrantError(unrevoked_message)
-        await self._notify_code_reuse(
-            CodeReuseEvent(code_hash=sha256_hash(replay.code), client=client)
+        await notify(
+            self._on_code_reuse,
+            CodeReuseEvent(code_hash=sha256_hash(replay.code), client=client),
+            "on_code_reuse hook failed",
         )
         return InvalidGrantError("code already used")
-
-    async def _notify_code_reuse(self, event: CodeReuseEvent[ClientT]) -> None:
-        if self._on_code_reuse is None:
-            return
-        try:
-            result = self._on_code_reuse(event)
-            if result is not None:
-                await result
-        except Exception:
-            _LOGGER.exception("on_code_reuse hook failed")
 
 
 def _code_extensions(

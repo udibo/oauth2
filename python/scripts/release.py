@@ -33,7 +33,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 TAG_PREFIX = "python/v"
-_TAG = re.compile(r"^python/v(\d+)\.(\d+)\.(\d+)$")
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 _HEADER = re.compile(r"^(\w+)(?:\(([^)]*)\))?(!)?: (.+)$")
 _SECTIONS = ("Breaking changes", "Features", "Bug fixes", "Performance", "Reverts", "Dependencies")
@@ -242,7 +241,7 @@ def read_history(head: str) -> tuple[Version, list[Commit]] | None:
     tags = [
         (version, tag)
         for tag in _git("tag", "--merged", head, "--list", f"{TAG_PREFIX}*").splitlines()
-        if (version := _tag_version(tag)) is not None
+        if (version := parse_version(tag.removeprefix(TAG_PREFIX))) is not None
     ]
     if not tags:
         raise SystemExit(f"no {TAG_PREFIX}* tag is an ancestor of {head}")
@@ -260,11 +259,6 @@ def read_history(head: str) -> tuple[Version, list[Commit]] | None:
         for commit in _git("rev-list", "--reverse", f"{last_tag}..{head}").splitlines()
     ]
     return last, commits
-
-
-def _tag_version(tag: str) -> Version | None:
-    match = _TAG.match(tag)
-    return None if match is None else (int(match[1]), int(match[2]), int(match[3]))
 
 
 def main(argv: list[str] | None = None) -> int:

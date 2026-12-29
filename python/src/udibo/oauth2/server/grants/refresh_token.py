@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -18,6 +17,7 @@ from udibo.oauth2.errors import (
 )
 from udibo.oauth2.models import ClientT, RefreshToken, Token, UserT
 from udibo.oauth2.secret import is_secret_placeholder
+from udibo.oauth2.server._endpoint import notify
 from udibo.oauth2.server._resource_indicator import assert_stored_resource, resource_indicator_of
 from udibo.oauth2.server.authorization_services import (
     AuthorizationServerServices,
@@ -43,7 +43,6 @@ from udibo.oauth2.server.services import RefreshTokenStore
 
 __all__ = ["RefreshTokenGrant", "TokenReuseEvent"]
 
-_LOGGER: Final = logging.getLogger("udibo.oauth2.server")
 _REPLAY_GRACE_CLOCK_TOLERANCE_SECONDS: Final = 300
 
 
@@ -274,13 +273,15 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
             and not await self._within_replay_grace(token_service, replayed)
         ):
             family_revoked = await token_service.revoke_family(replayed.family_id)
-            await self._notify_token_reuse(
+            await notify(
+                self._on_token_reuse,
                 TokenReuseEvent(
                     family_id=replayed.family_id,
                     client=replayed.client,
                     user=replayed.user,
                     family_revoked=family_revoked,
-                )
+                ),
+                "on_token_reuse hook failed",
             )
 
     async def _within_replay_grace(
@@ -298,16 +299,6 @@ class RefreshTokenGrant(Generic[ClientT, UserT]):
         if not await token_service.is_within_replay_grace(replayed, grace):
             return False
         return await token_service.has_live_refresh_token(replayed.family_id)
-
-    async def _notify_token_reuse(self, event: TokenReuseEvent[ClientT, UserT]) -> None:
-        if self._on_token_reuse is None:
-            return
-        try:
-            result = self._on_token_reuse(event)
-            if result is not None:
-                await result
-        except Exception:
-            _LOGGER.exception("on_token_reuse hook failed")
 
 
 def _successor(

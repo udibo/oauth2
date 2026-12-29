@@ -45,7 +45,7 @@ from ada_url import URLSearchParams
 from udibo.oauth2 import _json
 from udibo.oauth2._challenge import reports_challenge_error
 from udibo.oauth2._crypto.encoding import decode_base64url
-from udibo.oauth2._duration import check_duration
+from udibo.oauth2._duration import check_duration, check_timeout
 from udibo.oauth2._id_token_claims import OriginalClaims, id_token_claims_problem
 from udibo.oauth2._id_token_keys import (
     DEFAULT_ID_TOKEN_ALGORITHMS,
@@ -470,7 +470,7 @@ class DirectClient:
         self._timeout = (
             DEFAULT_HTTP_TIMEOUT.total_seconds()
             if timeout is None
-            else _check_timeout(timeout, "timeout")
+            else check_timeout(timeout, "timeout")
         )
         if auth_request_ttl is not None and auth_request_ttl <= timedelta(0):
             raise ValueError("auth_request_ttl must be positive, or None for no limit")
@@ -1874,15 +1874,6 @@ class DirectClient:
             await self._refresh_token_storage.clear()
         if self._auth_request_storage is not None:
             await self._auth_request_storage.clear()
-
-
-def _check_timeout(value: timedelta, option: str) -> float:
-    if not isinstance(value, timedelta):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise TypeError(f"{option} must be a timedelta")
-    seconds = value.total_seconds()
-    if not seconds > 0:
-        raise ValueError(f"{option} must be positive")
-    return seconds
 
 
 def _client_secret_posted(method: object, secret: Secret | None) -> bool:

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final
 
+from udibo.oauth2._url import encode_uri_component
 from udibo.oauth2.bff._cookie_syntax import (
     SameSite,
     check_attributes,
@@ -32,9 +33,6 @@ MAX_COOKIE_AGE: Final = timedelta(days=400)
 _RELAXED_NAME: Final = re.compile(r"[!#-:<>-\[\]-~]+")
 _VALUE: Final = re.compile(r"[ !#-:<-\[\]-~]*")
 _ESCAPE_RUN: Final = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
-_UNESCAPED: Final = frozenset(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
-)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -84,13 +82,6 @@ def _percent_decode(value: str) -> str:
     if "%" not in value:
         return value
     return _ESCAPE_RUN.sub(lambda match: _decode_run(match.group(0)), value)
-
-
-def _encode_uri_component(value: str) -> str:
-    return "".join(
-        char if char in _UNESCAPED else "".join(f"%{byte:02X}" for byte in char.encode("utf-8"))
-        for char in value
-    )
 
 
 class CookieJar:
@@ -184,7 +175,7 @@ class CookieJar:
         same_site = SameSite(same_site)
         if same_site_conflict(same_site, secure=secure):
             raise ValueError('cookie same_site "None" requires Secure')
-        cookie = f"{name}={_encode_uri_component(value)}"
+        cookie = f"{name}={encode_uri_component(value)}"
         if max_age is not None:
             if max_age < timedelta(0):
                 raise ValueError("cookie max_age must not be negative")

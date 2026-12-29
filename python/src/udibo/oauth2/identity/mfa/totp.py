@@ -6,10 +6,10 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
-from urllib.parse import quote
 
 from udibo.oauth2._crypto import totp as _totp
 from udibo.oauth2._crypto.totp import GeneratedTotpSecret, TotpAlgorithm
+from udibo.oauth2._url import encode_uri_component
 from udibo.oauth2.clock import epoch_milliseconds
 from udibo.oauth2.identity.mfa._params import check_algorithm, whole_seconds
 from udibo.oauth2.secret import Secret
@@ -68,10 +68,6 @@ def generate_totp_secret() -> GeneratedTotpSecret:
     return _totp.generate_totp_secret()
 
 
-def _encode_uri_component(value: str) -> str:
-    return quote(value, safe="!'()*-._~")
-
-
 def build_otpauth_uri(
     *,
     secret: Secret | str,
@@ -100,11 +96,11 @@ def build_otpauth_uri(
     normalized = stripped.upper() if stripped.isascii() else ""
     if not _BASE32.fullmatch(normalized):
         raise ValueError("otpauth secret must be base32")
-    label = f"{_encode_uri_component(issuer)}:{_encode_uri_component(account_name)}"
+    label = f"{encode_uri_component(issuer)}:{encode_uri_component(account_name)}"
     query = "&".join(
         [
             f"secret={normalized}",
-            f"issuer={_encode_uri_component(issuer)}",
+            f"issuer={encode_uri_component(issuer)}",
             f"algorithm={algorithm.replace('-', '')}",
             f"digits={digits}",
             f"period={period_seconds}",

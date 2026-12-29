@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa, padding, rsa
 
 from tests._shared import spec, vector
+from udibo.oauth2._crypto.encoding import is_canonical_base64url
 from udibo.oauth2.crypto import base64url_encode
 from udibo.oauth2.identity._cbor import encode
 from udibo.oauth2.identity.passkeys import PasskeyAlgorithm
@@ -27,7 +28,6 @@ from udibo.oauth2.identity.passkeys._webauthn import (
     _format_aaguid,  # pyright: ignore[reportPrivateUsage]
     _verify,  # pyright: ignore[reportPrivateUsage]
     der_signature_to_raw,
-    is_canonical_base64url,
     parse_authenticator_data,
     read_cose_key,
     verify_assertion,

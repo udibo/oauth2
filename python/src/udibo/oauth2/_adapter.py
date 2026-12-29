@@ -6,21 +6,37 @@ import logging
 from typing import Any, Final
 
 from udibo.oauth2.authorization import RequireConditions
+from udibo.oauth2.bff._middleware import INTERNAL_ERROR, with_cookies
 from udibo.oauth2.bff.bff import Bff
 from udibo.oauth2.bff.options import SessionCookieTooLargeError
 from udibo.oauth2.bff.proxy import BffProxy
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.server.resource_server import AuthenticatedContext, ResourceServer
+from udibo.oauth2.sync import LoopRunner, default_runner
 
 _LOGGER: Final = logging.getLogger("udibo.oauth2")
 _FORM_TYPE: Final = "application/x-www-form-urlencoded"
 
-INTERNAL_ERROR: Final = Response(
-    status=500,
-    headers=(("content-type", "text/plain;charset=UTF-8"),),
-    body=b"internal error",
+NOT_FOUND: Final = Response(
+    status=404, headers=(("content-type", "text/plain;charset=UTF-8"),), body=b"404 Not Found"
 )
+
+
+def runner_or_default(runner: LoopRunner | None) -> LoopRunner:
+    """``runner``, or the process's default one."""
+    return default_runner() if runner is None else runner
+
+
+def check_runner(runner: object) -> None:
+    """Refuse a ``runner`` that is neither ``None`` nor a :class:`LoopRunner`.
+
+    Raises:
+        TypeError: When it is something else.
+
+    """
+    if runner is not None and not isinstance(runner, LoopRunner):
+        raise TypeError("runner must be a LoopRunner")
 
 
 def scope_of(scope: str | Scope | None) -> Scope | None:
@@ -101,17 +117,6 @@ def check_cached(
 def _too_large_answer(error: SessionCookieTooLargeError) -> Response:
     _LOGGER.error("the refreshed session cookie is too large", exc_info=error)
     return with_cookies(INTERNAL_ERROR, error.set_cookie_headers)
-
-
-def with_cookies(response: Response, set_cookie_headers: tuple[str, ...]) -> Response:
-    """``response`` with ``set_cookie_headers`` added."""
-    if not set_cookie_headers:
-        return response
-    return Response(
-        status=response.status,
-        headers=(*response.headers, *(("set-cookie", value) for value in set_cookie_headers)),
-        body=response.body,
-    )
 
 
 async def authenticate_bff(

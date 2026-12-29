@@ -12,19 +12,16 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import dataclasses
 import enum
 import json
-import os
-import signal
-import threading
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, cast
 from urllib.parse import parse_qsl, urlsplit
 
+from _harness import serve_app
 from ada_url import URLSearchParams
 from aiohttp import web
 
@@ -2053,30 +2050,7 @@ def make_app(harness: Harness) -> web.Application:
 
 async def serve(port: int, *, exit_with_stdin: bool) -> None:
     """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
-    runner = web.AppRunner(make_app(Harness()), access_log=None)
-    await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", port)
-    await site.start()
-    bound = runner.addresses[0][1]
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
-    print(f"Listening on http://127.0.0.1:{bound}", flush=True)
-
-    if exit_with_stdin:
-
-        def watch_stdin() -> None:
-            while os.read(0, 65536):
-                pass
-            with contextlib.suppress(RuntimeError):  # the loop already closed
-                loop.call_soon_threadsafe(stop.set)
-
-        threading.Thread(target=watch_stdin, name="stdin-watch", daemon=True).start()
-    try:
-        await stop.wait()
-    finally:
-        await runner.cleanup()
+    await serve_app(make_app(Harness()), port, exit_with_stdin=exit_with_stdin)
 
 
 def main() -> None:
