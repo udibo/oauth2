@@ -181,9 +181,6 @@ func (s *MFAService) admit(ctx context.Context, user string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.o.Limiter == nil {
-		return nil
-	}
 	r, err := s.o.Limiter.Check(ctx, "mfa:verify:"+user)
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -201,9 +198,7 @@ func (s *MFAService) admit(ctx context.Context, user string) error {
 	return &AccountError{Code: "rate_limited", RetryAfter: r.RetryAfter}
 }
 func (s *MFAService) reset(ctx context.Context, user string) {
-	if s.o.Limiter != nil {
-		_ = s.o.Limiter.Reset(ctx, "mfa:verify:"+user)
-	}
+	_ = s.o.Limiter.Reset(ctx, "mfa:verify:"+user)
 }
 func (s *MFAService) recoverySet() ([]oauth2.Secret, []string, error) {
 	codes, err := NewRecoveryCodes(s.o.RecoveryCodeCount)

@@ -224,8 +224,7 @@ func (p *DefaultTokenPolicy) AccessTokenExpiresAt(ctx context.Context, _ GrantSu
 	return new(p.now().Add(p.access)), nil
 }
 
-// RefreshTokenExpiresAt returns now plus the refresh token lifetime, or nil for
-// none.
+// RefreshTokenExpiresAt returns now plus the refresh token lifetime.
 func (p *DefaultTokenPolicy) RefreshTokenExpiresAt(ctx context.Context, _ GrantSubject) (*time.Time, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

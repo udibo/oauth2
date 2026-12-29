@@ -107,9 +107,6 @@ func (c *DirectClient) ClientID() string { return c.options.ClientID }
 
 // AuthRequestLifetime returns the configured lifetime of a pending sign-in.
 func (c *DirectClient) AuthRequestLifetime() time.Duration {
-	if c.options.AuthRequestTTL == 0 {
-		return authRequestLifetime
-	}
 	return c.options.AuthRequestTTL
 }
 
@@ -563,7 +560,6 @@ func (c *DirectClient) exchangeResultWithOriginal(ctx context.Context, target st
 }
 
 func (c *DirectClient) parseIssuedToken(ctx context.Context, fields map[string]json.RawMessage, original Secret) (*ClientToken, error) {
-	var err error
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
 	}

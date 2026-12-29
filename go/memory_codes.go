@@ -77,7 +77,8 @@ func (s *MemoryTokenStore) SaveAuthorizationCode(ctx context.Context, code Autho
 	return nil
 }
 
-// GetAuthorizationCode returns the unexpired code, or nil.
+// GetAuthorizationCode returns the stored code, or nil. The caller checks
+// ExpiresAt.
 func (s *MemoryTokenStore) GetAuthorizationCode(ctx context.Context, value string) (*AuthorizationCode, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

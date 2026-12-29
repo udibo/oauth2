@@ -454,7 +454,7 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 // Persist the returned credential even when sending the retried request fails.
 // Callers serialize refreshes for each session.
 func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken) (response *http.Response, nextToken *ClientToken, failure error) {
-	return c.doResourceWithRefresh(ctx, req, origin, token, c.Refresh)
+	return c.DoResourceWithRefreshFunc(ctx, req, origin, token, c.Refresh)
 }
 
 // DoResourceWithRefreshFunc is DoResourceWithRefresh with the refresh exchange
@@ -470,10 +470,6 @@ func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Requ
 //		return exchange.Token, nil
 //	})
 func (c *DirectClient) DoResourceWithRefreshFunc(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(ctx context.Context, refreshToken string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
-	return c.doResourceWithRefresh(ctx, req, origin, token, refresh)
-}
-
-func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(context.Context, string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if refresh == nil {
 		return nil, token, errors.New("missing refresh function")
@@ -507,11 +503,12 @@ func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Requ
 	return res, rotated, err
 }
 
-// Split only outside quoted strings, so challenge descriptions cannot be
-// mistaken for authentication parameters or new challenges.
 func reportsInvalidToken(headers []string, scheme string) bool {
 	return reportsChallengeError(headers, scheme, "invalid_token")
 }
+
+// Split only outside quoted strings, so challenge descriptions cannot be
+// mistaken for authentication parameters or new challenges.
 func reportsChallengeError(headers []string, scheme, code string) bool {
 	for _, line := range headers {
 		active := false

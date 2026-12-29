@@ -2,7 +2,6 @@ package contracttest
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -269,29 +268,9 @@ func tokenLookups(run tokenTest) {
 	run("revoke/claims-saved-refresh-token-exactly", func(f *tokenCase) {
 		v := f.token("member", "family")
 		f.save(v)
-		const n = 16
-		var wg sync.WaitGroup
-		start := make(chan struct{})
-		claims := make(chan bool, n)
-		for range n {
-			wg.Go(func() {
-				<-start
-				ok, err := f.store.Revoke(f.ctx, v.Refresh.Value.Expose(), oauth2.RefreshTokenHint)
-				if err != nil {
-					f.t.Error(err)
-				}
-				claims <- ok
-			})
-		}
-		close(start)
-		wg.Wait()
-		close(claims)
-		wins := 0
-		for ok := range claims {
-			if ok {
-				wins++
-			}
-		}
+		wins := countWins(f.t, 16, func(int) (bool, error) {
+			return f.store.Revoke(f.ctx, v.Refresh.Value.Expose(), oauth2.RefreshTokenHint)
+		})
 		if wins != 1 {
 			f.t.Fatalf("%d owners of the same claim", wins)
 		}

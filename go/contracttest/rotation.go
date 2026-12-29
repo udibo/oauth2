@@ -39,13 +39,13 @@ func rotationRaces(run tokenTest) {
 			v, n := f.token("parent", "family"), f.token("next", "family")
 			v.Code = oauth2.MustSecret("code")
 			f.save(v)
-			results := raceStoreCalls(func() (bool, error) { return f.store.Rotate(f.ctx, v.Refresh.Value.Expose(), n) }, func() (bool, error) { return test.revoke(f) })
-			for _, result := range results {
-				if result.err != nil {
-					f.t.Fatal(result.err)
+			results := concurrent(f.t, 2, func(i int) (bool, error) {
+				if i == 0 {
+					return f.store.Rotate(f.ctx, v.Refresh.Value.Expose(), n)
 				}
-			}
-			if !results[1].ok {
+				return test.revoke(f)
+			})
+			if !results[1] {
 				f.t.Fatal("revocation did not find the family")
 			}
 			f.live(v, false)
@@ -75,18 +75,17 @@ func rotationRaces(run tokenTest) {
 		}
 	})
 	run("does-not-hold-rotation-another", func(f *tokenCase) {
-		a, b := f.token("a", "a"), f.token("b", "b")
-		nextA, nextB := f.token("next-a", "a"), f.token("next-b", "b")
-		f.save(a)
-		f.save(b)
-		results := raceStoreCalls(func() (bool, error) { return f.store.Rotate(f.ctx, a.Refresh.Value.Expose(), nextA) }, func() (bool, error) { return f.store.Rotate(f.ctx, b.Refresh.Value.Expose(), nextB) })
-		for _, r := range results {
-			if !r.ok || r.err != nil {
-				f.t.Fatal("unrelated rotation failed", r.err)
-			}
+		parents := []oauth2.Token{f.token("a", "a"), f.token("b", "b")}
+		next := []oauth2.Token{f.token("next-a", "a"), f.token("next-b", "b")}
+		f.save(parents[0])
+		f.save(parents[1])
+		if countWins(f.t, 2, func(i int) (bool, error) {
+			return f.store.Rotate(f.ctx, parents[i].Refresh.Value.Expose(), next[i])
+		}) != 2 {
+			f.t.Fatal("unrelated rotation failed")
 		}
-		f.live(nextA, true)
-		f.live(nextB, true)
+		f.live(next[0], true)
+		f.live(next[1], true)
 	})
 	run("leaves-parent-live-persists-nothing", func(f *tokenCase) {
 		v, bad := f.token("parent", "family"), f.token("invalid", "family")
@@ -101,24 +100,6 @@ func rotationRaces(run tokenTest) {
 		f.rotate(v, n, true)
 		f.live(n, true)
 	})
-}
-
-type storeCallResult struct {
-	ok  bool
-	err error
-}
-
-func raceStoreCalls(a, b func() (bool, error)) [2]storeCallResult {
-	start := make(chan struct{})
-	first := make(chan storeCallResult, 1)
-	go func() {
-		<-start
-		ok, err := a()
-		first <- storeCallResult{ok, err}
-	}()
-	close(start)
-	ok, err := b()
-	return [2]storeCallResult{<-first, {ok, err}}
 }
 
 // revokeLikeTheEndpoint revokes the parent as the TypeScript, Rust and Python

@@ -114,7 +114,7 @@ func (c *DirectClient) PollDeviceToken(ctx context.Context, code string, o PollD
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if !o.ExpiresAt.IsZero() && !c.options.Clock().Before(o.ExpiresAt) {
+		if !c.options.Clock().Before(o.ExpiresAt) {
 			return nil, upstreamError("invalid_grant", "device code expired before authorization", nil)
 		}
 		if endpoint == "" {
@@ -143,10 +143,7 @@ func (c *DirectClient) PollDeviceToken(ctx context.Context, code string, o PollD
 		default:
 			return nil, err
 		}
-		delay := interval
-		if !o.ExpiresAt.IsZero() {
-			delay = min(delay, o.ExpiresAt.Sub(c.options.Clock()))
-		}
+		delay := min(interval, o.ExpiresAt.Sub(c.options.Clock()))
 		if delay > 0 {
 			if err := o.Wait(ctx, delay); err != nil {
 				return nil, err

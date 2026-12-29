@@ -219,14 +219,8 @@ func (h *Handler) cookieName(name string) string {
 }
 func (h *Handler) readBrowserCookie(r *http.Request, name string) string {
 	header := strings.Join(r.Header.Values("Cookie"), "; ")
-	if value, ok := CookieValue(header, h.cookieName(name)); ok {
-		return value
-	}
-	if name == sessionCookie && h.opts.Cookie.Name == sessionCookie {
-		value, _ := CookieValue(header, "__Host-udibo-session")
-		return value
-	}
-	return ""
+	value, _ := CookieValue(header, h.cookieName(name))
+	return value
 }
 func (h *Handler) putCookie(w http.ResponseWriter, name, value string, maxAge int) {
 	sameSite := h.opts.SessionCookieSameSite
@@ -659,9 +653,6 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	h.putCookie(w, sessionCookie, "", -1)
-	if _, present := CookieValue(strings.Join(r.Header.Values("Cookie"), "; "), "__Host-udibo-session"); present && !h.opts.InsecureLoopbackCookies {
-		h.putCookie(w, "__Host-udibo-session", "", -1)
-	}
 	h.putCookie(w, pendingCookie, "", -1)
 	if s != nil {
 		if !s.RefreshToken.IsEmpty() {

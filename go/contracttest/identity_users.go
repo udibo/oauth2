@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/udibo/oauth2/go"
@@ -165,28 +165,19 @@ func IdentityUsers[P any, U oauth2.User](t *testing.T, imported bool, fresh func
 	})
 	run("allows-exactly-concurrent-replacement-same", func(t *testing.T, f fixture) {
 		id, other := create(t, f, 1), create(t, f, 2)
-		start := make(chan struct{})
-		wins := make(chan credential, 16)
-		var wg sync.WaitGroup
-		for i := range cap(wins) {
-			wg.Go(func() {
-				v := replacement()
-				v.Hash = fmt.Sprintf("%064x", i+1)
-				<-start
-				ok, err := f.Store.ReplaceCredential(t.Context(), id, new(original()), v, nil)
-				if err != nil {
-					t.Error(err)
-				} else if ok {
-					wins <- v
-				}
-			})
-		}
-		close(start)
-		wg.Wait()
+		wins := slices.DeleteFunc(concurrent(t, 16, func(i int) (*credential, error) {
+			v := replacement()
+			v.Hash = fmt.Sprintf("%064x", i+1)
+			ok, err := f.Store.ReplaceCredential(t.Context(), id, new(original()), v, nil)
+			if !ok {
+				return nil, err
+			}
+			return &v, err
+		}), func(v *credential) bool { return v == nil })
 		if len(wins) != 1 {
 			t.Fatalf("%d replacements won", len(wins))
 		}
-		want(t, f, id, new(<-wins))
+		want(t, f, id, wins[0])
 		want(t, f, other, new(original()))
 	})
 	reset := func(t *testing.T, f fixture, fail string) {

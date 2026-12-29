@@ -113,13 +113,11 @@ func CodeExchange(t *testing.T, fresh func(*testing.T) (ExchangeStore, oauth2.Gr
 			out, err := f.store.ExchangeCode(ctx, c.Code.Expose(), c, token)
 			return out.Kind == oauth2.Exchanged, err
 		}
-		results := raceStoreCalls(func() (bool, error) { return exchange(f.code) }, func() (bool, error) { return exchange(other) })
-		for _, r := range results {
-			if !r.ok || r.err != nil {
-				t.Fatal("independent exchange failed", r.err)
-			}
+		codes := []oauth2.AuthorizationCode{f.code, other}
+		if countWins(t, 2, func(i int) (bool, error) { return exchange(codes[i]) }) != 2 {
+			t.Fatal("independent exchange failed")
 		}
-		for _, c := range []oauth2.AuthorizationCode{f.code, other} {
+		for _, c := range codes {
 			if got, err := f.store.GetToken(ctx, "access-"+c.Code.Expose()); got == nil || err != nil {
 				t.Fatal("missing independently exchanged token", err)
 			}

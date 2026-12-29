@@ -31,10 +31,8 @@ func (s *Service[P, U]) RequestSignInCode(ctx context.Context, email string) err
 		return err
 	}
 	email = strings.TrimSpace(email)
-	if l := m.SignInCodeLimiter; l != nil {
-		if err := s.requireLimit(ctx, l, OTPRateKey(PurposeSignIn, email), IdentityEvent{Kind: "signin_code.rate_limited", Email: email}); err != nil {
-			return err
-		}
+	if err := s.requireLimit(ctx, m.SignInCodeLimiter, OTPRateKey(PurposeSignIn, email), IdentityEvent{Kind: "signin_code.rate_limited", Email: email}); err != nil {
+		return err
 	}
 	start := time.Now()
 	return s.holdToFloor(ctx, start, s.requestSignInCode(ctx, m, email))
@@ -85,10 +83,8 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 	}
 	email = strings.TrimSpace(email)
 	key := OTPRateKey(PurposeSignIn, email)
-	if l := m.SignInCodeLimiter; l != nil {
-		if err := s.requireLimit(ctx, l, key, IdentityEvent{Kind: "signin_code.rate_limited", Email: email}); err != nil {
-			return "", err
-		}
+	if err := s.requireLimit(ctx, m.SignInCodeLimiter, key, IdentityEvent{Kind: "signin_code.rate_limited", Email: email}); err != nil {
+		return "", err
 	}
 	start := time.Now()
 	u, found, err := s.o.Users.FindByEmail(ctx, email)
@@ -119,9 +115,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 		s.emit(ctx, IdentityEvent{Kind: "signin_code.failed", Email: email, Reason: reason})
 		return "", s.holdToFloor(ctx, start, nil)
 	}
-	if l := m.SignInCodeLimiter; l != nil {
-		_ = l.Store.Reset(ctx, key)
-	}
+	_ = m.SignInCodeLimiter.Store.Reset(ctx, key)
 	s.emit(ctx, IdentityEvent{Kind: "signin_code.verified", UserID: u.UserID()})
 	return u.UserID(), ctx.Err()
 }

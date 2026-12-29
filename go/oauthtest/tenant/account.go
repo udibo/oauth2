@@ -121,9 +121,6 @@ func bodyObject(w http.ResponseWriter, r *http.Request) (map[string]json.RawMess
 	}
 	return jsonobject.Decode(raw)
 }
-func badField(w http.ResponseWriter, field string, err error) {
-	fieldProblem(w, field, err.Error())
-}
 func fieldProblem(w http.ResponseWriter, field, message string) {
 	problem(w, 400, message, map[string]any{"fieldErrors": map[string]string{field: message}})
 }
@@ -146,7 +143,7 @@ func (t *Tenant) account(w http.ResponseWriter, r *http.Request, user string) {
 		}
 		incoming, err := metadata(fields["userMetadata"])
 		if err != nil {
-			badField(w, "userMetadata", err)
+			fieldProblem(w, "userMetadata", err.Error())
 			return
 		}
 		t.mu.Lock()
@@ -164,7 +161,7 @@ func (t *Tenant) account(w http.ResponseWriter, r *http.Request, user string) {
 		}
 		t.mu.Unlock()
 		if err != nil {
-			badField(w, "userMetadata", err)
+			fieldProblem(w, "userMetadata", err.Error())
 			return
 		}
 		jsonReply(w, 200, map[string]any{"userMetadata": m})

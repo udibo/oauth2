@@ -367,9 +367,6 @@ const implemented: Record<string, string> = {
   restoreExternalAuthTransient: "identity/external.StoredTransient.Restore",
   StoredSessionData: "bff.StoredSession", storedSessionData: "bff.Session.Stored", restoreSessionData: "bff.StoredSession.Restore",
 };
-function issue(n: number): string {
-  return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
-}
 
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
@@ -382,18 +379,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
-  if (specifier.includes("/hono/bff")) return ["Pending", issue(432)];
-  if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Framework-specific adapter", issue(434)];
-  if (specifier.includes("/testing/contract")) return ["Pending", issue(423)];
-  if (specifier.includes("/identity/passkeys")) return ["Pending", issue(431)];
-  if (specifier.includes("/identity")) return ["Pending", issue(430)];
-  if (specifier.includes("/client")) return ["Pending", issue(424)];
-  if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) return ["Pending", issue(425)];
-  if (file.includes("/grants/")) return ["Pending", issue(428)];
-  if (file.startsWith("server/services/")) return ["Pending", issue(422)];
-  if (file.startsWith("server/")) return ["Pending", issue(427)];
-  if (specifier.includes("/testing")) return ["Pending", issue(434)];
-  return ["Pending", issue(421)];
+  return ["Pending", "Not mapped"];
 }
 
 const root = fileURLToPath(new URL("../../typescript/", import.meta.url));

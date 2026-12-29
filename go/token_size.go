@@ -40,7 +40,7 @@ type TokenSize struct {
 // ClientTokenSizes holds the sizes of a client's largest ID and access tokens.
 type ClientTokenSizes struct{ IDToken, AccessToken *TokenSize }
 
-// TokenSizeOptions describes the claims to measure with MeasureTokenSizes.
+// TokenSizeOptions describes the claims to measure with CheckClientTokenSizes.
 type TokenSizeOptions struct {
 	SigningKeys                      *SigningKeys
 	Clock                            Clock

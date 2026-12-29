@@ -39,26 +39,7 @@ func DPoPReplayStore(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.D
 	})
 	t.Run("[contract:dpop-replay-store/lets-exactly-concurrent-spends-key]", func(t *testing.T) {
 		s := store(t)
-		type outcome struct {
-			ok  bool
-			err error
-		}
-		gate := make(chan struct{})
-		out := make(chan outcome, 16)
-		for range cap(out) {
-			go func() { <-gate; got, err := s.Spend(t.Context(), "key", later); out <- outcome{got, err} }()
-		}
-		close(gate)
-		winners := 0
-		for range cap(out) {
-			r := <-out
-			if r.err != nil {
-				t.Error(r.err)
-			}
-			if r.ok {
-				winners++
-			}
-		}
+		winners := countWins(t, 16, func(int) (bool, error) { return s.Spend(t.Context(), "key", later) })
 		if winners != 1 {
 			t.Fatalf("got %d concurrent winners, want one", winners)
 		}

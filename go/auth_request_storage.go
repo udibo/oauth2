@@ -74,9 +74,7 @@ func (r AuthRequestRecord) clone() AuthRequestRecord {
 	if r.ExpiresAt != nil {
 		r.ExpiresAt = new(r.ExpiresAt.Truncate(time.Millisecond))
 	}
-	if r.RequireIssuer != nil {
-		r.RequireIssuer = new(*r.RequireIssuer)
-	}
+	r.RequireIssuer = copyPtr(r.RequireIssuer)
 	return r
 }
 
@@ -163,7 +161,7 @@ func (s *MemoryAuthRequestStorage) Delete(ctx context.Context, key string) error
 	return nil
 }
 
-// Clear removes every record.
+// Clear removes expired records and keeps live ones.
 func (s *MemoryAuthRequestStorage) Clear(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

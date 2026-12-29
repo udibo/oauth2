@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/udibo/oauth2/go"
 )
 
 // OTPRecord is a stored one-time code. Only the code's hash is kept.
@@ -69,7 +71,7 @@ const (
 	OTPExpired OTPStatus = "expired"
 	// OTPLocked reports a code retired after too many wrong attempts.
 	OTPLocked OTPStatus = "locked"
-	// randomFlowToken uses a different opaque encoding, so this valid UUID
+	// oauth2.NewVerifier uses a different opaque encoding, so this valid UUID
 	// cannot identify a service-issued code.
 	dummyOTPAttemptID = "00000000-0000-0000-0000-000000000000"
 )
@@ -138,7 +140,7 @@ func (s *EmailOTP) RequestForSubject(ctx context.Context, email, purpose, subjec
 	}
 	code := numericCode(s.o.Digits)
 	now := s.o.Clock()
-	issued := IssuedOTP{ID: randomFlowToken(), ExpiresAt: now.Add(s.o.Lifetime)}
+	issued := IssuedOTP{ID: oauth2.NewVerifier(), ExpiresAt: now.Add(s.o.Lifetime)}
 	r := OTPRecord{ID: issued.ID, Subject: subject, Email: email, Purpose: purpose, CodeHash: otpHash(email, purpose, code), CreatedAt: now, ExpiresAt: issued.ExpiresAt, MaxAttempts: s.o.MaxAttempts}
 	if err := s.o.Store.Create(ctx, r); err != nil {
 		return IssuedOTP{}, err

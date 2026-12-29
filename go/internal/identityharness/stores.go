@@ -1,10 +1,8 @@
 package identityharness
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"io"
 	"reflect"
 	"strconv"
 	"sync"
@@ -12,8 +10,6 @@ import (
 
 	"github.com/udibo/oauth2/go/identity"
 )
-
-func bytesReader(b []byte) io.Reader { return bytes.NewReader(b) }
 
 type profile struct{ Login, Email string }
 
@@ -319,7 +315,6 @@ func (s *lockStore) Clear(ctx context.Context, u string) error {
 	return s.MemoryLockoutStore.Clear(ctx, u)
 }
 
-// rateStore passes each RateLimitStore method through its fault point.
 // tokenStore wraps the memory token store with the token_store fault points.
 type tokenStore struct {
 	*identity.MemoryTokenFlowStore
@@ -361,6 +356,7 @@ func (s *tokenStore) ReplacePending(ctx context.Context, r identity.TokenFlowRec
 	return s.MemoryTokenFlowStore.ReplacePending(ctx, r)
 }
 
+// rateStore passes each RateLimitStore method through its fault point.
 type rateStore struct {
 	*identity.MemoryRateLimitStore
 	st *state

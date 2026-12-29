@@ -2,8 +2,6 @@ package contracttest
 
 import (
 	"slices"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/udibo/oauth2/go/identity"
@@ -97,27 +95,6 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 			}
 		})
 	}
-	concurrent := func(t *testing.T, count int, op func(int) (bool, error)) int {
-		t.Helper()
-		var wins atomic.Int32
-		var wg sync.WaitGroup
-		start := make(chan struct{})
-		for i := range count {
-			wg.Go(func() {
-				<-start
-				ok, err := op(i)
-				if err != nil {
-					t.Error(err)
-				}
-				if ok {
-					wins.Add(1)
-				}
-			})
-		}
-		close(start)
-		wg.Wait()
-		return int(wins.Load())
-	}
 	for _, tc := range []struct {
 		id        string
 		different bool
@@ -125,7 +102,7 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 		run("activatetotp/"+tc.id, func(t *testing.T, s identity.MFAStore) {
 			pending(t, s, "u", "old")
 			pending(t, s, "u", "new")
-			n := concurrent(t, 8, func(i int) (bool, error) {
+			n := countWins(t, 8, func(i int) (bool, error) {
 				secret := "new"
 				if tc.different && i%2 == 0 {
 					secret = "old"
@@ -179,7 +156,7 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 	}{{"admits-exactly-n-concurrent-claims", false}, {"never-regresses-under-concurrent-claims", true}} {
 		run("advancelaststep/"+tc.id, func(t *testing.T, s identity.MFAStore) {
 			activate(t, s)
-			n := concurrent(t, 10, func(i int) (bool, error) {
+			n := countWins(t, 10, func(i int) (bool, error) {
 				step := int64(12)
 				if tc.different {
 					step += int64(i)
@@ -264,7 +241,7 @@ func MFA(t *testing.T, fresh func(*testing.T) identity.MFAStore) {
 	}{{"burns-code-exactly-n-concurrent", false}, {"burns-both-codes-two-different", true}} {
 		run("recovery-hashes/"+tc.id, func(t *testing.T, s identity.MFAStore) {
 			set(t, s, "u", "first", "second")
-			n := concurrent(t, 10, func(i int) (bool, error) {
+			n := countWins(t, 10, func(i int) (bool, error) {
 				h := "first"
 				if tc.different && i%2 == 0 {
 					h = "second"

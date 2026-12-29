@@ -2,7 +2,6 @@ package contracttest
 
 import (
 	"reflect"
-	"sync"
 	"testing"
 	"time"
 
@@ -77,29 +76,7 @@ func AuthorizationCodes(t *testing.T, factory func(*testing.T) (oauth2.Authoriza
 					t.Fatal("code must be claimable exactly once")
 				}
 			case "revoke-claims-saved-code-exactly":
-				var wg sync.WaitGroup
-				const n = 16
-				start := make(chan struct{})
-				results := make(chan bool, n)
-				for range n {
-					wg.Go(func() {
-						<-start
-						ok, err := s.ConsumeAuthorizationCode(ctx, code.Code.Expose())
-						if err != nil {
-							t.Error(err)
-						}
-						results <- ok
-					})
-				}
-				close(start)
-				wg.Wait()
-				close(results)
-				claimed := 0
-				for ok := range results {
-					if ok {
-						claimed++
-					}
-				}
+				claimed := countWins(t, 16, func(int) (bool, error) { return s.ConsumeAuthorizationCode(ctx, code.Code.Expose()) })
 				if claimed != 1 || get() != nil {
 					t.Fatalf("concurrent claims: %d", claimed)
 				}
