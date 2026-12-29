@@ -1,3 +1,9 @@
+## [0.138.1](https://github.com/udibo/oauth2/compare/0.138.0...0.138.1) (2026-12-29)
+
+### Bug Fixes
+
+* decline unusable imported PBKDF2 hashes instead of throwing ([#1925](https://github.com/udibo/oauth2/issues/1925)) ([b20233e](https://github.com/udibo/oauth2/commit/b20233e46992aa732a1046ebaf1a762d152cabbc))
+
 ## [0.138.0](https://github.com/udibo/oauth2/compare/0.137.1...0.138.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
