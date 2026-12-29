@@ -2,12 +2,12 @@ package passkey
 
 import (
 	"bytes"
+	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/identity"
 	"io"
 	"strconv"
 
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -209,16 +209,11 @@ type Ceremony struct {
 // bytes.
 type User struct{ ID, Name, DisplayName string }
 
-func randomID() string {
-	var b [32]byte
-	rand.Read(b[:])
-	return base64.RawURLEncoding.EncodeToString(b[:])
-}
 func (s *Service) start(ctx context.Context, session, user, kind string, opts map[string]any) (*Ceremony, error) {
 	if session == "" {
 		return nil, errors.New("missing host session binding")
 	}
-	id, value := randomID(), randomID()
+	id, value := oauth2.NewVerifier(), oauth2.NewVerifier()
 	opts["challenge"] = value
 	opts["timeout"] = s.opts.TTL.Milliseconds()
 	err := s.opts.Challenges.Put(ctx, id, Challenge{Value: value, Kind: kind, RPID: s.opts.RPID, UserID: user, Session: session, ExpiresAt: s.opts.Clock().Add(s.opts.TTL)})

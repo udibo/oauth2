@@ -210,16 +210,8 @@ func (v DPoPVerifier) VerifyProof(ctx context.Context, proof string, target DPoP
 	if err != nil {
 		return nil, err
 	}
-	h, _, ok := strings.Cut(proof, ".")
-	if !ok || len(proof) > 8*1024 || strings.Count(proof, ".") != 2 {
-		return nil, invalid
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(h)
-	if err != nil {
-		return nil, invalid
-	}
-	header, err := readMembers(raw)
-	if err != nil || memberString(header, "typ") != "dpop+jwt" || memberString(header, "alg") != "ES256" || header["crit"] != nil || header["b64"] != nil {
+	header := compactHeader(proof)
+	if header == nil || len(proof) > 8*1024 || memberString(header, "typ") != "dpop+jwt" || memberString(header, "alg") != "ES256" {
 		return nil, invalid
 	}
 	members, err := readMembers(header["jwk"])

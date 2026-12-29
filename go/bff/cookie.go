@@ -252,19 +252,16 @@ func NewCookieKeys(secrets [][]byte, keyContext string, clock func() time.Time) 
 // expired.
 var ErrCookie = errors.New("invalid or expired BFF cookie")
 
-func openCookie(keys []*oauthcrypto.SealKey, value string, out any) error {
+func openCookie(keys []*oauthcrypto.SealKey, value string) ([]byte, error) {
 	if value == "" || len(value) > 4096 {
-		return ErrCookie
+		return nil, ErrCookie
 	}
 	for _, key := range keys {
 		if data, err := key.Open(value); err == nil {
-			if json.Unmarshal(data, out) != nil {
-				return ErrCookie
-			}
-			return nil
+			return data, nil
 		}
 	}
-	return ErrCookie
+	return nil, ErrCookie
 }
 func sealCookie(key *oauthcrypto.SealKey, name string, v any) (string, error) {
 	b, err := json.Marshal(v)
@@ -315,8 +312,12 @@ func (k *CookieKeys) sealSession(name string, s Session) (string, error) {
 
 // OpenSession decrypts a session cookie and refuses one older than maxAge.
 func (k *CookieKeys) OpenSession(value string, maxAge time.Duration) (*Session, error) {
+	opened, err := openCookie(k.session, value)
+	if err != nil {
+		return nil, err
+	}
 	var e envelope
-	if maxAge <= 0 || openCookie(k.session, value, &e) != nil || e.IssuedAt == nil || e.Data.Tokens.AccessToken == "" || e.Data.Tokens.TokenType == "" {
+	if maxAge <= 0 || json.Unmarshal(opened, &e) != nil || e.IssuedAt == nil || e.Data.Tokens.AccessToken == "" || e.Data.Tokens.TokenType == "" {
 		return nil, ErrCookie
 	}
 	data, err := e.Data.Restore()
@@ -384,15 +385,11 @@ func (k *CookieKeys) OpenPending(value string) (map[string]Pending, error) {
 }
 
 func (k *CookieKeys) openPendingOrdered(value string) ([]string, map[string]Pending, error) {
-	if value == "" || len(value) > 4096 {
-		return nil, nil, ErrCookie
+	data, err := openCookie(k.requests, value)
+	if err != nil {
+		return nil, nil, err
 	}
-	for _, key := range k.requests {
-		if data, err := key.Open(value); err == nil {
-			return k.readPending(data)
-		}
-	}
-	return nil, nil, ErrCookie
+	return k.readPending(data)
 }
 
 func (k *CookieKeys) readPending(data []byte) ([]string, map[string]Pending, error) {

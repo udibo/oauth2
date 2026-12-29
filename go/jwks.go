@@ -5,7 +5,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rsa"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -222,16 +221,8 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 // Return metadata only from the key that actually verified the signature.
 // A key ID need not be unique within the set.
 func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, types ...string) ([]byte, map[string]json.RawMessage, error) {
-	header, _, ok := strings.Cut(compact, ".")
-	if !ok || len(compact) > 65536 || strings.Count(compact, ".") != 2 {
-		return nil, nil, nil
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(header)
-	if err != nil {
-		return nil, nil, nil
-	}
-	fields, err := readMembers(raw)
-	if err != nil || fields["crit"] != nil || fields["b64"] != nil {
+	fields := compactHeader(compact)
+	if fields == nil {
 		return nil, nil, nil
 	}
 	typ := strings.ToLower(memberString(fields, "typ"))

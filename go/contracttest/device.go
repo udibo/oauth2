@@ -216,33 +216,16 @@ func DeviceAuthorizations(t *testing.T, factory func(*testing.T) (DeviceStore, o
 		run(tc.id, func(t *testing.T, f deviceCase) {
 			f.save(t, f.now().Add(time.Hour))
 			ctx := t.Context()
-			start := make(chan struct{})
-			results := make(chan bool, 8)
-			for i := range 8 {
+			wins := countWins(t, 8, func(i int) (bool, error) {
 				key := f.user
 				if i%2 == 0 {
 					key = f.device
 				}
-				go func() {
-					<-start
-					if tc.approve {
-						results <- f.approve(ctx, key) == nil
-						return
-					}
-					ok, err := f.store.ConsumeDeviceAuthorization(ctx, key)
-					if err != nil {
-						t.Error(err)
-					}
-					results <- ok
-				}()
-			}
-			close(start)
-			wins := 0
-			for range 8 {
-				if <-results {
-					wins++
+				if tc.approve {
+					return f.approve(ctx, key) == nil, nil
 				}
-			}
+				return f.store.ConsumeDeviceAuthorization(ctx, key)
+			})
 			if wins != 1 {
 				t.Fatalf("%d winners", wins)
 			}

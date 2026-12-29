@@ -19,15 +19,18 @@ type badArgs struct{ msg string }
 
 func (e *badArgs) Error() string { return e.msg }
 
-func args[T any](raw json.RawMessage) (T, error) {
-	var v T
-	if len(raw) == 0 {
-		raw = []byte("{}")
+// op decodes the arguments and runs one operation with them.
+func op[T any](run func(context.Context, *state, T) (any, error)) opFunc {
+	return func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
+		var a T
+		if len(raw) == 0 {
+			raw = []byte("{}")
+		}
+		if err := decode(bytes.NewReader(raw), &a); err != nil {
+			return nil, &badArgs{err.Error()}
+		}
+		return run(ctx, st, a)
 	}
-	if err := decode(bytes.NewReader(raw), &v); err != nil {
-		return v, &badArgs{err.Error()}
-	}
-	return v, nil
 }
 
 // opArgs lists each op's arguments (conformance/identity-ops.yaml, args);
@@ -127,44 +130,28 @@ func nullable(id string) any {
 }
 
 var ops = map[string]opFunc{
-	"request_password_reset": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Email string `json:"email"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	"request_password_reset": op(func(ctx context.Context, st *state, a struct {
+		Email string `json:"email"`
+	}) (any, error) {
 		return map[string]any{}, st.service.RequestPasswordReset(ctx, a.Email)
-	},
-	"reset_password": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Token    string `json:"token"`
-			Password string `json:"password"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"reset_password": op(func(ctx context.Context, st *state, a struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}) (any, error) {
 		id, err := st.service.ResetPassword(ctx, a.Token, a.Password)
 		return map[string]any{"user_id": nullable(id)}, err
-	},
-	"request_email_verification": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User  string `json:"user"`
-			Email string `json:"email"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"request_email_verification": op(func(ctx context.Context, st *state, a struct {
+		User  string `json:"user"`
+		Email string `json:"email"`
+	}) (any, error) {
 		return map[string]any{}, st.service.RequestEmailVerification(ctx, a.User, a.Email)
-	},
-	"verify_email": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Token       string  `json:"token"`
-			SessionUser *string `json:"session_user"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"verify_email": op(func(ctx context.Context, st *state, a struct {
+		Token       string  `json:"token"`
+		SessionUser *string `json:"session_user"`
+	}) (any, error) {
 		session := ""
 		if a.SessionUser != nil {
 			session = *a.SessionUser
@@ -177,40 +164,28 @@ var ops = map[string]opFunc{
 			return map[string]any{"status": string(r.Status), "user_id": r.UserID, "email": r.Email}, nil
 		}
 		return map[string]any{"status": string(r.Status)}, nil
-	},
-	"request_account_unlock": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User  string `json:"user"`
-			Email string `json:"email"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"request_account_unlock": op(func(ctx context.Context, st *state, a struct {
+		User  string `json:"user"`
+		Email string `json:"email"`
+	}) (any, error) {
 		return map[string]any{}, st.service.RequestAccountUnlock(ctx, a.User, a.Email)
-	},
-	"request_sign_in_link": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Email   string  `json:"email"`
-			Binding *string `json:"binding"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"request_sign_in_link": op(func(ctx context.Context, st *state, a struct {
+		Email   string  `json:"email"`
+		Binding *string `json:"binding"`
+	}) (any, error) {
 		var o identity.SignInLinkOptions
 		if a.Binding != nil {
 			o.Binding = *a.Binding
 		}
 		return map[string]any{}, st.service.RequestSignInLink(ctx, a.Email, o)
-	},
-	"consume_sign_in_link": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Token          string  `json:"token"`
-			Nonce          *string `json:"nonce"`
-			RequireBinding *bool   `json:"require_binding"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"consume_sign_in_link": op(func(ctx context.Context, st *state, a struct {
+		Token          string  `json:"token"`
+		Nonce          *string `json:"nonce"`
+		RequireBinding *bool   `json:"require_binding"`
+	}) (any, error) {
 		if a.RequireBinding == nil {
 			return nil, &badArgs{"consume_sign_in_link: require_binding must be a boolean"}
 		}
@@ -226,24 +201,16 @@ var ops = map[string]opFunc{
 			return map[string]any{"status": string(r.Status), "user_id": r.UserID, "email": nullable(r.Email)}, nil
 		}
 		return map[string]any{"status": string(r.Status)}, nil
-	},
-	"request_sign_in_code": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Email string `json:"email"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"request_sign_in_code": op(func(ctx context.Context, st *state, a struct {
+		Email string `json:"email"`
+	}) (any, error) {
 		return map[string]any{}, st.service.RequestSignInCode(ctx, a.Email)
-	},
-	"verify_sign_in_code": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Email string `json:"email"`
-			Code  string `json:"code"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"verify_sign_in_code": op(func(ctx context.Context, st *state, a struct {
+		Email string `json:"email"`
+		Code  string `json:"code"`
+	}) (any, error) {
 		id, err := st.service.VerifySignInCode(ctx, a.Email, a.Code)
 		if err != nil {
 			return nil, err
@@ -252,14 +219,10 @@ var ops = map[string]opFunc{
 			return map[string]any{"status": "invalid"}, nil
 		}
 		return map[string]any{"status": "success", "user_id": id}, nil
-	},
-	"unlock_account": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Token string `json:"token"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"unlock_account": op(func(ctx context.Context, st *state, a struct {
+		Token string `json:"token"`
+	}) (any, error) {
 		r, err := st.service.UnlockAccount(ctx, a.Token)
 		if err != nil {
 			return nil, err
@@ -268,207 +231,140 @@ var ops = map[string]opFunc{
 			return map[string]any{"status": string(r.Status), "user_id": r.UserID}, nil
 		}
 		return map[string]any{"status": string(r.Status)}, nil
-	},
-	"users.get": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			ID string `json:"id"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"users.get": op(func(_ context.Context, st *state, a struct {
+		ID string `json:"id"`
+	}) (any, error) {
 		cred, legacy, verified := st.users.peek(a.ID)
 		out := map[string]any{"has_credential": cred != nil, "credential_params": nil, "legacy": legacy, "verified": verified}
 		if cred != nil && cred.Params != nil {
 			out["credential_params"] = cred.Params
 		}
 		return out, nil
-	},
-	"users.seed": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Login string `json:"login"`
-			Email string `json:"email"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"users.seed": op(func(_ context.Context, st *state, a struct {
+		Login string `json:"login"`
+		Email string `json:"email"`
+	}) (any, error) {
 		id, ok := st.users.seed(a.Login, a.Email, nil)
 		if !ok {
 			return nil, &badArgs{"users.seed: the login or email is taken"}
 		}
 		return map[string]any{"user_id": id}, nil
-	},
-	"users.import": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Login  string `json:"login"`
-			Email  string `json:"email"`
-			Legacy string `json:"legacy"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"users.import": op(func(_ context.Context, st *state, a struct {
+		Login  string `json:"login"`
+		Email  string `json:"email"`
+		Legacy string `json:"legacy"`
+	}) (any, error) {
 		id, ok := st.users.seed(a.Login, a.Email, &a.Legacy)
 		if !ok {
 			return nil, &badArgs{"users.import: the login or email is taken"}
 		}
 		return map[string]any{"user_id": id}, nil
-	},
-	"sign_up": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Login    string `json:"login"`
-			Email    string `json:"email"`
-			Password string `json:"password"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"sign_up": op(func(ctx context.Context, st *state, a struct {
+		Login    string `json:"login"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}) (any, error) {
 		id, err := st.service.SignUp(ctx, a.Password, profile{Login: a.Login, Email: a.Email})
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"user_id": id}, nil
-	},
-	"sign_in": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Identifier string `json:"identifier"`
-			Password   string `json:"password"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"sign_in": op(func(ctx context.Context, st *state, a struct {
+		Identifier string `json:"identifier"`
+		Password   string `json:"password"`
+	}) (any, error) {
 		id, err := st.service.SignIn(ctx, a.Identifier, a.Password)
 		if err != nil {
 			return nil, err
 		}
-		if id == "" {
-			return map[string]any{"user_id": nil}, nil
-		}
-		return map[string]any{"user_id": id}, nil
-	},
-	"reset_sign_in_throttle": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Identifier string `json:"identifier"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+		return map[string]any{"user_id": nullable(id)}, nil
+	}),
+	"reset_sign_in_throttle": op(func(ctx context.Context, st *state, a struct {
+		Identifier string `json:"identifier"`
+	}) (any, error) {
 		return map[string]any{}, st.service.ResetSignInThrottle(ctx, a.Identifier)
-	},
-	"lockout.reserve": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"lockout.reserve": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		s, err := st.lockout.ReserveAttempt(ctx, a.User)
 		if err != nil {
 			return nil, err
 		}
 		return lockoutResult(s, true), nil
-	},
-	"lockout.release": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"lockout.release": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		return map[string]any{}, st.lockout.ReleaseAttempt(ctx, a.User)
-	},
-	"lockout.reset": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"lockout.reset": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		return map[string]any{}, st.lockout.Reset(ctx, a.User)
-	},
-	"lockout.status": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"lockout.status": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		s, err := st.lockout.Status(ctx, a.User)
 		if err != nil {
 			return nil, err
 		}
 		return lockoutResult(s, false), nil
-	},
-	"lockout_store.increment": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User string `json:"user"`
-			AtMS int64  `json:"at_ms"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"lockout_store.increment": op(func(ctx context.Context, st *state, a struct {
+		User string `json:"user"`
+		AtMS int64  `json:"at_ms"`
+	}) (any, error) {
 		r, err := st.locks.Increment(ctx, a.User, time.UnixMilli(a.AtMS))
 		if err != nil {
 			return nil, err
 		}
 		return recordResult(r), nil
-	},
-	"lockout_store.get": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User string `json:"user"`
-			AtMS int64  `json:"at_ms"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"lockout_store.get": op(func(ctx context.Context, st *state, a struct {
+		User string `json:"user"`
+		AtMS int64  `json:"at_ms"`
+	}) (any, error) {
 		r, ok, err := st.locks.Get(ctx, a.User, time.UnixMilli(a.AtMS))
 		if err != nil || !ok {
 			return nil, err
 		}
 		return recordResult(r), nil
-	},
+	}),
 	"lockout_store.size": func(_ context.Context, st *state, _ json.RawMessage) (any, error) {
 		return map[string]any{"size": st.locks.Len()}, nil
 	},
-	"rate.check": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Key string `json:"key"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	"rate.check": op(func(ctx context.Context, st *state, a struct {
+		Key string `json:"key"`
+	}) (any, error) {
 		r, err := st.limiter.Check(ctx, a.Key)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"allowed": r.Allowed, "remaining": r.Remaining, "reset_at_ms": r.ResetAt.UnixMilli(), "retry_after_ms": r.RetryAfter.Milliseconds()}, nil
-	},
-	"rate.reset": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Key string `json:"key"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"rate.reset": op(func(ctx context.Context, st *state, a struct {
+		Key string `json:"key"`
+	}) (any, error) {
 		return map[string]any{}, st.limiter.Reset(ctx, a.Key)
-	},
-	"rate_store.increment": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Key      string `json:"key"`
-			WindowMS int64  `json:"window_ms"`
-			AtMS     int64  `json:"at_ms"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"rate_store.increment": op(func(ctx context.Context, st *state, a struct {
+		Key      string `json:"key"`
+		WindowMS int64  `json:"window_ms"`
+		AtMS     int64  `json:"at_ms"`
+	}) (any, error) {
 		b, err := st.rates.Increment(ctx, a.Key, time.Duration(a.WindowMS)*time.Millisecond, time.UnixMilli(a.AtMS))
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"count": b.Count, "reset_at_ms": b.ResetAt.UnixMilli()}, nil
-	},
+	}),
 	"rate_store.size": func(_ context.Context, st *state, _ json.RawMessage) (any, error) {
 		return map[string]any{"size": st.rates.Len()}, nil
 	},
-	"mfa_store.activate": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User   string `json:"user"`
-			Secret string `json:"secret"`
-			Step   int64  `json:"step"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	"mfa_store.activate": op(func(ctx context.Context, st *state, a struct {
+		User   string `json:"user"`
+		Secret string `json:"secret"`
+		Step   int64  `json:"step"`
+	}) (any, error) {
 		if err := st.mfaStore.SetPendingTOTP(ctx, a.User, a.Secret); err != nil {
 			return nil, err
 		}
@@ -477,30 +373,22 @@ var ops = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"activated": ok}, nil
-	},
-	"mfa.start_enrollment": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User        string `json:"user"`
-			Issuer      string `json:"issuer"`
-			AccountName string `json:"account_name"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"mfa.start_enrollment": op(func(ctx context.Context, st *state, a struct {
+		User        string `json:"user"`
+		Issuer      string `json:"issuer"`
+		AccountName string `json:"account_name"`
+	}) (any, error) {
 		e, err := st.mfa.StartEnrollment(ctx, a.User, a.Issuer, a.AccountName)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"secret": e.Secret.Expose(), "provisioning_uri": e.ProvisioningURI.Expose()}, nil
-	},
-	"mfa.confirm_enrollment": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User string `json:"user"`
-			Code string `json:"code"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"mfa.confirm_enrollment": op(func(ctx context.Context, st *state, a struct {
+		User string `json:"user"`
+		Code string `json:"code"`
+	}) (any, error) {
 		c, err := st.mfa.ConfirmEnrollment(ctx, a.User, a.Code)
 		if err != nil {
 			return nil, err
@@ -510,16 +398,12 @@ var ops = map[string]opFunc{
 			codes[i] = s.Expose()
 		}
 		return map[string]any{"confirmed": c.Confirmed, "recovery_codes": codes}, nil
-	},
-	"mfa.verify": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			User   string  `json:"user"`
-			Code   string  `json:"code"`
-			Method *string `json:"method"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"mfa.verify": op(func(ctx context.Context, st *state, a struct {
+		User   string  `json:"user"`
+		Code   string  `json:"code"`
+		Method *string `json:"method"`
+	}) (any, error) {
 		var method identity.MFAMethod
 		if a.Method != nil {
 			method = identity.MFAMethod(*a.Method)
@@ -542,12 +426,8 @@ var ops = map[string]opFunc{
 			out["remaining_recovery_codes"] = v.RemainingRecoveryCodes
 		}
 		return out, nil
-	},
-	"mfa.regenerate_recovery_codes": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"mfa.regenerate_recovery_codes": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		list, err := st.mfa.RegenerateRecoveryCodes(ctx, a.User)
 		if err != nil {
 			return nil, err
@@ -557,23 +437,15 @@ var ops = map[string]opFunc{
 			codes[i] = s.Expose()
 		}
 		return map[string]any{"recovery_codes": codes}, nil
-	},
-	"mfa.disable": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"mfa.disable": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		return map[string]any{}, st.mfa.Disable(ctx, a.User)
-	},
-	"mfa.status": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[userArg](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"mfa.status": op(func(ctx context.Context, st *state, a userArg) (any, error) {
 		s, err := st.mfa.Status(ctx, a.User)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"status": string(s)}, nil
-	},
+	}),
 }

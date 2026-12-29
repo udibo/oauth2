@@ -31,7 +31,7 @@ type SignInLinkBinding struct {
 // when nonce is not a valid 43-character value.
 func NewSignInLinkBinding(nonce string) SignInLinkBinding {
 	if !browserNonce.MatchString(nonce) {
-		nonce = randomFlowToken()
+		nonce = oauth2.NewVerifier()
 	}
 	sum := sha256.Sum256([]byte(nonce))
 	return SignInLinkBinding{oauth2.MustSecret(nonce), base64.RawURLEncoding.EncodeToString(sum[:])}

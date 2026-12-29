@@ -94,24 +94,8 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 	run("take/returns-null-unknown-state", func(t *testing.T, s oauth2.AuthRequestStorage) { take(t, s, "absent", nil) })
 	run("take/hands-record-exactly-n-concurrent", func(t *testing.T, s oauth2.AuthRequestStorage) {
 		set(t, s, "a", row)
-		var wg sync.WaitGroup
-		start := make(chan struct{})
-		results := make(chan *oauth2.AuthRequestRecord, 16)
-		for range cap(results) {
-			wg.Go(func() {
-				<-start
-				v, err := s.Take(t.Context(), "a")
-				if err != nil {
-					t.Error(err)
-				}
-				results <- v
-			})
-		}
-		close(start)
-		wg.Wait()
-		close(results)
 		wins := 0
-		for v := range results {
+		for _, v := range concurrent(t, 16, func(int) (*oauth2.AuthRequestRecord, error) { return s.Take(t.Context(), "a") }) {
 			if v != nil {
 				expect(t, v, &row, nil)
 				wins++
@@ -178,24 +162,10 @@ func IndependentAuthRequests(t *testing.T, open func(*testing.T, oauth2.Clock) (
 			t.Cleanup(closeHandle)
 			stores = append(stores, s)
 		}
-		start := make(chan struct{})
-		results := make(chan *oauth2.AuthRequestRecord, len(stores))
-		var wg sync.WaitGroup
-		for _, s := range stores {
-			wg.Go(func() {
-				<-start
-				got, err := s.Take(t.Context(), "parallel")
-				if err != nil {
-					t.Error(err)
-				}
-				results <- got
-			})
-		}
-		close(start)
-		wg.Wait()
-		close(results)
 		count := 0
-		for got := range results {
+		for _, got := range concurrent(t, len(stores), func(i int) (*oauth2.AuthRequestRecord, error) {
+			return stores[i].Take(t.Context(), "parallel")
+		}) {
 			if got != nil {
 				count++
 				if !samePendingRecord(got, &row) {
