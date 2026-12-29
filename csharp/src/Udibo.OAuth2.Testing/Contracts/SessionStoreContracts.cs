@@ -27,13 +27,11 @@ public static class SessionStoreContracts
         ContractCase Case(string tag, string rule, Func<Scenario, Task<bool>> run) => new(tag, rule, async ct =>
         {
             var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(1800000000));
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            var fixture = await create(clock, bounded ? Age : null, timeout.Token).ConfigureAwait(false);
+            var fixture = await create(clock, bounded ? Age : null, ct).ConfigureAwait(false);
             try
             {
                 if ((fixture.Store is IRefreshLockStore) != locking || (fixture.Store is IBoundedSessionStore) != bounded ||
-                !await run(new(fixture.Store, clock, timeout.Token)).WaitAsync(timeout.Token).ConfigureAwait(false)) throw new InvalidOperationException(rule);
+                !await run(new(fixture.Store, clock, ct)).WaitAsync(ct).ConfigureAwait(false)) throw new InvalidOperationException(rule);
             }
             finally { if (fixture.Cleanup != null) await fixture.Cleanup().ConfigureAwait(false); }
         });

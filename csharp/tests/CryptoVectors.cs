@@ -265,9 +265,5 @@ public sealed class CryptoVectors
         Assert.False(CryptoProvider.VerifyEd25519(key, [1], proof));
         Assert.False(CryptoProvider.VerifyEd25519(key, [], proof[1..]));
         Assert.False(CryptoProvider.VerifyEd25519(new byte[32], [], proof));
-        // RFC 4231 section 4.2.
-        byte[] mac = CryptoProvider.MacSha256(Enumerable.Repeat((byte)0x0b, 20).ToArray(), "Hi There"u8);
-        Assert.Equal("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7", Convert.ToHexStringLower(mac));
-        Assert.Throws<ArgumentException>(() => CryptoProvider.MacSha256([], []));
     }
 }

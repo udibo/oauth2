@@ -209,15 +209,13 @@ public static class IdentityUserContracts
                     await LiveAsync(false).ConfigureAwait(false) && await HasAsync(id, Replacement).ConfigureAwait(false) &&
                     (!imports || await Legacy.GetLegacyCredentialAsync(id, ct).ConfigureAwait(false) is null) && await Store.ResetCredentialAsync(id, Replacement, ct).ConfigureAwait(false) == 0;
             }
-            {
-                await f.FailNextResetAsync(step, ct).ConfigureAwait(false);
-                try { await Store.ResetCredentialAsync(id, Replacement, ct).ConfigureAwait(false); return false; }
+            await f.FailNextResetAsync(step, ct).ConfigureAwait(false);
+            try { await Store.ResetCredentialAsync(id, Replacement, ct).ConfigureAwait(false); return false; }
 #pragma warning disable CA1031 // The injected backend error type belongs to the fixture.
-                catch (Exception) when (!ct.IsCancellationRequested) { }
+            catch (Exception) when (!ct.IsCancellationRequested) { }
 #pragma warning restore CA1031
-                if (!await LiveAsync(true).ConfigureAwait(false) || !await HasAsync(id, Original).ConfigureAwait(false) ||
-                    imports && (await Legacy.GetLegacyCredentialAsync(id, ct).ConfigureAwait(false))?.Matches(imported) != true) return false;
-            }
+            if (!await LiveAsync(true).ConfigureAwait(false) || !await HasAsync(id, Original).ConfigureAwait(false) ||
+                imports && (await Legacy.GetLegacyCredentialAsync(id, ct).ConfigureAwait(false))?.Matches(imported) != true) return false;
             return true;
             async Task<bool> LiveAsync(bool expected) => await f.IsSessionLiveAsync(a, ct).ConfigureAwait(false) == expected &&
                 await f.IsSessionLiveAsync(b, ct).ConfigureAwait(false) == expected && await f.IsSessionLiveAsync(c, ct).ConfigureAwait(false) && await HasAsync(other.Id, Original).ConfigureAwait(false);

@@ -1,6 +1,5 @@
 using Udibo.OAuth2.AspNetCore;
 using System.Text.Json;
-using System.Net;
 using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 using Udibo.OAuth2.Testing;

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Org.BouncyCastle.Math.EC.Rfc8032;
 using System.Buffers.Text;
 
@@ -19,12 +18,6 @@ internal static class CryptoProvider
             bytes = [];
             return false;
         }
-    }
-
-    internal static byte[] MacSha256(ReadOnlySpan<byte> key, ReadOnlySpan<byte> message)
-    {
-        if (key.IsEmpty) throw new ArgumentException("An HMAC key cannot be empty.", nameof(key));
-        return HMACSHA256.HashData(key, message);
     }
 
     // WebAuthn EdDSA keys only. This does not extend the JWT algorithm allow-list.

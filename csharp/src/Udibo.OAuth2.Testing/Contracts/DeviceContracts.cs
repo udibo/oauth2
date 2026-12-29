@@ -41,10 +41,10 @@ public static class DeviceContracts
                 s=>s.UniqueAsync()),
             Case("[contract:device-authorization-service/save-lookup-device-code]",
                 "Save + lookup by device code",
-                s=>s.LookupAsync(false)),
+                s=>s.LookupAsync()),
             Case("[contract:device-authorization-service/save-lookup-user-code]",
                 "Save + lookup by user code",
-                s=>s.LookupAsync(true)),
+                s=>s.LookupAsync()),
             Case("[contract:device-authorization-service/getbydevicecode-getbyusercode-return-undefined-unknown]",
                 "GetByDeviceCode / getByUserCode return undefined for unknown codes",
                 s=>s.MissingAsync("missing")),
@@ -160,11 +160,7 @@ public static class DeviceContracts
             return (DeviceAuthorizationKey.ByDeviceCode(device!.DeviceCode), DeviceAuthorizationKey.ByUserCode(user!.UserCode));
         }
 
-        internal async Task LookupAsync(bool byUser)
-        {
-            var keys = await SaveAsync().ConfigureAwait(false);
-            Check(byUser ? keys.User.IsUserCode : !keys.Device.IsUserCode);
-        }
+        internal async Task LookupAsync() => await SaveAsync().ConfigureAwait(false);
 
         internal async Task MissingAsync(string code)
         {

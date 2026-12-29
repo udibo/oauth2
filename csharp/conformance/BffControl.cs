@@ -1,5 +1,4 @@
 using Udibo.OAuth2.AspNetCore;
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Features;

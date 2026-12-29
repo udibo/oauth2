@@ -93,15 +93,14 @@ public static class DiscoveryCacheContracts
             if (mode == Overlap.Failure) throw failure;
             return First;
         }
-        var token = ct;
-        var leader = cache.ResolveAsync(Issuer, Load, token);
-        using var follower = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var leader = cache.ResolveAsync(Issuer, Load, ct);
+        using var follower = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Task<DiscoveryCacheEntry> joined;
         try
         {
-            await started.Task.WaitAsync(token).ConfigureAwait(false);
+            await started.Task.WaitAsync(ct).ConfigureAwait(false);
             joined = cache.ResolveAsync(Issuer, Load, follower.Token);
-            if (mode == Overlap.Separate) await second.Task.WaitAsync(token).ConfigureAwait(false);
+            if (mode == Overlap.Separate) await second.Task.WaitAsync(ct).ConfigureAwait(false);
             else for (int turn = 0; turn < 8; turn++)
                 await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             if (mode == Overlap.Cancel)
@@ -109,26 +108,26 @@ public static class DiscoveryCacheContracts
                 await follower.CancelAsync().ConfigureAwait(false);
                 try
                 {
-                    await joined.WaitAsync(token).ConfigureAwait(false);
+                    await joined.WaitAsync(ct).ConfigureAwait(false);
                     throw new InvalidOperationException("Expected the follower to cancel.");
                 }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
         }
         finally { release.TrySetResult(); }
         if (mode == Overlap.Failure)
         {
-            await ExpectFailureAsync(leader, failure, token).ConfigureAwait(false);
-            await ExpectFailureAsync(joined, failure, token).ConfigureAwait(false);
+            await ExpectFailureAsync(leader, failure, ct).ConfigureAwait(false);
+            await ExpectFailureAsync(joined, failure, ct).ConfigureAwait(false);
             Require(loads == 1);
-            var retry = await cache.ResolveAsync(Issuer, Load, token).ConfigureAwait(false);
+            var retry = await cache.ResolveAsync(Issuer, Load, ct).ConfigureAwait(false);
             Require(loads == 2 && JsonElement.DeepEquals(retry.Metadata, Second));
             return;
         }
-        var result = await leader.WaitAsync(token).ConfigureAwait(false);
+        var result = await leader.WaitAsync(ct).ConfigureAwait(false);
         Require(JsonElement.DeepEquals(result.Metadata, First));
-        if (mode == Overlap.Cancel) joined = cache.ResolveAsync(Issuer, Load, token);
-        var other = await joined.WaitAsync(token).ConfigureAwait(false);
+        if (mode == Overlap.Cancel) joined = cache.ResolveAsync(Issuer, Load, ct);
+        var other = await joined.WaitAsync(ct).ConfigureAwait(false);
         bool separate = mode == Overlap.Separate;
         Require(loads == (separate ? 2 : 1) && JsonElement.DeepEquals(other.Metadata, separate ? Second : First));
     }
