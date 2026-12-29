@@ -2369,7 +2369,7 @@ fn temporarily_unavailable() -> Response {
             "token refresh temporarily unavailable",
         )
         .with_status(StatusCode::BAD_GATEWAY)
-        .with_expose(true),
+        .with_exposed_description("token refresh temporarily unavailable"),
     )
 }
 

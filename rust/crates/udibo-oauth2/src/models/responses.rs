@@ -120,9 +120,10 @@ pub struct DeviceAuthorizationResponse {
     pub user_code: SecretString,
     /// The verification page.
     pub verification_uri: String,
-    /// The verification page with the user code filled in.
+    /// The verification page with the user code filled in. Expose it only to
+    /// show it to the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub verification_uri_complete: Option<String>,
+    pub verification_uri_complete: Option<SecretString>,
     /// The codes' lifetime in seconds.
     pub expires_in: u64,
     /// The minimum polling interval in seconds.
@@ -174,11 +175,14 @@ mod tests {
             "device_code": "GmRhmhcxhwAzkoEqiMEg_DnyEysNkuNhszIySk9eS",
             "user_code": "WDJB-MJHT",
             "verification_uri": "https://example.com/device",
+            "verification_uri_complete": "https://example.com/device?user_code=WDJB-MJHT",
             "expires_in": 1800,
             "interval": 5,
         });
         let response: DeviceAuthorizationResponse = serde_json::from_value(body.clone()).unwrap();
         assert_eq!(response.user_code.expose_secret(), "WDJB-MJHT");
         assert_eq!(serde_json::to_value(&response).unwrap(), body);
+        let printed = format!("{response:?}");
+        assert!(!printed.contains("WDJB-MJHT"), "{printed}");
     }
 }

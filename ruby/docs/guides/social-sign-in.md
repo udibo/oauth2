@@ -104,8 +104,9 @@ remains stable when you replace an app registration, while Microsoft’s `sub`
 changes.
 
 **Microsoft email is always unverified.** `:email_verified` stays false even
-when `xms_edov` is true. A directory administrator can supply someone else’s
-address. Domain verification does not prove control of that mailbox.
+when `xms_edov` is true. Microsoft warns that tenant administrators, and sometimes users,
+[can control the `email` claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
+A verified domain does not prove control of that mailbox.
 
 ## Check the provider settings
 
@@ -149,8 +150,8 @@ Associate a Services ID (web client ID) with a primary App ID enabled for
 Sign in with Apple. Register the domain and HTTPS return URL. Apple excludes
 localhost, IP addresses and fragments. Keep the Team ID, Key ID and
 [one-time download](https://developer.apple.com/help/account/keys/create-a-private-key/)
-of the P-256 `.p8` key (PKCS#8 PEM) on the server. Use a separate signing
-configuration per Services ID. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
+of the `.p8` key on the server. The connector needs a P-256 key in PKCS#8
+PEM form. Use a separate signing configuration per Services ID. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
 goes in the token request body and lasts at most six months.
 With `name` or `email`, accept a size-limited form POST. Read code and state
 from the body, preserve duplicates and use a `Secure; HttpOnly; SameSite=None`

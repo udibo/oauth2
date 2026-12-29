@@ -759,9 +759,50 @@ fn a_missing_issuer_is_accepted_unless_advertised() {
         )
         .is_ok()
     );
-    let explicit = setup.endpoints();
+}
+
+#[test]
+fn fixed_endpoints_check_the_response_issuer_against_the_expected_one() {
+    let setup = Setup::new();
+    let client = setup.endpoints();
+    let none = VerifyIssuerOptions::new();
+    let state = sign_in(&client, "/");
+    for iss in [
+        "iss=https%3A%2F%2Fevil.example",
+        "iss=https%3A%2F%2Fauth.example%2F",
+        "iss=",
+        "iss=https%3A%2F%2Fauth.example&iss=https%3A%2F%2Fauth.example",
+    ] {
+        let error = block_on(
+            client.handle_authorization_callback(&format!("code=c&state={state}&{iss}"), &none),
+        )
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::InvalidRequest, "{iss}");
+    }
+    assert!(setup.http.sent().is_empty());
+
+    let verify = |params: &str, options: &VerifyIssuerOptions| {
+        block_on(client.verify_authorization_response_issuer(params, options))
+    };
+    assert!(verify("code=c", &none).is_ok());
+    assert!(verify("iss=https%3A%2F%2Fauth.example", &none).is_ok());
+    let preview = "iss=https%3A%2F%2Fpreview.example";
+    let moved = VerifyIssuerOptions::new().with_origin("https://preview.example");
+    assert!(verify(preview, &moved).is_ok());
+    assert!(verify(preview, &none).is_err());
+    assert!(setup.http.sent().is_empty());
+}
+
+#[test]
+fn a_client_without_an_issuer_accepts_any_response_issuer() {
+    let http = FakeHttp::new();
+    let client = DirectClient::new(
+        DirectClientOptions::new("app", http as Arc<dyn HttpClient>)
+            .with_endpoints(AuthorizationServerEndpoints::new().with_token(TOKEN)),
+    )
+    .unwrap();
     assert!(
-        block_on(explicit.verify_authorization_response_issuer(
+        block_on(client.verify_authorization_response_issuer(
             "iss=https%3A%2F%2Fanything.example",
             &VerifyIssuerOptions::new()
         ))
@@ -2331,6 +2372,10 @@ fn token_responses_with_misshapen_members_are_refused() {
         ("scope", Value::Null),
         ("refresh_token", json!("")),
         ("refresh_token", json!(7)),
+        ("token_type", json!("mac")),
+        ("token_type", json!("")),
+        ("token_type", Value::Null),
+        ("token_type", json!("Bearer DPoP")),
     ] {
         let mut body = Map::new();
         body.insert("access_token".into(), json!("at-1"));
@@ -2342,6 +2387,14 @@ fn token_responses_with_misshapen_members_are_refused() {
             error.description().is_some_and(|text| text.contains(field)),
             "{field} {value}: {error:?}"
         );
+    }
+}
+
+#[test]
+fn token_types_are_matched_without_regard_to_case() {
+    for kind in ["bEaReR", "dpop"] {
+        let body = json!({ "access_token": "at-1", "token_type": kind });
+        assert!(assert_token_response(body.as_object().unwrap(), "token endpoint").is_ok());
     }
 }
 

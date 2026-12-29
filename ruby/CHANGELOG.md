@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2
+
+- fix(server): refresh the bundled Public Suffix List (#1920)
+
 ## 0.10.1
 
 - fix(identity): use a fixed mixed password budget in Ruby (#1903)

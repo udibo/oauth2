@@ -233,7 +233,8 @@ module Udibo
         end
       end
 
-      # Request credentials for the device authorization flow.
+      # Request credentials for the device authorization flow. Both codes and the
+      # complete verification link, which carries the user code, are secrets.
       # @example
       #   transport = Object.new
       #   def transport.call(*, **)
@@ -253,7 +254,7 @@ module Udibo
         form["scope"] = Scope.parse(scope.to_s).to_s if scope
         @lock.synchronize do
           data = post("device_authorization", form)
-          wrap(data, %w[device_code user_code])
+          wrap(data, %w[device_code user_code verification_uri_complete])
         end
       end
 

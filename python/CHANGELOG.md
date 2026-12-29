@@ -86,6 +86,17 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.12.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.12.0) (2026-12-29)
+
+### Breaking changes
+
+- check the callback issuer and token type in clients with fixed endpoints (#1922) (3191f2b0)
+- keep server error messages private when expose is set (#1923) (d9c6312a)
+
+### Bug fixes
+
+- refresh the bundled Public Suffix List (#1920) (b40e4558)
+
 ## [0.11.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.11.1) (2026-12-27)
 
 ### Bug fixes

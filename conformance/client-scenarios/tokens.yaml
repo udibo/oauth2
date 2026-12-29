@@ -215,3 +215,35 @@ scenarios:
         expect:
           count: 1
           request: { headers: { authorization: "Bearer at-1" } }
+
+  - id: client.tokens.unrecognized-token-type-at-exchange
+    title: A code exchange answered with a token_type the client does not know is refused (RFC 6749 §7.1)
+    steps:
+      - fake:
+          "POST /token": { json: { access_token: at-1, token_type: mac, expires_in: 3600 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: read }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 400 }
+
+  - id: client.tokens.unrecognized-token-type-at-refresh
+    title: A refresh answered with a token_type the client does not know is refused (RFC 6749 §7.1)
+    steps:
+      - fake:
+          "POST /token":
+            - { json: { access_token: at-1, token_type: bEaReR, expires_in: 3600, refresh_token: rt-1 } }
+            - { json: { access_token: at-2, token_type: mac, expires_in: 3600, refresh_token: rt-2 } }
+      - client: configure
+        with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback }
+      - client: authorize
+        with: { scope: read }
+        capture: { state: authorize_url.query.state }
+      - client: callback
+        with: { url: "https://rp.example/callback?code=c-1&state=${state}&iss=${issuer}" }
+        expect: { status: 200, json: { access_token: at-1 } }
+      - client: refresh
+        expect: { status: 400 }
