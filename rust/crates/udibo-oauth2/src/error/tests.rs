@@ -181,9 +181,6 @@ fn never_exposes_a_server_error_description_by_default() {
 
 #[test]
 fn chooses_what_to_expose() {
-    let shown =
-        OAuth2Error::new(ErrorCode::TemporarilyUnavailable, "retry in a minute").with_expose(true);
-    assert_eq!(shown.exposed_description(), "retry in a minute");
     let hidden = OAuth2Error::new(ErrorCode::InvalidGrant, "row 42 missing").with_expose(false);
     assert_eq!(
         hidden.exposed_description(),
@@ -193,6 +190,27 @@ fn chooses_what_to_expose() {
         OAuth2Error::new(ErrorCode::Server, "internal").with_exposed_description("try again");
     assert_eq!(replaced.exposed_description(), "try again");
     assert_eq!(replaced.description(), Some("internal"));
+}
+
+#[test]
+fn never_exposes_a_server_errors_own_description() {
+    for error in [
+        OAuth2Error::new(ErrorCode::TemporarilyUnavailable, "pool exhausted").with_expose(true),
+        OAuth2Error::new(ErrorCode::InvalidRequest, "pool exhausted")
+            .with_expose(true)
+            .with_status(StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let default = default_exposed_description(StatusCode::SERVICE_UNAVAILABLE);
+        assert!(!error.expose());
+        assert_eq!(error.description(), Some("pool exhausted"));
+        assert_eq!(
+            error.to_response_body().error_description.as_deref(),
+            Some(default)
+        );
+        assert_eq!(error.to_http_error().detail(), default);
+        let problem = serde_json::to_string(&error.problem_details()).unwrap();
+        assert!(!problem.contains("pool exhausted"), "{problem}");
+    }
 }
 
 #[test]

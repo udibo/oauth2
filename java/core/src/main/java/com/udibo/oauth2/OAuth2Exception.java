@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
  * #toOAuth2Json()}) or as RFC 9457 Problem Details ({@link #toJson()}).
  *
  * <p>The code fixes the status and title. The description is the error's message: it becomes the
- * public {@code error_description} only when the error is exposed, which by default it is below
- * 500, so a {@code server_error} never shows its message.
+ * public {@code error_description} only when the error is exposed, which is allowed only below 500,
+ * so a {@code server_error} never shows its message.
  *
  * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="oauth2-exception"}
  *
@@ -233,8 +233,8 @@ public class OAuth2Exception extends HttpException {
     }
 
     /**
-     * Sets whether the description is safe to show the client. Defaults to true below status 500
-     * and false from 500.
+     * Sets whether to show the description below status 500. Defaults to true. Server errors always
+     * use the public default.
      *
      * @param expose whether the description is public
      * @return this builder
@@ -309,7 +309,9 @@ public class OAuth2Exception extends HttpException {
       if (uri != null) {
         http.type(uri).extension("error_uri", uri);
       }
-      if (expose != null) {
+      if (status >= 500) {
+        http.expose(false);
+      } else if (expose != null) {
         http.expose(expose);
       }
       http.cause(cause);
