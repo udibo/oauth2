@@ -107,9 +107,6 @@ func (c *DirectClient) ClientID() string { return c.options.ClientID }
 
 // AuthRequestLifetime returns the configured lifetime of a pending sign-in.
 func (c *DirectClient) AuthRequestLifetime() time.Duration {
-	if c.options.AuthRequestTTL == 0 {
-		return authRequestLifetime
-	}
 	return c.options.AuthRequestTTL
 }
 

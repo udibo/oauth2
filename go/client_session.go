@@ -296,7 +296,7 @@ func (s *ClientSession) DoResource(ctx context.Context, req *http.Request, origi
 		return nil, err
 	}
 	old := s.current.Load()
-	res, next, err := s.client.doResourceWithRefresh(ctx, req, origin, old, func(ctx context.Context, _ string) (*ClientToken, error) { return s.refreshToken(ctx, old, Scope{}) })
+	res, next, err := s.client.DoResourceWithRefreshFunc(ctx, req, origin, old, func(ctx context.Context, _ string) (*ClientToken, error) { return s.refreshToken(ctx, old, Scope{}) })
 	var events []ClientEvent
 	if next != nil && next != old {
 		if persistErr := s.commitIssued(ctx, next); persistErr != nil {

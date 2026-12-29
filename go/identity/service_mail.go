@@ -121,10 +121,8 @@ func (s *Service[P, U]) RequestPasswordReset(ctx context.Context, email string) 
 
 func (s *Service[P, U]) requestByEmail(ctx context.Context, email, purpose, binding string, ttl time.Duration, limiter *DefaultRateLimiter, prefix string) error {
 	email = strings.TrimSpace(email)
-	if limiter != nil {
-		if err := s.requireLimit(ctx, limiter, prefix+foldEmail(email), IdentityEvent{Kind: mailFlow(purpose) + ".rate_limited", Email: email}); err != nil {
-			return err
-		}
+	if err := s.requireLimit(ctx, limiter, prefix+foldEmail(email), IdentityEvent{Kind: mailFlow(purpose) + ".rate_limited", Email: email}); err != nil {
+		return err
 	}
 	start := time.Now()
 	return s.holdToFloor(ctx, start, s.mailByEmail(ctx, email, purpose, binding, ttl))
@@ -251,10 +249,8 @@ func (s *Service[P, U]) RequestEmailVerification(ctx context.Context, id, email 
 	if err != nil {
 		return err
 	}
-	if l := m.EmailVerificationLimiter; l != nil {
-		if err := s.requireLimit(ctx, l, "verifyemail:"+id, IdentityEvent{Kind: "email_verification.rate_limited", Email: email, UserID: id}); err != nil {
-			return err
-		}
+	if err := s.requireLimit(ctx, m.EmailVerificationLimiter, "verifyemail:"+id, IdentityEvent{Kind: "email_verification.rate_limited", Email: email, UserID: id}); err != nil {
+		return err
 	}
 	ttl := m.EmailVerificationTTL
 	if ttl == 0 {
