@@ -65,8 +65,7 @@ final class PdoLockoutStore extends ReferenceLockoutStore
         $conflict = $this->driver === 'mysql'
             ? 'ON DUPLICATE KEY UPDATE account_hash = account_hash'
             : 'ON CONFLICT(account_hash) DO UPDATE SET account_hash = excluded.account_hash';
-        $this->db->beginTransaction();
-        try {
+        return Database::transaction($this->db, function () use ($key, $edit, $conflict): ?LockoutRecord {
             $this->db->prepare("INSERT INTO udibo_lockouts (account_hash) VALUES (?) $conflict")->execute([$key]);
             $next = $edit($this->read($key));
             if ($next === null) {
@@ -79,13 +78,7 @@ final class PdoLockoutStore extends ReferenceLockoutStore
             if ($actual?->failures !== $next?->failures || self::deadline($actual) !== self::deadline($next)) {
                 throw new \RuntimeException('Lockout transition did not persist');
             }
-            $this->db->commit();
             return $next;
-        } catch (\Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $error;
-        }
+        });
     }
 }

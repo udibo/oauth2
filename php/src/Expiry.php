@@ -22,11 +22,6 @@ final class Expiry
         if ($expiresAt === null) {
             return false;
         }
-        return self::milliseconds($now) >= self::milliseconds($expiresAt) + 1000 * $skewSeconds;
-    }
-
-    private static function milliseconds(\DateTimeImmutable $time): int
-    {
-        return $time->getTimestamp() * 1000 + (int) $time->format('v');
+        return Store\Database::ms($now) >= Store\Database::ms($expiresAt) + 1000 * $skewSeconds;
     }
 }

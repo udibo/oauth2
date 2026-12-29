@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Identity;
 
 use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Crypto\Jwk;
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{TokenFlowStoreInterface,TokenFlowRecord,Database};
 
@@ -25,7 +26,7 @@ final readonly class TokenFlowService
             throw new \InvalidArgumentException('Invalid link lifetime');
         }
         $expires = Database::instant(Database::ms($now) + $ttlMs);
-        $token = new Secret(rtrim(strtr(base64_encode($this->random->getBytes(32)), '+/', '-_'), '='));
+        $token = new Secret(Jwk::encode($this->random->getBytes(32)));
         $record = new TokenFlowRecord(hash('sha256', $token->expose()), is_string($purpose) ? $purpose : $purpose->value, $subject, $expires, $now, $data);
         if ($invalidateExisting) {
             $this->store->replacePending($record);

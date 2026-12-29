@@ -41,7 +41,7 @@ final class Pkce
     /** Create a verifier with 256 bits of entropy. */
     public static function generateVerifier(\Random\Randomizer $random = new \Random\Randomizer()): Secret
     {
-        return new Secret(self::encode($random->getBytes(32)));
+        return new Secret(Crypto\Jwk::encode($random->getBytes(32)));
     }
 
     /** Check the length and alphabet without normalizing. */
@@ -56,17 +56,12 @@ final class Pkce
         if (!self::valid($verifier->expose())) {
             throw new \InvalidArgumentException('Invalid PKCE verifier');
         }
-        return self::encode(hash('sha256', $verifier->expose(), true));
+        return Crypto\Jwk::encode(hash('sha256', $verifier->expose(), true));
     }
 
     /** Verify a presented code verifier against the recorded challenge. */
     public static function verify(#[\SensitiveParameter] string $verifier, string $challenge, string $method = 'S256'): bool
     {
         return self::method($method) !== null && self::valid($verifier) && hash_equals($challenge, self::challenge(new Secret($verifier)));
-    }
-
-    private static function encode(#[\SensitiveParameter] string $bytes): string
-    {
-        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 }

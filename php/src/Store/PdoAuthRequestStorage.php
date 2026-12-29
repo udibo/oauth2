@@ -159,17 +159,9 @@ final readonly class PdoAuthRequestStorage implements AuthRequestStorageInterfac
         $conflict = $this->driver === 'mysql'
             ? 'ON DUPLICATE KEY UPDATE sequence_no = sequence_no + 1'
             : 'ON CONFLICT(owner_key) DO UPDATE SET sequence_no = udibo_request_clients.sequence_no + 1';
-        $this->db->beginTransaction();
-        try {
+        return Database::transaction($this->db, function () use ($operation, $conflict): mixed {
             $this->db->prepare("INSERT INTO udibo_request_clients (owner_key, sequence_no) VALUES (?, 1) $conflict")->execute([$this->owner]);
-            $result = $operation();
-            $this->db->commit();
-            return $result;
-        } catch (\Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $error;
-        }
+            return $operation();
+        });
     }
 }

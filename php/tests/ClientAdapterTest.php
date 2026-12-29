@@ -298,7 +298,7 @@ final class ClientAdapterTest extends TestCase
         $verify = new IdTokenVerifier($this->http, $this->clock, 'https://as.test', 'rp', $cache);
         $claims = (object) ['iss' => 'https://as.test','aud' => 'rp','sub' => 'subject','iat' => 800,'exp' => 881];
         $jwt = $key->sign($claims);
-        $check = fn() => $verify->subject($jwt, self::FIXED['jwks'], null, ['ES256']);
+        $check = fn() => $verify->identity($jwt, self::FIXED['jwks'], null, ['ES256'])[0];
         self::assertSame('subject', $check());
         self::assertSame('subject', $check());
         $this->clock->advance(1);
@@ -320,13 +320,13 @@ final class ClientAdapterTest extends TestCase
         $forged[0] = rtrim(strtr(base64_encode(json_encode(['alg' => 'ES256','kid' => 'unknown'])), '+/', '-_'), '=');
         $unknown = new Secret(implode('.', $forged));
         for ($i = 0; $i < 5; ++$i) {
-            $this->refused(fn() => $verify->subject($unknown, self::FIXED['jwks'], null, ['ES256']));
+            $this->refused(fn() => $verify->identity($unknown, self::FIXED['jwks'], null, ['ES256'])[0]);
         }
         self::assertSame(1, $fetches);
-        self::assertSame('subject', $verify->subject($key->sign($claims), self::FIXED['jwks'], null, ['ES256']));
+        self::assertSame('subject', $verify->identity($key->sign($claims), self::FIXED['jwks'], null, ['ES256'])[0]);
         self::assertSame(1, $fetches);
         $this->clock->advance(31);
-        $this->refused(fn() => $verify->subject($unknown, self::FIXED['jwks'], null, ['ES256']));
+        $this->refused(fn() => $verify->identity($unknown, self::FIXED['jwks'], null, ['ES256'])[0]);
         self::assertSame(2, $fetches);
     }
     public function testGeneratedKeyInPsrMetadata(): void

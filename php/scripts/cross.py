@@ -5,9 +5,9 @@ from pathlib import Path
 import subprocess
 
 @contextmanager
-def harness(command, cwd):
+def harness(command, cwd, stderr=None):
     with subprocess.Popen([*command, "--exit-with-stdin"], cwd=cwd, stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, text=True) as child:
+                          stdout=subprocess.PIPE, stderr=stderr, text=True) as child:
         try:
             line = child.stdout.readline()
             if not line.startswith("Listening on http://127.0.0.1:"):

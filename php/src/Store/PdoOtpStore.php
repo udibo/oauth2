@@ -88,8 +88,7 @@ final readonly class PdoOtpStore implements OtpStoreInterface
     {
         $key = hash('sha256', $id);
         Database::check($this->db);
-        $this->db->beginTransaction();
-        try {
+        return Database::transaction($this->db, function () use ($key): int {
             $update = $this->db->prepare('UPDATE udibo_otp SET attempts = attempts + 1 WHERE id_key = ?');
             $update->execute([$key]);
             $query = $this->db->prepare('SELECT attempts FROM udibo_otp WHERE id_key = ?');
@@ -99,14 +98,8 @@ final readonly class PdoOtpStore implements OtpStoreInterface
                 throw new \RuntimeException('Attempt was not counted');
             }
             $count = $value === false ? 0 : self::integer($value);
-            $this->db->commit();
             return $count;
-        } catch (\Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $error;
-        }
+        });
     }
 
     /** Claim a live code and retire its predecessors without affecting a newer delivery. */
@@ -175,17 +168,9 @@ final readonly class PdoOtpStore implements OtpStoreInterface
         $conflict = $this->driver === 'mysql'
             ? 'ON DUPLICATE KEY UPDATE sequence_no = sequence_no + 1'
             : 'ON CONFLICT(pair_key) DO UPDATE SET sequence_no = udibo_otp_pairs.sequence_no + 1';
-        $this->db->beginTransaction();
-        try {
+        return Database::transaction($this->db, function () use ($pair, $operation, $conflict): mixed {
             $this->db->prepare("INSERT INTO udibo_otp_pairs (pair_key, sequence_no) VALUES (?, 1) $conflict")->execute([$pair]);
-            $result = $operation();
-            $this->db->commit();
-            return $result;
-        } catch (\Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $error;
-        }
+            return $operation();
+        });
     }
 }
