@@ -38,11 +38,9 @@ module Udibo
           @devices.update_last_polled(device_code: code, interval: record.interval + 5)
           reject!("slow_down")
         end
-        unless record.authorized?
-          @devices.update_last_polled(device_code: code, interval: record.interval)
-          reject!("authorization_pending")
-        end
         @devices.update_last_polled(device_code: code, interval: record.interval)
+        reject!("authorization_pending") unless record.authorized?
+
         record
       end
 

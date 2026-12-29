@@ -22,12 +22,8 @@ module Udibo::OAuth2::Identity
   class MemoryTokenFlowStore
     @mutex: Mutex
     @records: Hash[String, result]
+    include _TokenFlowStore
     def initialize: () -> void
-    def save: (result) -> nil
-    def replace_pending: (result) -> nil
-    def get: (String) -> result?
-    def mark_consumed: (String, now_ms: Integer) -> bool
-    def delete_by_subject: (String, String) -> nil
     private
     def snapshot: (result) -> result
     def drop: (String, String) -> void
@@ -60,20 +56,14 @@ module Udibo::OAuth2::Identity
     def invalidate: (email: String, purpose: String) -> bool
     def invalidate_code: (String) -> bool
     private
-    def now_ms: () -> Integer
     def code_hash: (String, String, secret) -> secret
   end
   class MemoryOtpStore
     @mutex: Mutex
     @records: Hash[String, result]
     @keys: Hash[Array[String], String]
+    include _OtpStore
     def initialize: () -> void
-    def create: (result) -> nil
-    def find_active: (String, String) -> result?
-    def record_attempt: (String) -> Integer
-    def consume: (String, now_ms: Integer) -> bool
-    def invalidate_by_id: (String) -> bool
-    def invalidate: (String, String, ?expected: String?) -> bool
     private
     def remove?: (String) -> bool
   end

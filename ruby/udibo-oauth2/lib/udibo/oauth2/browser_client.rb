@@ -86,12 +86,8 @@ module Udibo
       private
 
       def token_kid(token)
-        header = JSON.parse(Crypto.decode(token.partition(".").first), object_class: UniqueMembers,
-                                                                       allow_duplicate_key: false)
-        kid = header["kid"] if header.is_a?(Hash)
+        kid = UniqueMembers.header(token)&.fetch("kid", nil)
         kid if kid.is_a?(String)
-      rescue StandardError
-        nil
       end
 
       def revoke_best_effort
@@ -128,8 +124,7 @@ module Udibo
 
       def verify_id(token, nonce, max_age)
         subject = super
-        @verified = JSON.parse(Crypto.decode(token.split(".").fetch(1)), freeze: true, object_class: UniqueMembers,
-                                                                         allow_duplicate_key: false)
+        @verified = UniqueMembers.object(Crypto.decode(token.split(".").fetch(1)))
         subject
       end
     end
