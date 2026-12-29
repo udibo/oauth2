@@ -38,6 +38,8 @@ export interface RequireAuthProps {
   returnTo?: string;
 }
 
+const isBrowser = (): boolean => typeof window !== "undefined";
+
 /**
  * Render `children` only when authenticated. Otherwise call
  * `login({ returnTo })` once and render `fallback` while the redirect
@@ -53,6 +55,7 @@ export function RequireAuth(props: RequireAuthProps): ReactNode {
 
   useEffect(() => {
     if (isLoading || isAuthenticated || logoutInFlight) return;
+    if (!isBrowser()) return;
     const target = safeReturnTo(
       returnTo ?? `${window.location.pathname}${window.location.search}`,
     );

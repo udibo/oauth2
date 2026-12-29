@@ -44,6 +44,7 @@ import {
   authenticateExpressRequest,
   createProtectMiddleware,
   createRequireMiddleware,
+  createRequireScopeMiddleware,
   type ExpressMiddleware,
   type ExpressRequest,
   type ExpressResponse,
@@ -102,9 +103,11 @@ class ExpressResourceServerClass<
    * ```
    */
   requireScope(requiredScope: string): ExpressMiddleware {
-    return createRequireMiddleware(this, "ExpressResourceServer", {
-      scope: new Scope(requiredScope),
-    });
+    return createRequireScopeMiddleware(
+      this,
+      "ExpressResourceServer",
+      new Scope(requiredScope),
+    );
   }
 
   /**

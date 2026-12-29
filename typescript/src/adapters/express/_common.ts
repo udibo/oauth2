@@ -314,6 +314,21 @@ export function createProtectMiddleware<App extends OAuth2Types>(
 
 /**
  * Builds an Express middleware that asserts the **already-authenticated**
+ * request carries `requiredScope`, without re-validating the token.
+ * `adapterName` names the class in the "context missing" developer error.
+ */
+export function createRequireScopeMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
+  adapterName: string,
+  requiredScope: Scope,
+): ExpressMiddleware {
+  return assertingMiddleware(server, adapterName, ({ scope }) =>
+    server.assertScope(scope, requiredScope),
+  );
+}
+
+/**
+ * Builds an Express middleware that asserts the **already-authenticated**
  * request satisfies `conditions`, without re-validating the token.
  */
 export function createRequireMiddleware<App extends OAuth2Types>(

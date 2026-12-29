@@ -67,6 +67,30 @@ export function createProtectMiddleware<App extends OAuth2Types>(
 
 /**
  * Builds a Hono middleware that asserts the **already-authenticated** request
+ * (whose context a prior adapter or BFF `protect` set) carries
+ * `requiredScope`, without re-validating the token. Shared by both adapter
+ * classes' `requireScope` so the check and error stay identical to `protect`'s
+ * scope enforcement. `adapterName` names the class in the "context missing"
+ * developer error.
+ */
+export function createRequireScopeMiddleware<App extends OAuth2Types>(
+  server: ResourceServer<App>,
+  adapterName: string,
+  requiredScope: Scope,
+): MiddlewareHandler {
+  return async (c, next) => {
+    const { scope } = readContext<App>(c, adapterName);
+    try {
+      server.assertScope(scope, requiredScope);
+    } catch (error) {
+      return respondInContext(c, server.handleAuthError(error));
+    }
+    await next();
+  };
+}
+
+/**
+ * Builds a Hono middleware that asserts the **already-authenticated** request
  * (whose context a prior `protect` set) satisfies `conditions`, without
  * re-validating the token. Shared by both adapter classes' `require` so the
  * checks and errors stay identical to {@link ResourceServer.assertAuthorized}.
