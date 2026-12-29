@@ -1658,6 +1658,15 @@ const FAULT_KEYS = [
   "before",
 ];
 
+/** Whether `body` is exactly one integer `set_ms` or positive `advance_ms`. */
+function isClockMove(body: ClockBody): boolean {
+  return (
+    Object.keys(body ?? {}).length === 1 &&
+    (Number.isInteger(body.set_ms) ||
+      (Number.isInteger(body.advance_ms) && body.advance_ms! > 0))
+  );
+}
+
 /**
  * Refuses a fault at a point the harness does not wrap, an unknown fault
  * field, a `before` call to an op it does not serve and a `before` clock step
@@ -1693,16 +1702,8 @@ function faultProblem(faults: unknown): string | undefined {
         const bad = argProblem(step.call, step.args ?? {});
         if (bad) return `fault ${point}: ${bad}`;
       }
-      if (step.clock !== undefined) {
-        const keys = Object.keys(step.clock);
-        const ok =
-          keys.length === 1 &&
-          (Number.isInteger(step.clock.set_ms) ||
-            (Number.isInteger(step.clock.advance_ms) &&
-              step.clock.advance_ms! > 0));
-        if (!ok)
-          return `fault ${point}: a before clock step needs exactly one of set_ms or a positive advance_ms`;
-      }
+      if (step.clock !== undefined && !isClockMove(step.clock))
+        return `fault ${point}: a before clock step needs exactly one of set_ms or a positive advance_ms`;
     }
   }
   return undefined;
@@ -1793,17 +1794,9 @@ class Harness {
   }
 
   moveClock(body: ClockBody): string | undefined {
-    const keys = Object.keys(body ?? {});
-    if (keys.length === 1 && Number.isInteger(body.set_ms)) {
-      this.clock.set(body.set_ms!);
-      return undefined;
-    }
-    if (
-      keys.length === 1 &&
-      Number.isInteger(body.advance_ms) &&
-      body.advance_ms! > 0
-    ) {
-      this.clock.advance(body.advance_ms!);
+    if (isClockMove(body)) {
+      if (body.set_ms !== undefined) this.clock.set(body.set_ms);
+      else this.clock.advance(body.advance_ms!);
       return undefined;
     }
     return "the body is { set_ms } or { advance_ms } in epoch milliseconds";

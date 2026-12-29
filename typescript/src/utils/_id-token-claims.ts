@@ -7,7 +7,7 @@
 
 import { isJwtExpired } from "./_expiry.ts";
 import { timingSafeEqualString } from "./crypto.ts";
-import { sanitizeProviderText } from "./text.ts";
+import { quoteProviderValue as quote } from "./text.ts";
 
 /** What {@link idTokenClaimsProblem} checks the claims against. */
 export interface IdTokenClaimsRules {
@@ -37,13 +37,6 @@ export interface IdTokenClaimsProblem {
   code: "invalid" | "nonce_mismatch";
   message: string;
 }
-
-const quote = (value: unknown): string =>
-  sanitizeProviderText(
-    typeof value === "string"
-      ? value
-      : (JSON.stringify(value) ?? String(value)),
-  );
 
 /**
  * Applies OpenID Connect Core 1.0 §3.1.3.7 in order: `iss`, `aud`, `azp`

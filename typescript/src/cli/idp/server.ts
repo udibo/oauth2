@@ -81,7 +81,6 @@ import {
   htmlResponse,
   loginPage,
   messagePage,
-  PAGE_SECURITY_HEADERS,
   statusPage,
 } from "./pages.ts";
 
@@ -434,17 +433,9 @@ function redirect(location: string, headers: HeadersInit = {}): Response {
   });
 }
 
-function withSecurityHeaders(response: Response): Response {
+function withNosniff(response: Response): Response {
   const secured = new Response(response.body, response);
   secured.headers.set("x-content-type-options", "nosniff");
-  if (
-    secured.headers.get("content-type")?.startsWith("text/html") &&
-    !secured.headers.has("content-security-policy")
-  ) {
-    for (const [name, value] of Object.entries(PAGE_SECURITY_HEADERS)) {
-      secured.headers.set(name, value);
-    }
-  }
   return secured;
 }
 
@@ -830,21 +821,20 @@ async function handleEndSession(
   }
   if (response.status !== 204) return response;
 
-  const headers = new Headers(response.headers);
-  headers.set("content-type", "text/html; charset=utf-8");
-  headers.set("cache-control", "no-store");
   return requested
-    ? new Response(
+    ? htmlResponse(
         messagePage(
           "Invalid logout request",
           "The session was dropped, but post_logout_redirect_uri must exactly match a redirect URI or post-logout redirect URI registered by the client the request names by client_id or by a valid id_token_hint.",
         ),
-        { status: 400, headers },
+        400,
+        response.headers,
       )
-    : new Response(messagePage("Signed out", "The session was dropped."), {
-        status: 200,
-        headers,
-      });
+    : htmlResponse(
+        messagePage("Signed out", "The session was dropped."),
+        200,
+        response.headers,
+      );
 }
 
 async function readJsonBody(
@@ -1104,7 +1094,7 @@ export async function startDevIdentityProvider(
   const corsOrigins = corsOriginsOf(config);
 
   const handler = async (request: Request): Promise<Response> =>
-    withSecurityHeaders(await answer(request));
+    withNosniff(await answer(request));
 
   const answer = async (request: Request): Promise<Response> => {
     const host = request.headers.get("host")?.toLowerCase();
@@ -1239,7 +1229,7 @@ export async function startDevIdentityProvider(
       } catch {
         await sendFetchResponse(
           res,
-          withSecurityHeaders(jsonError(400, "invalid request")),
+          withNosniff(jsonError(400, "invalid request")),
         );
         return;
       }

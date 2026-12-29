@@ -23,13 +23,12 @@ import type {
   BaseClassNames,
 } from "./types.ts";
 import {
-  AccountActionError,
   ActionForm,
   formatAccountDate,
   useAccountAction,
   useFocusAfterRemoval,
 } from "./account-internal.tsx";
-import { combineClassNames } from "./internal.tsx";
+import { combineClassNames, ErrorSummary } from "./internal.tsx";
 
 /** One API key, as {@link ApiKeys} renders it. Never carries the secret. */
 export interface ApiKeyItem {
@@ -424,10 +423,7 @@ export function ApiKeys(props: ApiKeysProps): ReactNode {
       data-oauth2-api-keys=""
       className={combineClassNames(className, classNames?.root)}
     >
-      <AccountActionError
-        error={runner.error}
-        className={classNames?.errorSummary}
-      />
+      <ErrorSummary error={runner.error} className={classNames?.errorSummary} />
       {secret ? (
         <div
           ref={secretRef}

@@ -162,10 +162,9 @@ export async function verifyPassword(
   iterations: number = DEFAULT_PBKDF2_ITERATIONS,
 ): Promise<boolean> {
   const computedHash = await hashPassword(password, salt, iterations);
-  // Both are fixed-width hex digests, so length carries no secret.
-  if (computedHash.length !== hash.length) return false;
   const computedBytes = encoder.encode(computedHash);
   const expectedBytes = encoder.encode(hash);
+  // Both are fixed-width hex digests, so length carries no secret.
   if (computedBytes.byteLength !== expectedBytes.byteLength) return false;
   return await passwordDigestsEqual(computedBytes, expectedBytes);
 }

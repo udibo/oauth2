@@ -49,12 +49,7 @@ app.post("/", async (c) => {
   const decision = String(form.get("decision") ?? "");
 
   const userId = readSessionUserId(c);
-  if (!userId) {
-    return c.redirect(
-      `/login?return_to=${encodeURIComponent(`/device?user_code=${userCode}`)}`,
-    );
-  }
-  const user = await userService.get(userId);
+  const user = userId ? await userService.get(userId) : undefined;
   if (!user) {
     return c.redirect(
       `/login?return_to=${encodeURIComponent(`/device?user_code=${userCode}`)}`,

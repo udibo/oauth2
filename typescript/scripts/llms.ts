@@ -8,8 +8,8 @@
  * - `pnpm llms:generate` regenerates `llms-full.txt` from the pages `llms.txt`
  *   lists, in index order.
  * - `pnpm llms:check` (part of `pnpm check`) fails when a docs, example, or
- *   template page is not linked from `llms.txt`, when any link in `llms.txt`
- *   or `README.md` does not resolve, or when `llms-full.txt` is stale.
+ *   template page is not linked from `llms.txt` or when `llms-full.txt` is
+ *   stale; `pnpm doc:links` checks that links resolve.
  *
  * The generation is deterministic: page order is the order of links in the
  * `## Docs` section of `llms.txt`, and nothing else varies.
@@ -17,7 +17,7 @@
  * @module
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./_main.ts";
 
@@ -114,7 +114,7 @@ export function render(root: string, index: string): string {
   return parts.join("\n\n---\n\n") + "\n";
 }
 
-/** Lists what is wrong with the index, its links, and the generated corpus. */
+/** Lists what is wrong with the index and the generated corpus. */
 export function findProblems(root: string): string[] {
   const failures: string[] = [];
   const index = readFileSync(resolve(root, INDEX), "utf8");
@@ -122,16 +122,6 @@ export function findProblems(root: string): string[] {
   const indexed = new Set(localLinks(index).map(stripAnchor));
   for (const file of corpusFiles(root)) {
     if (!indexed.has(file)) failures.push(`not linked from ${INDEX}: ${file}`);
-  }
-
-  for (const source of [INDEX, "README.md"]) {
-    const markdown = readFileSync(resolve(root, source), "utf8");
-    for (const target of localLinks(markdown)) {
-      const path = stripAnchor(target);
-      if (path && !existsSync(resolve(root, dirname(source), path))) {
-        failures.push(`dead link in ${source}: ${target}`);
-      }
-    }
   }
 
   const expected = render(root, index);

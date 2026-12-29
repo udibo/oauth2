@@ -18,6 +18,7 @@
 
 import { Hono } from "hono";
 
+import { escapeHtml } from "../html.ts";
 import { identity } from "../oauth2/identity.ts";
 import { readSessionUserId } from "../sessions.ts";
 
@@ -87,9 +88,5 @@ function outcomePage(
 <title>${title}</title>
 <h1>${title}</h1>
 <p>${detail}</p>
-<p><a href="${escapeAttribute(signIn)}">Sign in</a></p>`;
-}
-
-function escapeAttribute(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+<p><a href="${escapeHtml(signIn)}">Sign in</a></p>`;
 }

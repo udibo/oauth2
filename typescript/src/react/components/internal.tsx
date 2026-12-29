@@ -76,6 +76,7 @@ export function AuthFormShell<V extends AuthFormValues>(props: {
             >
               <ErrorSummary
                 error={form.formError}
+                className={classNames.errorSummary}
                 focusTrigger={form.submitCount}
               />
               {children}
@@ -87,7 +88,7 @@ export function AuthFormShell<V extends AuthFormValues>(props: {
   );
 }
 
-function ignoreActivation(event: MouseEvent<HTMLButtonElement>): void {
+export function ignoreActivation(event: MouseEvent<HTMLButtonElement>): void {
   event.preventDefault();
 }
 
@@ -172,10 +173,10 @@ export function TextField(props: {
 
 export function ErrorSummary(props: {
   error: string | null;
+  className?: string;
   focusTrigger?: number;
 }): ReactNode {
-  const { error, focusTrigger } = props;
-  const classNames = useAuthFormClassNames();
+  const { error, className, focusTrigger } = props;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error) ref.current?.focus();
@@ -186,7 +187,7 @@ export function ErrorSummary(props: {
       ref={ref}
       tabIndex={-1}
       data-oauth2-error-summary=""
-      className={classNames.errorSummary}
+      className={className}
     >
       <span role="alert" data-oauth2-error-summary-message="">
         {error}

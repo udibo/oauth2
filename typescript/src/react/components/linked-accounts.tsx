@@ -16,13 +16,12 @@ import type {
   SocialProvider,
 } from "./types.ts";
 import {
-  AccountActionError,
   ActionForm,
   formatAccountDate,
   useAccountAction,
   useFocusAfterRemoval,
 } from "./account-internal.tsx";
-import { combineClassNames } from "./internal.tsx";
+import { combineClassNames, ErrorSummary } from "./internal.tsx";
 
 /** One linked account, as {@link LinkedAccounts} renders it. */
 export interface LinkedAccount {
@@ -288,10 +287,7 @@ export function LinkedAccounts(props: LinkedAccountsProps): ReactNode {
       data-oauth2-linked-accounts=""
       className={combineClassNames(className, classNames?.root)}
     >
-      <AccountActionError
-        error={runner.error}
-        className={classNames?.errorSummary}
-      />
+      <ErrorSummary error={runner.error} className={classNames?.errorSummary} />
       {accounts.length === 0 ? (
         <p data-oauth2-empty="" className={classNames?.empty}>
           {labels?.empty ?? "No accounts connected yet."}

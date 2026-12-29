@@ -9,8 +9,9 @@ import { type Clock, systemClock } from "../utils/clock.ts";
 import type { Client } from "../models/client.ts";
 import { InvalidDpopProofError, UseDpopNonceError } from "../errors.ts";
 import { jwkThumbprint } from "../utils/_jwk-thumbprint.ts";
-import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
+import { base64urlDecode } from "../utils/crypto.ts";
 import { isCanonicalCompactJws } from "../utils/_encoding.ts";
+import { sha256Base64Url } from "../utils/_sha256.ts";
 
 /** The only proof signing algorithm this package accepts. */
 export const DPOP_SIGNING_ALGORITHMS: readonly ["ES256"] = ["ES256"] as const;
@@ -227,15 +228,7 @@ export async function verifyDpopProof(
   await assertSigned(jwk, `${headerPart}.${payloadPart}`, signaturePart);
   assertClaims(payload, target, options);
   if (target.accessToken !== undefined) {
-    const ath = base64urlEncode(
-      new Uint8Array(
-        await crypto.subtle.digest(
-          "SHA-256",
-          encoder.encode(target.accessToken),
-        ),
-      ),
-    );
-    if (payload.ath !== ath) {
+    if (payload.ath !== (await sha256Base64Url(target.accessToken))) {
       throw new InvalidDpopProofError("DPoP proof ath does not match");
     }
   }

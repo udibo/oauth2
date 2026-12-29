@@ -2982,20 +2982,13 @@ function metadataToEndpoints(
   meta: AuthorizationServerMetadata,
 ): Partial<AuthorizationServerEndpoints> {
   const out: Partial<AuthorizationServerEndpoints> = {};
-  if (meta.authorization_endpoint) {
-    out.authorization = meta.authorization_endpoint;
+  const fields = Object.entries(ENDPOINT_METADATA_FIELDS) as [
+    keyof AuthorizationServerEndpoints,
+    (typeof ENDPOINT_METADATA_FIELDS)[keyof AuthorizationServerEndpoints],
+  ][];
+  for (const [endpoint, field] of fields) {
+    if (meta[field]) out[endpoint] = meta[field];
   }
-  if (meta.token_endpoint) out.token = meta.token_endpoint;
-  if (meta.revocation_endpoint) out.revocation = meta.revocation_endpoint;
-  if (meta.introspection_endpoint) {
-    out.introspection = meta.introspection_endpoint;
-  }
-  if (meta.device_authorization_endpoint) {
-    out.deviceAuthorization = meta.device_authorization_endpoint;
-  }
-  if (meta.userinfo_endpoint) out.userInfo = meta.userinfo_endpoint;
-  if (meta.end_session_endpoint) out.endSession = meta.end_session_endpoint;
-  if (meta.jwks_uri) out.jwks = meta.jwks_uri;
   return out;
 }
 

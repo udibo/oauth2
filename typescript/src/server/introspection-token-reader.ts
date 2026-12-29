@@ -28,7 +28,7 @@ import {
 import { actorFromClaims } from "./_actor.ts";
 import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
-import { encodeBase64Url } from "../utils/_encoding.ts";
+import { sha256Base64Url } from "../utils/_sha256.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import {
   defaultFetch,
@@ -148,14 +148,6 @@ interface CachedAnswer {
   storedMono: number;
   storedWall: number;
   expiresAt: number;
-}
-
-async function tokenDigest(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(token),
-  );
-  return encodeBase64Url(new Uint8Array(digest));
 }
 
 /**
@@ -334,7 +326,7 @@ export class IntrospectionTokenReader<
   }
 
   async #introspectCached(accessToken: string): Promise<IntrospectionResponse> {
-    const key = await tokenDigest(accessToken);
+    const key = await sha256Base64Url(accessToken);
     const startedMono = performance.now();
     const startedWall = this.#clock.now();
     const cached = this.#cache.get(key);

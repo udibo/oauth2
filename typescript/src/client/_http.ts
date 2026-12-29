@@ -518,7 +518,7 @@ function errorFromBody(
   );
 }
 
-function safeParse(text: string): unknown {
+export function safeParse(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -530,13 +530,13 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function describeJsonValue(value: unknown): string {
+export function describeJsonValue(value: unknown): string {
   if (value === null) return "JSON null";
   if (Array.isArray(value)) return "a JSON array";
   return `a JSON ${typeof value}`;
 }
 
-function describeMediaType(res: Response): string {
+export function describeMediaType(res: Response): string {
   const contentType = sanitizeProviderText(
     res.headers.get("content-type")?.split(";")[0] ?? "",
   );

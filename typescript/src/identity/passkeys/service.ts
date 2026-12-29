@@ -1118,12 +1118,7 @@ function keyMatchesItsAlgorithm(
     case "ES256":
       return keyType === 2 && curveOrPublic === 1;
     case "RS256":
-      return (
-        keyType === 3 &&
-        curveOrPublic instanceof Uint8Array &&
-        bitLength(curveOrPublic) >= RSA_MIN_BITS &&
-        bitLength(curveOrPublic) <= RSA_MAX_BITS
-      );
+      return keyType === 3 && rsaModulusAllowed(curveOrPublic);
     case "ML-DSA-44":
     case "ML-DSA-65":
     case "ML-DSA-87":
@@ -1144,23 +1139,31 @@ function bitLength(bytes: Uint8Array): number {
   return (bytes.length - start - 1) * 8 + (32 - Math.clz32(bytes[start]!));
 }
 
-function rsaKeySizeAllowed(publicKey: Uint8Array): boolean {
-  let key: Map<number, unknown>;
-  try {
-    key = decodeCredentialPublicKey(new Uint8Array(publicKey)) as Map<
-      number,
-      unknown
-    >;
-  } catch {
-    return true;
-  }
-  if (key.get(COSE_KEY_TYPE) !== 3) return true;
-  const modulus = key.get(COSE_KEY_CURVE_OR_PUBLIC);
+function rsaModulusAllowed(modulus: unknown): boolean {
   return (
     modulus instanceof Uint8Array &&
     bitLength(modulus) >= RSA_MIN_BITS &&
     bitLength(modulus) <= RSA_MAX_BITS
   );
+}
+
+function decodeStoredKey(
+  publicKey: Uint8Array,
+): Map<number, unknown> | undefined {
+  try {
+    return decodeCredentialPublicKey(new Uint8Array(publicKey)) as Map<
+      number,
+      unknown
+    >;
+  } catch {
+    return undefined;
+  }
+}
+
+function rsaKeySizeAllowed(publicKey: Uint8Array): boolean {
+  const key = decodeStoredKey(publicKey);
+  if (key?.get(COSE_KEY_TYPE) !== 3) return true;
+  return rsaModulusAllowed(key.get(COSE_KEY_CURVE_OR_PUBLIC));
 }
 
 function crossOriginAllowed(
@@ -1302,16 +1305,7 @@ function signatureEncodingAllowed(
   response: PasskeyAuthenticationResponse,
   publicKey: Uint8Array,
 ): boolean {
-  let key: Map<number, unknown>;
-  try {
-    key = decodeCredentialPublicKey(new Uint8Array(publicKey)) as Map<
-      number,
-      unknown
-    >;
-  } catch {
-    return true;
-  }
-  if (key.get(COSE_KEY_TYPE) !== 2) return true;
+  if (decodeStoredKey(publicKey)?.get(COSE_KEY_TYPE) !== 2) return true;
   const encoded = response?.response?.signature;
   if (typeof encoded !== "string") return false;
   let der: Uint8Array;

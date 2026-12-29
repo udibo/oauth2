@@ -44,7 +44,6 @@ import {
   authenticateHonoRequest,
   createProtectMiddleware,
   createRequireMiddleware,
-  createRequireScopeMiddleware,
   readContext,
 } from "./_common.ts";
 
@@ -94,11 +93,9 @@ class HonoResourceServerClass<
    * ```
    */
   requireScope(requiredScope: string): MiddlewareHandler {
-    return createRequireScopeMiddleware(
-      this,
-      "HonoResourceServer",
-      new Scope(requiredScope),
-    );
+    return createRequireMiddleware(this, "HonoResourceServer", {
+      scope: new Scope(requiredScope),
+    });
   }
 
   /**
