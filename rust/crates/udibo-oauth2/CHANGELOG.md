@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.13.0...udibo-oauth2-v0.14.0) - 2026-12-29
+
+### Fixed
+
+- [**breaking**] wrap the complete device verification link ([#1924](https://github.com/udibo/oauth2/pull/1924))
+- [**breaking**] keep server error messages private when expose is set ([#1923](https://github.com/udibo/oauth2/pull/1923))
+- *(server)* refresh the bundled Public Suffix List ([#1920](https://github.com/udibo/oauth2/pull/1920))
+- [**breaking**] check the callback issuer and token type in clients with fixed endpoints ([#1922](https://github.com/udibo/oauth2/pull/1922))
+
 ## [0.12.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.11.3...udibo-oauth2-v0.12.0) - 2026-12-27
 
 ### Added
