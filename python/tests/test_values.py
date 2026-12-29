@@ -471,3 +471,24 @@ def test_scope_operators_and_equality() -> None:
     assert a != ["read", "write"]
     with pytest.raises(TypeError):
         oauth2.Scope.from_tokens("read")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        oauth2.ServerError("pool exhausted", expose=True),
+        oauth2.OAuth2Error("pool exhausted", code="temporarily_unavailable", expose=True),
+        oauth2.OAuth2Error("pool exhausted", code="invalid_request", status=502, expose=True),
+    ],
+)
+def test_a_server_error_never_sends_its_message(error: oauth2.OAuth2Error) -> None:
+    default = oauth2.OAuth2Error(status=error.status).detail
+    assert not error.expose
+    assert error.message == "pool exhausted"
+    assert error.to_oauth2_dict()["error_description"] == default
+    assert error.to_dict()["detail"] == default
+
+
+def test_a_server_error_sends_a_detail_written_for_the_client() -> None:
+    error = oauth2.ServerError("pool exhausted", detail="Try again later.")
+    assert error.to_oauth2_dict()["error_description"] == "Try again later."

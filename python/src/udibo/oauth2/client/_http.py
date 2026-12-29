@@ -183,6 +183,11 @@ def assert_token_response(body: dict[str, object], what: str) -> None:
     The caller verifies any ``id_token``.
     """
     assert_field(body, "access_token", what)
+    kind = body.get("token_type")
+    if "token_type" in body and (
+        not isinstance(kind, str) or not kind.isascii() or kind.lower() not in ("bearer", "dpop")
+    ):
+        raise upstream(ServerError(f'the {what} returned an invalid "token_type"'))
     refresh = body.get("refresh_token")
     expires_in = body.get("expires_in")
     for field, invalid in (

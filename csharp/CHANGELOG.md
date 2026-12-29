@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.1
+
+- fix(server): refresh the bundled Public Suffix List (#1920)
+
 ## 0.7.0
 
 - feat(identity): stage Argon2id and PBKDF2 password migration in C# (#1894)
