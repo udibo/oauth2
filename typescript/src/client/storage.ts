@@ -36,7 +36,7 @@ export interface TokenBundle {
   scope?: string;
   /** `DPoP` when the token is bound to the client's DPoP key, else `Bearer`. */
   tokenType: "Bearer" | "DPoP";
-  /** Optional OIDC ID token string (not verified by the client). */
+  /** Optional OIDC ID token string, verified when the token response was accepted. */
   idToken?: Secret;
 }
 

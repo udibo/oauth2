@@ -38,7 +38,7 @@ app.get("/me", (c) => {
   const { client, user, scope } = resourceServer.getContext(c);
   return c.json({
     message: "Any valid token.",
-    sub: (user as { id: string } | undefined)?.id,
+    sub: user?.id,
     client: client.id,
     scope: scope?.toString(),
   });
@@ -49,7 +49,7 @@ app.get("/write", (c) => {
   const { user, scope } = resourceServer.getContext(c);
   return c.json({
     message: "Required scope: write.",
-    sub: (user as { id: string } | undefined)?.id,
+    sub: user?.id,
     scope: scope?.toString(),
   });
 });
@@ -59,7 +59,7 @@ app.get("/admin", (c) => {
   const { user, scope } = resourceServer.getContext(c);
   return c.json({
     message: "Required scope: admin.",
-    sub: (user as { id: string } | undefined)?.id,
+    sub: user?.id,
     scope: scope?.toString(),
   });
 });

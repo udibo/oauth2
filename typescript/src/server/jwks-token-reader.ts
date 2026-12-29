@@ -524,8 +524,8 @@ export class JwksTokenReader<
    * the required token-identifier claim, 30
    * seconds of clock skew, a 10-minute cache with a 30-second minimum
    * between fetches, cached keys dropped after 24 hours of failed refreshes,
-   * a 5-second request deadline, a 256 KiB response cap,
-   * {@linkcode Scope}, and the global `fetch`.
+   * a 5-second request deadline, a 256 KiB response cap, and
+   * the global `fetch`.
    *
    * @throws {TypeError} If `issuer` is not an absolute URL, `audience` is
    *   empty, or `algorithms` names an algorithm this package cannot verify
@@ -626,11 +626,9 @@ export class JwksTokenReader<
     const claims = parsed.payload as unknown as JwtAccessTokenClaims;
     if (!this.#validClaims(claims)) return undefined;
 
-    const actor = actorFromClaims(claims as Record<string, unknown>);
+    const actor = actorFromClaims(claims);
     if (actor === null) return undefined;
-    const confirmation = confirmationFromClaims(
-      claims as Record<string, unknown>,
-    );
+    const confirmation = confirmationFromClaims(claims);
     if (confirmation === null) return undefined;
 
     const [client, user] = await Promise.all([
@@ -644,8 +642,8 @@ export class JwksTokenReader<
       accessTokenExpiresAt: new Date(claims.exp * 1000),
       client,
       user,
-      scope: scopeText ? (new Scope(scopeText) as Scope) : undefined,
-      claims: claims as Record<string, unknown>,
+      scope: scopeText ? new Scope(scopeText) : undefined,
+      claims: claims,
       ...(actor ? { actor } : {}),
       ...(confirmation ? { confirmation } : {}),
     };
@@ -870,12 +868,7 @@ export class JwksTokenReader<
         lastError = error;
       }
     }
-    throw (
-      transientError ??
-      documentError ??
-      lastError ??
-      new ServerError("discovery failed")
-    );
+    throw transientError ?? documentError ?? lastError;
   }
 
   #acceptsJwksUri(jwksUri: string): boolean {

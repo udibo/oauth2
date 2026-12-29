@@ -272,18 +272,6 @@ export interface IdTokenClaimsInput {
 }
 
 /**
- * Renders a value a provider chose for an error message: a string as is, any
- * other value as JSON, then {@link sanitizeProviderText}-bounded.
- */
-export function quoteProviderValue(value: unknown): string {
-  return sanitizeProviderText(
-    typeof value === "string"
-      ? value
-      : (JSON.stringify(value) ?? String(value)),
-  );
-}
-
-/**
  * Enforces the shared ID token claim checks ({@link idTokenClaimsProblem}).
  * Callers verify the signature (or establish the token's provenance)
  * themselves before calling this.

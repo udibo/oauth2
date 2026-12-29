@@ -910,17 +910,11 @@ export const ResourceServer: ResourceServerConstructor = ResourceServerClass;
 export type ResourceServer<App extends OAuth2Types> = ResourceServerClass<App>;
 
 function describeOrganization(requirement: OrganizationRequirement): string {
-  if (requirement?.kind === "any") return "an active organization";
-  const organization =
-    requirement?.kind === "is" ? requirement.organization : undefined;
-  switch (organization?.kind) {
-    case "id":
-      return String(organization.id);
-    case "slug":
-      return `slug ${String(organization.slug)}`;
-    default:
-      return "a named organization";
-  }
+  if (requirement.kind === "any") return "an active organization";
+  const { organization } = requirement;
+  return organization.kind === "id"
+    ? organization.id
+    : `slug ${organization.slug}`;
 }
 
 export {

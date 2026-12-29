@@ -101,8 +101,7 @@ const MAX_SAME_ORIGIN_REDIRECTS = 10;
  * followed: these requests carry client credentials, an authorization code, a
  * refresh token, or a bearer token, and replaying any of them at whatever host
  * the response names would hand the secret to that host. Discovery passes
- * `"follow"` — it sends no credential, and the mix-up it could otherwise
- * enable is closed by validating the `issuer` the document reports.
+ * `"same-origin"`, which refuses a redirect to any other origin.
  *
  * @param fetchImpl The client's resolved `fetch`.
  * @param url Where to send it.

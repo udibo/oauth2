@@ -44,7 +44,7 @@ export interface AuthorizationCodeService<App extends OAuth2Types> {
   ) => Promise<AuthorizationCode<App>>;
 
   /**
-   * Revokes an authorization code, accepting the record or its raw string.
+   * Revokes an authorization code by its raw string.
    *
    * **Implementations must compare and delete atomically**: resolve `true`
    * only for the call that removed a live code, and `false` for every other

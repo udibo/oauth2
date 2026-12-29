@@ -22,14 +22,9 @@
  * installs — are tolerated. Everything else — an unresolvable path, a renamed
  * export, a wrong argument, a property that is not on the type — fails.
  *
- * An undeclared binding is the exception that used to swallow the rest: a free
- * `server` makes `server.authenticate(c)` an error type, so the call it
- * demonstrates is never checked at all, which is how an `@example` calling a
- * `Request` parameter with a Hono context shipped past a green gate. An example
- * therefore binds what it uses — `declare const server: ResourceServer<…>` —
- * and a free identifier fails. {@link UNDECLARED_BINDING_BASELINE} carries the
- * files whose examples predate the rule; the list only shrinks, and an entry
- * that has stopped being needed fails too.
+ * An example binds what it uses (`declare const server: ResourceServer<…>`),
+ * because every call on an undeclared binding goes unchecked. A free identifier
+ * fails outside {@link UNDECLARED_BINDING_BASELINE}.
  *
  * Blocks that are deliberately not checkable — interface shapes quoted for
  * reading, single option lines, pseudo-code over an app's own modules — opt out

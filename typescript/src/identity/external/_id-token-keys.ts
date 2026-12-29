@@ -19,8 +19,6 @@ import { ExternalAuthError } from "./errors.ts";
 
 export {
   accessTokenHash,
-  DEFAULT_ID_TOKEN_ALGORITHMS,
-  ID_TOKEN_JWKS_TTL_MS,
   MAX_JWKS_KEYS,
   UNKNOWN_KID_REFETCH_INTERVAL_MS,
 } from "../../utils/_id-token-keys.ts";
@@ -41,15 +39,12 @@ export interface ProviderKeySetOptions {
   requireKid?: boolean;
 }
 
-/** Verifies compact ID tokens against one provider's JWKS. */
-export type ProviderKeySet = IdTokenKeySet;
-
 /**
  * A provider's JWKS through the shared key set, throwing
  * {@link ExternalAuthError} `provider_error` for every refusal and
  * `configuration` for an algorithm this package cannot verify.
  */
-export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
+export function providerKeySet(options: ProviderKeySetOptions): IdTokenKeySet {
   const { provider } = options;
   const unsupported = unsupportedIdTokenAlgorithms(options.algorithms ?? []);
   if (unsupported.length > 0) {

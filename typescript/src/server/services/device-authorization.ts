@@ -166,7 +166,7 @@ export interface DeviceAuthorizationService<App extends OAuth2Types> {
    * @param user The user who approved the request
    * @param scope Optional scope (may be narrower than originally requested).
    * The grant still passes the stored scope through
-   * `TokenStore.acceptedScope` for this user when the device
+   * `TokenPolicy.acceptedScope` for this user when the device
    * redeems the code.
    */
   approve: (

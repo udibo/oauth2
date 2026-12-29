@@ -84,9 +84,4 @@ export class EventBus {
       }
     }
   }
-
-  /** Removes all subscribers. */
-  clear(): void {
-    this.#listeners.clear();
-  }
 }

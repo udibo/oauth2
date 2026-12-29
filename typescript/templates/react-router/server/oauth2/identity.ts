@@ -1,7 +1,7 @@
 /**
  * Own-auth identity flows: sign-up, sign-in, password reset, and email
  * verification via the library's `IdentityService`. The app's `/login` and
- * `/signup` pages post to the routes `main.ts` mounts over this service.
+ * `/signup` pages post to the routes `auth.ts` mounts over this service.
  *
  * The user store adapts the same `MemoryUserService` the authorization server
  * authenticates against, so credentials live in exactly one place. The email

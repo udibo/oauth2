@@ -16,10 +16,9 @@
  *     is already minted, so we *resume* it directly.
  *
  * The "resume vs. start" decision is general to the own-auth + BFF topology, not
- * to this app — so it lives on the BFF as `bff.loginContinuation(returnTo)`
- * (CP-02 of `docs/plans/shipped/oauth2-best-in-class.md`). The BFF already knows its
- * authorize endpoint (from the client config) and its login path, so the app
- * never restates those strings.
+ * to this app — so it lives on the BFF as `bff.loginContinuation(returnTo)`.
+ * The BFF already knows its authorize endpoint (from the client config) and its
+ * login path, so the app never restates those strings.
  *
  * Sign-up runs through `identity.signUp` (`oauth2/identity.ts`), which hashes
  * the password, enforces the password policy, and — when an email is provided —

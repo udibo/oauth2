@@ -219,8 +219,9 @@ export interface IdentityUserStore<U extends IdentityUser> {
    */
   getLegacyCredential: (userId: string) => Promise<string | null>;
   /**
-   * Drop the user's imported foreign hash once it is superseded — after a
-   * successful upgrade-on-login and after {@link IdentityService.resetPassword}.
+   * Drop the user's imported foreign hash after a successful upgrade-on-login.
+   * A password reset does not call this:
+   * {@link IdentityUserStore.resetCredential} must drop the hash itself.
    * A lingering foreign hash keeps the old imported password alive as a
    * fallback — ignored while a native credential exists, but it would come
    * back to life if the native credential is ever removed. Called at most
@@ -279,8 +280,7 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * credential yet — reads the imported hash via
    * {@link IdentityUserStore.getLegacyCredential} and verifies it with the first
    * verifier whose `canVerify` accepts it. On a match it signs the user in.
-   * When the store implements {@link IdentityUserStore.replaceCredential}, it
-   * first rehashes the password into the native format; on success it clears
+   * It first rehashes the password into the native format; on success it clears
    * the imported hash ({@link IdentityUserStore.clearLegacyCredential}) and
    * emits a `password.upgraded` event. If that write reports the credential
    * already replaced, the password must verify against the new credential or

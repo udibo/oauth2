@@ -923,17 +923,17 @@ class State {
   }
 }
 
-/**
- * The harness's in-memory user store, the one every identity scenario runs
- * through. `identity-harness.test.ts` runs the shared user-store contract on
- * it. Every method passes through its `users.<method>` fault point first.
- */
 /** True when a new login or email would reach `user` as a sign-in identifier. */
 const clashes = (user: HarnessUser, login: string, email: string): boolean =>
   [login, email].some(
     (value) => value !== "" && (value === user.login || value === user.email),
   ) || user.login === login;
 
+/**
+ * The harness's in-memory user store, the one every identity scenario runs
+ * through. `identity-harness.test.ts` runs the shared user-store contract on
+ * it. Every method passes through its `users.<method>` fault point first.
+ */
 export class HarnessUsers {
   readonly records: Map<string, UserRecord> = new Map();
   readonly sessions: Map<string, string> = new Map();
@@ -975,8 +975,6 @@ export class HarnessUsers {
       )?.user;
       return found && { ...found };
     };
-    const clone = <T>(value: T): T =>
-      value === undefined ? value : structuredClone(value);
     return {
       create: async (profile, credential) => {
         await hit("users.create");
@@ -988,7 +986,7 @@ export class HarnessUsers {
         const user = { id: `user-${++this.#nextUser}`, login, email };
         users.set(user.id, {
           user,
-          credential: clone(credential),
+          credential: structuredClone(credential),
           legacy: null,
           verified: false,
         });
@@ -1011,12 +1009,12 @@ export class HarnessUsers {
       ),
       getCredential: async (id) => (
         await hit("users.get_credential"),
-        clone(users.get(id)?.credential)
+        structuredClone(users.get(id)?.credential)
       ),
       setCredential: async (id, credential) => {
         await hit("users.set_credential");
         const record = users.get(id);
-        if (record) record.credential = clone(credential);
+        if (record) record.credential = structuredClone(credential);
       },
       resetCredential: async (id, credential) => {
         await hit("users.reset_credential");
@@ -1033,7 +1031,10 @@ export class HarnessUsers {
           this.sessions.delete(key);
           revoked++;
         }
-        Object.assign(record, { credential: clone(credential), legacy: null });
+        Object.assign(record, {
+          credential: structuredClone(credential),
+          legacy: null,
+        });
         return revoked;
       },
       replaceCredential: async (id, expected, credential, binding) => {
@@ -1045,7 +1046,7 @@ export class HarnessUsers {
           if (record.legacy !== binding.legacyCredential) return false;
           record.legacy = null;
         }
-        record.credential = clone(credential);
+        record.credential = structuredClone(credential);
         return true;
       },
       markEmailVerified: async (id, email) => {
@@ -1719,8 +1720,6 @@ class Harness {
   outbox?: Record<string, unknown>[];
   waited?: number;
   befores?: Answer[];
-  /** Set when the harness itself failed mid-call; the call answers 500. */
-  broken?: string;
   /** Requests the transport refused because no fake upstream stands in for their host. */
   unmapped: string[] = [];
   /** Requests the library sent without refusing redirects (`redirect` other than "error" or "manual"). */
@@ -1826,9 +1825,7 @@ class Harness {
       try {
         for (const step of fault.before) {
           if (step.clock) {
-            const refused = this.moveClock(step.clock);
-            if (refused)
-              this.broken = `before clock step at ${point}: ${refused}`;
+            this.moveClock(step.clock);
             continue;
           }
           const answer = await this.invoke(step.call!, step.args ?? {}, true);
@@ -1989,7 +1986,6 @@ class Harness {
           if (bad)
             return [400, { error: "invalid_request", error_description: bad }];
         }
-        this.broken = undefined;
         try {
           let answers: Answer[];
           if (path.endsWith("/parallel")) {
@@ -2001,11 +1997,6 @@ class Harness {
             for (const call of calls)
               answers.push(await this.invoke(call.op, call.args ?? {}, true));
           }
-          if (this.broken)
-            return [
-              500,
-              { error: "harness_failure", error_description: this.broken },
-            ];
           return [200, single ? answers[0] : { answers }];
         } catch (error) {
           if (error instanceof BadArgs)

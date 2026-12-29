@@ -30,7 +30,6 @@ export const SHIPPED_PATHS = [
 
 const UNSHIPPED = [
   /^typescript\/codemods\/.*\.test\.ts$/,
-  /^typescript\/codemods\/build-table\.mjs$/,
   /^typescript\/src\/.*\.test\.tsx?$/,
   /^typescript\/src\/.*\.e2e\.ts$/,
   /^typescript\/src\/(?:.*\/)?_test_/,

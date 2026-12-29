@@ -49,8 +49,6 @@ export interface TokenExchangeInput {
   httpErrorHint: string;
   /** Guidance appended for the OAuth2 error code the provider reported. */
   tokenErrorHint: (code: string | undefined) => string;
-  /** Exchange deadline. Defaults to {@link PROVIDER_REQUEST_TIMEOUT_MS}. */
-  timeoutMs?: number;
 }
 
 /** A token response that cleared every step of {@link runTokenExchange}. */
@@ -85,7 +83,7 @@ export async function runTokenExchange(
       body: input.body,
       redirect: "manual",
       signal: packageDeadlineSignal(
-        AbortSignal.timeout(input.timeoutMs ?? PROVIDER_REQUEST_TIMEOUT_MS),
+        AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
       ),
     });
   } catch (error) {

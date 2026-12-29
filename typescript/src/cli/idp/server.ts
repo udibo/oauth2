@@ -155,13 +155,12 @@ function newSession(userId: string, signedInFor?: string): DevIdpSession {
   };
 }
 
+type DevIdpTypes = { client: Client; user: DevIdpUser };
+
 interface DevIdpState {
-  server: AuthorizationServer<{ client: Client; user: DevIdpUser }>;
+  server: AuthorizationServer<DevIdpTypes>;
   userService: MemoryUserService<DevIdpUser>;
-  clientService: MemoryClientService<{
-    client: Client;
-    user: DevIdpUser;
-  }>;
+  clientService: MemoryClientService<DevIdpTypes>;
   sessions: Map<string, DevIdpSession>;
   consents: Map<string, ConsentDecision>;
   formTokens: Map<string, FormToken>;
@@ -199,16 +198,13 @@ function devIdpTokenGenerator(jwt: {
   signingKeys: SigningKeyProvider;
   issuer: { value: string };
   lifetimeSeconds: number;
-}): TokenGenerator<{ client: Client; user: DevIdpUser }> {
-  const opaque = opaqueTokenGenerator<{
-    client: Client;
-    user: DevIdpUser;
-  }>();
+}): TokenGenerator<DevIdpTypes> {
+  const opaque = opaqueTokenGenerator<DevIdpTypes>();
   return {
     generateAccessToken: (request) => {
       const audience = jwt.audiences.get(request.client.id);
       if (audience === undefined) return opaque.generateAccessToken(request);
-      return jwtTokenGenerator<{ client: Client; user: DevIdpUser }>({
+      return jwtTokenGenerator<DevIdpTypes>({
         signingKeys: jwt.signingKeys,
         issuer: jwt.issuer.value,
         audience,
@@ -279,29 +275,21 @@ async function createState(
   issuer: { value: string },
 ): Promise<DevIdpState> {
   const userService = new MemoryUserService<DevIdpUser>();
-  const clientService = new MemoryClientService<{
-    client: Client;
-    user: DevIdpUser;
-  }>({
+  const clientService = new MemoryClientService<DevIdpTypes>({
     userService,
   });
-  const authorizationCodeService = new MemoryAuthorizationCodeService<{
-    client: Client;
-    user: DevIdpUser;
-  }>({ clientService, userService });
+  const authorizationCodeService =
+    new MemoryAuthorizationCodeService<DevIdpTypes>({
+      clientService,
+      userService,
+    });
   const sessions = new Map<string, DevIdpSession>();
-  const tokenService = new MemoryTokenStore<{
-    client: Client;
-    user: DevIdpUser;
-  }>({
+  const tokenService = new MemoryTokenStore<DevIdpTypes>({
     clientService,
     userService,
     authorizationCodeService,
   });
-  const tokenPolicy = defaultTokenPolicy<{
-    client: Client;
-    user: DevIdpUser;
-  }>({
+  const tokenPolicy = defaultTokenPolicy<DevIdpTypes>({
     accessTokenLifetimeSeconds: config.accessTokenLifetime,
   });
   const issuing = {
@@ -318,7 +306,7 @@ async function createState(
 
   const services = { ...issuing, authorizationCodeService, userService };
   const grants: AuthorizationServerOptions<
-    { client: Client; user: DevIdpUser },
+    DevIdpTypes,
     typeof services
   >["grants"] = {};
   if (config.grants.authorization_code) {
@@ -339,10 +327,7 @@ async function createState(
     });
   }
 
-  const server = new AuthorizationServer<
-    { client: Client; user: DevIdpUser },
-    typeof services
-  >({
+  const server = new AuthorizationServer<DevIdpTypes, typeof services>({
     resolve: () => ({
       services,
       issuer: issuer.value,
@@ -619,7 +604,7 @@ function authenticateUserFor(
   config: DevIdpConfig,
   quickSignIn: boolean,
   request: Request,
-): AuthenticateUserFn<{ client: Client; user: DevIdpUser }> {
+): AuthenticateUserFn<DevIdpTypes> {
   return async (_request, authentication) => {
     const returnTo = pathAndQuery(request);
     const session = currentSession(state, request);
