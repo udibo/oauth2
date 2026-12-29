@@ -263,6 +263,10 @@ const PBKDF2_DIGEST: Record<string, string> = {
   sha512: "SHA-512",
 };
 
+function pbkdf2Digest(name: string): string | undefined {
+  return Object.hasOwn(PBKDF2_DIGEST, name) ? PBKDF2_DIGEST[name] : undefined;
+}
+
 const PBKDF2_DIGEST_BYTES: Record<string, number> = {
   "SHA-1": 20,
   "SHA-256": 32,
@@ -296,7 +300,7 @@ function parseDjango(phc: string): Pbkdf2Parsed | null {
   if (parts.length !== 4) return null;
   const [algorithm, iterationsRaw, salt, hashB64] = parts;
   const digestName = algorithm.slice("pbkdf2_".length);
-  const digest = PBKDF2_DIGEST[digestName];
+  const digest = pbkdf2Digest(digestName);
   if (!digest) return null;
   const iterations = Number(iterationsRaw);
   if (!Number.isInteger(iterations) || iterations < 1) return null;
@@ -316,7 +320,7 @@ function parsePhcPbkdf2(phc: string): Pbkdf2Parsed | null {
   const parsed = parsePhc(phc);
   if (!parsed || !parsed.salt || !parsed.hash) return null;
   const digestName = parsed.id.slice("pbkdf2-".length);
-  const digest = PBKDF2_DIGEST[digestName];
+  const digest = pbkdf2Digest(digestName);
   if (!digest) return null;
   const iterations = Number(parsed.params.i ?? parsed.params.rounds);
   if (!Number.isInteger(iterations) || iterations < 1) return null;
