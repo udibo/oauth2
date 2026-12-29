@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+
+- fix!: wrap the complete device verification link (#1924)
+
 ## 0.10.2
 
 - fix(server): refresh the bundled Public Suffix List (#1920)
