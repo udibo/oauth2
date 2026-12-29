@@ -1,3 +1,4 @@
+import { HttpError } from "@udibo/http-error";
 import { Secret, SECRET_PLACEHOLDER } from "../models/secret.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rejection, thrown } from "../_test_assert.ts";
@@ -1755,21 +1756,37 @@ describe("AuthorizationServer", () => {
       expect(url.searchParams.has("code")).toBe(false);
     });
 
-    it("does not leak an internal server_error message into the redirect", async () => {
-      const leakyAuth = () =>
-        Promise.reject(new ServerError("db dsn=postgres://secret@host"));
-      const request = new Request(
-        `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
-      );
-      const response = await server.handleAuthorizeRequest(request, leakyAuth);
+    it.each([
+      ["a ServerError", new ServerError("db dsn=postgres://secret@host")],
+      [
+        "an HttpError with an OAuth2 code and expose: true",
+        new HttpError({
+          status: 500,
+          message: "db dsn=postgres://secret@host",
+          expose: true,
+          extensions: { error: "server_error" },
+        }),
+      ],
+    ])(
+      "does not leak the message of %s into the redirect",
+      async (_name, error) => {
+        const leakyAuth = () => Promise.reject(error);
+        const request = new Request(
+          `http://localhost/authorize?response_type=code&code_challenge=${testChallenge}&client_id=client-1&state=xyz`,
+        );
+        const response = await server.handleAuthorizeRequest(
+          request,
+          leakyAuth,
+        );
 
-      expect(response.status).toBe(302);
-      const url = new URL(response.headers.get("Location")!);
-      expect(url.searchParams.get("error")).toBe("server_error");
-      expect(
-        (url.searchParams.get("error_description") ?? "").includes("secret"),
-      ).toStrictEqual(false);
-    });
+        expect(response.status).toBe(302);
+        const url = new URL(response.headers.get("Location")!);
+        expect(url.searchParams.get("error")).toBe("server_error");
+        expect(
+          (url.searchParams.get("error_description") ?? "").includes("secret"),
+        ).toStrictEqual(false);
+      },
+    );
 
     it("should handle consent flow", async () => {
       const limitedAuth = () =>

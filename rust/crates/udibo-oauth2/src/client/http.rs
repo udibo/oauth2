@@ -187,6 +187,14 @@ pub(crate) fn assert_token_response(
     let non_empty = |value: &Value| value.as_str().is_some_and(|text| !text.is_empty());
     let invalid = [
         (
+            "token_type",
+            body.get("token_type").is_some_and(|value| {
+                !value.as_str().is_some_and(|kind| {
+                    kind.eq_ignore_ascii_case("bearer") || kind.eq_ignore_ascii_case("dpop")
+                })
+            }),
+        ),
+        (
             "refresh_token",
             body.get("refresh_token")
                 .is_some_and(|value| !non_empty(value)),

@@ -105,9 +105,11 @@ sign-in leg re-fetches the discovery document. Omit `clientSecret` for a public
 client; PKCE is on either way.
 
 **Getting the credentials.** Both presets need an OAuth client registered with
-the provider, and the redirect URI you register must match the `redirectUri` you
-pass to `start` **exactly** — scheme, host, port, path, no trailing slash
-mismatch. A mismatch shows up as a `provider_error` naming
+the provider. Register exactly the `redirectUri` you pass to `start`: the same
+scheme, host, port, path and trailing slash. On GitHub, turn
+[wildcard matching](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#redirect-urls)
+off for that URL. It is already on for OAuth apps created before August 3, 2026.
+A mismatch on GitHub shows up as a `provider_error` naming
 `redirect_uri_mismatch`. The connector refuses a `redirectUri` with a `#`,
 even at the very end. Write a hash inside a query value as `%23`.
 
@@ -190,9 +192,10 @@ Four values, from three places in the Apple Developer console: the **Services
 ID** (Certificates, Identifiers & Profiles → Identifiers, of type "Services IDs"
 — _not_ your app's bundle id) is the `clientId`; the **Team ID** is top-right on
 the membership page; the **Key ID** and the `.p8` file come from Keys → a key
-with "Sign in with Apple" enabled. The `.p8` is downloadable exactly once —
-store its PKCS#8 PEM contents as a secret. Both the full
-`-----BEGIN PRIVATE KEY-----` block and the bare base64 body are accepted.
+with "Sign in with Apple" enabled. Apple lets you
+[download the `.p8` once](https://developer.apple.com/help/account/keys/create-a-private-key/),
+so store its contents as a secret. `appleProvider` needs a P-256 key in PKCS#8
+form. Both the full `-----BEGIN PRIVATE KEY-----` block and the bare base64 body are accepted.
 
 The connector verifies the returned `id_token`'s signature against Apple's
 published JWKS and checks `iss`, `aud`, `azp`, `exp` and the `nonce` before
@@ -251,9 +254,11 @@ published for that issuer.
 - **`subject` is the directory ID and the user's object ID**
   (`<tid>:<oid>`). Microsoft's `sub` changes with every app registration, so
   keying on it would lose every linked account when you replace yours.
-- **`emailVerified` is always `false`.** The administrator of any directory can
-  give a user any `email`, including one of your customers' addresses, so prove
-  the address yourself before you link an account by it. Microsoft's optional
+- **`emailVerified` is always `false`.** Microsoft warns that
+  tenant administrators, and sometimes users,
+  [can control the `email` claim](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation#validate-the-subject).
+  It could name one of your customers' addresses, so prove the address yourself
+  before you link an account by it. Microsoft's optional
   `xms_edov` claim describes the address's domain, not the mailbox. The
   connector leaves it on `profile.raw` and does not trust it.
 - **Keep the `openid` and `profile` scopes.** Without `profile` Microsoft leaves
@@ -327,15 +332,17 @@ another provider is refused before the code is redeemed, and set
 `authorizationResponseIssParameterSupported: true` as well when it always sends
 one.
 
-**The OIDC, Google, Apple, Microsoft and configured `oauth2Provider` connectors
-check the callback's `iss`** (RFC 9207) before they redeem the code, so a
+**The OIDC, Google, Apple, Microsoft, GitHub, Discord and configured
+`oauth2Provider` connectors check the callback's `iss`** (RFC 9207) before they redeem the code, so a
 response from one provider is not accepted at another provider's callback.
 Generic `oidcProvider` and Google compare it with the discovered issuer and
 require it when discovery advertises
 `authorization_response_iss_parameter_supported`; Apple compares it with
-`https://appleid.apple.com`; Microsoft does not advertise the parameter today,
-so a callback without one is accepted, and one that is present must name a
-directory that `audience` allows and match the ID token; `oauth2Provider`
+`https://appleid.apple.com`; Microsoft also requires it only
+when its discovery document advertises that parameter, and one that is present
+must name a directory that `audience` allows and match the ID token; GitHub
+compares it with `https://github.com` when present; Discord requires
+`https://discord.com`; `oauth2Provider`
 compares it with `issuer` when you configure one. A refused callback is
 `invalid_callback`.
 

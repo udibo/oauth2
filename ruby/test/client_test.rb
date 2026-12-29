@@ -120,6 +120,20 @@ class ClientTest < Minitest::Test
     assert_equal [6, 6], delays
   end
 
+  def test_device_authorization_keeps_the_user_code_out_of_logs
+    link = "https://issuer.example/verify?user_code=JHGF-PQRS"
+    body = { device_code: "polling", user_code: "JHGF-PQRS", verification_uri: "https://issuer.example/verify",
+             verification_uri_complete: link, expires_in: 600 }
+    client = Client.new(**OPTIONS, transport: ->(*, **) { OAuth::Response.new(status: 200, body: JSON.generate(body)) },
+                                   endpoints: OPTIONS.fetch(:endpoints).merge("device_authorization" => "https://issuer.example/device"),
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
+
+    grant = client.device_authorize
+
+    refute_includes grant.inspect, "JHGF-PQRS"
+    assert_equal link, grant.fetch("verification_uri_complete").expose
+  end
+
   def test_scheduler_deadline_and_cancellation
     clock = OAuth::Testing::ManualClock.new(now: Time.at(0))
     code = OAuth::Secret.new("device")

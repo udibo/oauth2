@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { HttpError } from "@udibo/http-error";
 import {
   InsufficientScopeError,
   InvalidRequestError,
   isOAuth2Error,
   OAuth2Error,
   ServerError,
+  TemporarilyUnavailableError,
+  toOAuth2Error,
 } from "./errors.ts";
 
 describe("OAuth2Error", () => {
@@ -32,6 +35,50 @@ describe("OAuth2Error", () => {
       });
       expect(error.extensions.error).toBe("custom_error");
       expect(error.extensions.error_uri).toBe("https://example.com/error");
+    });
+  });
+
+  describe("a server error's message", () => {
+    const SECRET = "pool exhausted";
+
+    it.each([
+      ["ServerError", new ServerError(SECRET, { expose: true })],
+      [
+        "TemporarilyUnavailableError",
+        new TemporarilyUnavailableError(SECRET, { expose: true }),
+      ],
+      [
+        "a client error answered with a 5xx status",
+        new InvalidRequestError(SECRET, { expose: true, status: 502 }),
+      ],
+      [
+        "a plain HttpError with an OAuth2 code",
+        new HttpError({
+          status: 500,
+          message: SECRET,
+          expose: true,
+          extensions: { error: "server_error" },
+        }),
+      ],
+    ])("is never sent for %s, even with expose: true", (_name, error) => {
+      const answered = toOAuth2Error(error);
+      expect(answered.message).toBe(SECRET);
+      expect(answered.expose).toBe(false);
+      expect(JSON.stringify(answered.toJSON())).not.toContain(SECRET);
+      expect(answered.detail).toBe(
+        new HttpError({ status: answered.status }).detail,
+      );
+    });
+
+    it("is not sent when the error renders itself", async () => {
+      const error = new ServerError(SECRET, { expose: true });
+      expect(error.expose).toBe(false);
+      expect(await error.getResponse().text()).not.toContain(SECRET);
+    });
+
+    it("gives way to a detail written for the client", () => {
+      const error = new ServerError(SECRET, { detail: "Try again later." });
+      expect(toOAuth2Error(error).detail).toBe("Try again later.");
     });
   });
 

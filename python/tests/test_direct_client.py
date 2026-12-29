@@ -1656,9 +1656,20 @@ async def test_token_type_dpop_is_case_insensitive() -> None:
         server.mint_refresh_token()
     )
     assert result.tokens.token_type == "DPoP"
-    server = FakeAuthServer(token_type="other")
+    server = FakeAuthServer(token_type="bEaReR")
     result = await make_client(server).exchange_refresh_token(server.mint_refresh_token())
     assert result.tokens.token_type == "Bearer"
+
+
+@pytest.mark.parametrize("token_type", ["mac", "", None, "Bearer DPoP", "dpo\u212a", 7])
+async def test_refuses_a_token_type_it_does_not_recognize(token_type: object) -> None:
+    server = FakeAuthServer()
+    server.override(
+        "/token",
+        json_response(200, {"access_token": "a", "token_type": token_type, "refresh_token": "r2"}),
+    )
+    with pytest.raises(ServerError, match="token_type"):
+        await make_client(server).exchange_refresh_token("r")
 
 
 @pytest.mark.parametrize(
@@ -1904,8 +1915,48 @@ async def test_callback_error_text_is_sanitized() -> None:
     assert len(str(caught.value.detail)) <= 200
 
 
-async def test_without_issuer_the_iss_is_not_checked() -> None:
+@pytest.mark.parametrize(
+    ("suffix", "match"),
+    [
+        ("&iss=https://evil.example", "does not match"),
+        (f"&iss={ISSUER}/", "does not match"),
+        ("&iss=", "does not match"),
+        (f"&iss={ISSUER}&iss={ISSUER}", "more than one"),
+    ],
+)
+async def test_fixed_endpoints_refuse_an_iss_other_than_the_expected_issuer(
+    suffix: str, match: str
+) -> None:
+    server = FakeAuthServer()
+    client = make_client(server)
+    redirect = await client.login()
+    with pytest.raises(InvalidRequestError, match=match):
+        await client.handle_authorization_callback(server.authorize(redirect.url) + suffix)
+    assert server.requests_to("/token") == []
+
+
+@pytest.mark.parametrize("suffix", ["", f"&iss={ISSUER}"])
+async def test_fixed_endpoints_accept_the_expected_issuer_or_no_iss(suffix: str) -> None:
+    server = FakeAuthServer()
+    client = make_client(server)
+    redirect = await client.login()
+    await client.handle_authorization_callback(server.authorize(redirect.url) + suffix)
+    assert len(server.requests_to("/token")) == 1
+    assert server.requests_to("/.well-known/oauth-authorization-server") == []
+
+
+async def test_fixed_endpoints_accept_the_expected_issuer_at_the_login_origin() -> None:
     client = make_client(FakeAuthServer())
+    origin = "https://tenant.example.com"
+    await client.verify_authorization_response_issuer(f"iss={origin}", origin=origin)
+    with pytest.raises(InvalidRequestError, match="does not match"):
+        await client.verify_authorization_response_issuer(f"iss={origin}")
+
+
+async def test_without_an_expected_issuer_the_iss_is_not_checked() -> None:
+    client = DirectClient(
+        client_id="app", endpoints=AuthorizationServerEndpoints(token=ENDPOINTS.token)
+    )
     await client.verify_authorization_response_issuer("iss=https://evil.example")
 
 
