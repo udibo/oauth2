@@ -251,7 +251,10 @@ async fn run(harness: &Harness, command: &str, body: &Value) -> Result<Value, Fa
             result.insert("verification_uri".into(), grant.verification_uri.into());
             result.insert("expires_in".into(), grant.expires_in.into());
             if let Some(complete) = grant.verification_uri_complete {
-                result.insert("verification_uri_complete".into(), complete.into());
+                result.insert(
+                    "verification_uri_complete".into(),
+                    complete.expose_secret().into(),
+                );
             }
             if let Some(interval) = grant.interval {
                 result.insert("interval".into(), interval.into());
