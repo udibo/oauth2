@@ -85,6 +85,18 @@ describe("pbkdf2Verifier", () => {
     }
   });
 
+  it("declines a digest named after an inherited object property", async () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      for (const hash of [
+        `pbkdf2_${name}$1$salt$${checksum(16)}`,
+        `$pbkdf2-${name}$i=1$c2FsdA$${checksum(16)}`,
+      ]) {
+        expect(verifier.canVerify(hash), hash).toBe(false);
+        expect(await verifier.verify("password", hash), hash).toBe(false);
+      }
+    }
+  });
+
   it("canVerify is false for malformed or foreign hashes", () => {
     expect(verifier.canVerify("$2b$12$abcdefghijklmnopqrstuv")).toBeFalsy();
     expect(
