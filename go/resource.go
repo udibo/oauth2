@@ -331,7 +331,7 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 	if err := checkRequestHost(r); err != nil {
 		return nil, ProtocolError(err)
 	}
-	failure := func(code string, _ bool) *Error {
+	failure := func(code string) *Error {
 		h := make(http.Header)
 		status := errorCodes[code].status
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
@@ -347,7 +347,7 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 	}
 	headers := r.Header.Values("Authorization")
 	if len(headers) > 1 || r.URL.Query().Has("access_token") {
-		return nil, failure("invalid_request", false)
+		return nil, failure("invalid_request")
 	}
 	var credential string
 	var ok, bound bool
@@ -362,22 +362,22 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 		credential, ok = resourceFormToken(r, settings.formLimit)
 	}
 	if !ok {
-		return nil, failure("access_denied", true)
+		return nil, failure("access_denied")
 	}
 	if IsSecretPlaceholder(credential) {
-		return nil, failure("invalid_token", false)
+		return nil, failure("invalid_token")
 	}
 	t, err := reader.GetToken(ctx, credential)
 	if err != nil {
 		return nil, ProtocolError(err)
 	}
 	if t == nil || bound != (t.Confirmation != nil) && !(settings.acceptBound && !bound) || t.Client == nil || StoredExpired(clock(), t.ExpiresAt, settings.skew) {
-		return nil, failure("invalid_token", false)
+		return nil, failure("invalid_token")
 	}
 	if bound {
 		proofs := r.Header.Values("DPoP")
 		if len(proofs) != 1 || t.Confirmation.Thumbprint == "" {
-			return nil, failure("invalid_token", false)
+			return nil, failure("invalid_token")
 		}
 		target := settings.proofTarget
 		if settings.resolveTarget != nil {
@@ -401,20 +401,20 @@ func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, cl
 				unauthorized, _ := newError(ErrorOptions{Code: refusal.Code(), Headers: h}, http.StatusUnauthorized)
 				return nil, unauthorized
 			case "invalid_dpop_proof":
-				return nil, failure("invalid_token", false)
+				return nil, failure("invalid_token")
 			default:
 				return nil, refusal
 			}
 		}
 	}
 	if _, err = t.Subject(); err != nil {
-		return nil, failure("invalid_token", false)
+		return nil, failure("invalid_token")
 	}
 	if !allows(t.Scope) {
-		return nil, failure("insufficient_scope", false)
+		return nil, failure("insufficient_scope")
 	}
 	if settings.requireUser && t.User == nil {
-		return nil, failure("invalid_token", false)
+		return nil, failure("invalid_token")
 	}
 	return t, nil
 }

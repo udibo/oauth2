@@ -215,15 +215,11 @@ func nullableName(name *string) string {
 }
 
 var passkeyOps = map[string]opFunc{
-	"passkeys.start_registration": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			UserID      string  `json:"user_id"`
-			Name        string  `json:"name"`
-			DisplayName *string `json:"display_name"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	"passkeys.start_registration": op(func(ctx context.Context, st *state, a struct {
+		UserID      string  `json:"user_id"`
+		Name        string  `json:"name"`
+		DisplayName *string `json:"display_name"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -233,17 +229,13 @@ var passkeyOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"ceremony_id": c.ID, "options": c.Options}, nil
-	},
-	"passkeys.finish_registration": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			CeremonyID string          `json:"ceremony_id"`
-			UserID     string          `json:"user_id"`
-			Response   json.RawMessage `json:"response"`
-			Name       *string         `json:"name"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"passkeys.finish_registration": op(func(ctx context.Context, st *state, a struct {
+		CeremonyID string          `json:"ceremony_id"`
+		UserID     string          `json:"user_id"`
+		Response   json.RawMessage `json:"response"`
+		Name       *string         `json:"name"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -260,14 +252,10 @@ var passkeyOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"status": "registered", "passkey": passkeyJSON(v.Credential), "user_verified": v.UserVerified}, nil
-	},
-	"passkeys.start_authentication": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			UserID *string `json:"user_id"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"passkeys.start_authentication": op(func(ctx context.Context, st *state, a struct {
+		UserID *string `json:"user_id"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -277,16 +265,12 @@ var passkeyOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"ceremony_id": c.ID, "options": c.Options}, nil
-	},
-	"passkeys.finish_authentication": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			CeremonyID string          `json:"ceremony_id"`
-			Response   json.RawMessage `json:"response"`
-			UserID     *string         `json:"user_id"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"passkeys.finish_authentication": op(func(ctx context.Context, st *state, a struct {
+		CeremonyID string          `json:"ceremony_id"`
+		Response   json.RawMessage `json:"response"`
+		UserID     *string         `json:"user_id"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -299,14 +283,10 @@ var passkeyOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"status": "verified", "user_id": v.UserID, "passkey": passkeyJSON(v.Credential), "user_verified": v.UserVerified}, nil
-	},
-	"passkeys.list": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			UserID string `json:"user_id"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"passkeys.list": op(func(ctx context.Context, st *state, a struct {
+		UserID string `json:"user_id"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -320,16 +300,12 @@ var passkeyOps = map[string]opFunc{
 			out = append(out, passkeyJSON(c))
 		}
 		return map[string]any{"passkeys": out}, nil
-	},
-	"passkeys.rename": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			UserID       string `json:"user_id"`
-			CredentialID string `json:"credential_id"`
-			Name         string `json:"name"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"passkeys.rename": op(func(ctx context.Context, st *state, a struct {
+		UserID       string `json:"user_id"`
+		CredentialID string `json:"credential_id"`
+		Name         string `json:"name"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -339,15 +315,11 @@ var passkeyOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"renamed": ok}, nil
-	},
-	"passkeys.remove": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			UserID       string `json:"user_id"`
-			CredentialID string `json:"credential_id"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"passkeys.remove": op(func(ctx context.Context, st *state, a struct {
+		UserID       string `json:"user_id"`
+		CredentialID string `json:"credential_id"`
+	}) (any, error) {
 		s, err := st.passkeyService()
 		if err != nil {
 			return nil, err
@@ -357,7 +329,7 @@ var passkeyOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"removed": ok}, nil
-	},
+	}),
 }
 
 var passkeyOpArgs = map[string][]string{

@@ -372,10 +372,7 @@ func (t *Tenant) IssueAccessToken(ctx context.Context, r TokenRequest) (string, 
 	if err != nil {
 		return "", err
 	}
-	if org != "" {
-		raw, _ := json.Marshal(org)
-		token.Claims = map[string]json.RawMessage{"org_id": raw}
-	}
+	bindOrg(token, credentialBinding{org: org})
 	if err = t.services.Tokens.Save(ctx, *token); err != nil {
 		return "", err
 	}

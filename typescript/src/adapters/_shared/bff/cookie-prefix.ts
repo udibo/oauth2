@@ -13,6 +13,8 @@
  * @module
  */
 
+import type { CookieAttributes } from "./http.ts";
+
 /** Cookie attributes a browser validates a cookie's name and delivery against. */
 export interface PrefixConstrainedAttributes {
   /** Whether the cookie is marked `Secure`. */
@@ -50,6 +52,25 @@ export function resolvePrefixConstrainedAttributes(
     path: opts?.path ?? "/",
     domain: opts?.domain || undefined,
     sameSite: opts?.sameSite,
+  };
+}
+
+/** The attributes an emitted cookie carries: `HttpOnly` and `Lax` unless `opts` says otherwise. */
+export function cookieAttributes(
+  opts:
+    | (PrefixConstrainedOptions &
+        Partial<Pick<CookieAttributes, "httpOnly" | "sameSite">>)
+    | undefined,
+  maxAgeSeconds?: number,
+): CookieAttributes {
+  const { secure, path, domain } = resolvePrefixConstrainedAttributes(opts);
+  return {
+    path,
+    secure,
+    httpOnly: opts?.httpOnly ?? true,
+    sameSite: opts?.sameSite ?? "Lax",
+    domain,
+    ...(maxAgeSeconds === undefined ? {} : { maxAge: maxAgeSeconds }),
   };
 }
 

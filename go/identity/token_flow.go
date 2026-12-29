@@ -3,9 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -78,11 +76,6 @@ const (
 	TokenConsumed TokenStatus = "consumed"
 )
 
-func randomFlowToken() string {
-	var buf [32]byte
-	rand.Read(buf[:])
-	return base64.RawURLEncoding.EncodeToString(buf[:])
-}
 func flowDigest(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
@@ -93,7 +86,7 @@ func (f TokenFlow) Create(ctx context.Context, o TokenOptions) (CreatedToken, er
 	if f.Store == nil || f.Clock == nil || o.Purpose == "" || o.Subject == "" || o.Lifetime <= 0 {
 		return CreatedToken{}, errors.New("invalid token flow options")
 	}
-	raw := randomFlowToken()
+	raw := oauth2.NewVerifier()
 	now := f.Clock()
 	r := TokenFlowRecord{TokenHash: flowDigest(raw), Purpose: o.Purpose, Subject: o.Subject, Data: o.Data, CreatedAt: now, ExpiresAt: now.Add(o.Lifetime)}
 	write := f.Store.Save

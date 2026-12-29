@@ -423,18 +423,10 @@ class ResourceServerClass<App extends OAuth2Types> {
    * @see https://datatracker.ietf.org/doc/html/rfc6750#section-3
    */
   buildWwwAuthenticate(error?: OAuth2Error, requiredScope?: string): string {
-    const parts: string[] = [`realm=${quoteRealm(this.realm)}`];
-
-    const code = error?.extensions.error;
-    if (error && code && CHALLENGE_ERROR_CODES.has(code)) {
-      parts.push(`error="${code}"`);
-      const description = toChallengeDescription(
-        error.extensions.error_description ?? error.detail,
-      );
-      if (description) {
-        parts.push(`error_description="${description}"`);
-      }
-    }
+    const parts = [
+      `realm=${quoteRealm(this.realm)}`,
+      ...errorChallengeParts(error, CHALLENGE_ERROR_CODES),
+    ];
 
     const scope =
       requiredScope ||
@@ -455,15 +447,8 @@ class ResourceServerClass<App extends OAuth2Types> {
     const parts = [
       `realm=${quoteRealm(this.realm)}`,
       `algs="${DPOP_SIGNING_ALGORITHMS.join(" ")}"`,
+      ...errorChallengeParts(error, DPOP_CHALLENGE_ERROR_CODES),
     ];
-    const code = error?.extensions.error;
-    if (error && code && DPOP_CHALLENGE_ERROR_CODES.has(code)) {
-      parts.push(`error="${code}"`);
-      const description = toChallengeDescription(
-        error.extensions.error_description ?? error.detail,
-      );
-      if (description) parts.push(`error_description="${description}"`);
-    }
     if (challengeScope) parts.push(`scope="${challengeScope}"`);
     return `DPoP ${parts.join(", ")}`;
   }
@@ -909,18 +894,27 @@ export const ResourceServer: ResourceServerConstructor = ResourceServerClass;
 /** A {@linkcode ResourceServer} instance, typed for the application's `{ client; user }` types. */
 export type ResourceServer<App extends OAuth2Types> = ResourceServerClass<App>;
 
+function errorChallengeParts(
+  error: OAuth2Error | undefined,
+  codes: ReadonlySet<string>,
+): string[] {
+  const code = error?.extensions.error;
+  if (!error || !code || !codes.has(code)) return [];
+  const description = toChallengeDescription(
+    error.extensions.error_description ?? error.detail,
+  );
+  return [
+    `error="${code}"`,
+    ...(description ? [`error_description="${description}"`] : []),
+  ];
+}
+
 function describeOrganization(requirement: OrganizationRequirement): string {
-  if (requirement?.kind === "any") return "an active organization";
-  const organization =
-    requirement?.kind === "is" ? requirement.organization : undefined;
-  switch (organization?.kind) {
-    case "id":
-      return String(organization.id);
-    case "slug":
-      return `slug ${String(organization.slug)}`;
-    default:
-      return "a named organization";
-  }
+  if (requirement.kind === "any") return "an active organization";
+  const { organization } = requirement;
+  return organization.kind === "id"
+    ? organization.id
+    : `slug ${organization.slug}`;
 }
 
 export {

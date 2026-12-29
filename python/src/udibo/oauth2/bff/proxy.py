@@ -11,6 +11,7 @@ from types import TracebackType
 from typing import Final, Self
 
 from udibo.oauth2.asgi import AsgiApp, Receive, Scope, Send
+from udibo.oauth2.bff._middleware import INTERNAL_ERROR, with_cookies
 from udibo.oauth2.bff._proxy import DEFAULT_PROXY_FORWARD_HEADERS
 from udibo.oauth2.bff.options import SessionCookieTooLargeError
 from udibo.oauth2.http import Request, Response
@@ -33,12 +34,6 @@ The proxy buffers bodies in both directions, so both are bounded.
 
 DEFAULT_PROXY_MAX_REQUEST_BYTES: Final = 10 * 1024 * 1024
 """The largest request body (10 MiB) :class:`BffProxy` reads as an ASGI app; larger get ``413``."""
-
-_INTERNAL_ERROR: Final = Response(
-    status=500,
-    headers=(("content-type", "text/plain;charset=UTF-8"),),
-    body=b"internal error",
-)
 
 
 class BffProxy:
@@ -95,7 +90,6 @@ class BffProxy:
         propagates, so the server logs it.
         """
         if scope["type"] == "websocket":
-            # The proxy forwards HTTP only: refuse the handshake rather than fail.
             await receive()
             await send({"type": "websocket.close", "code": 1008})
             return
@@ -107,14 +101,7 @@ class BffProxy:
                 return await handle(request)
             except SessionCookieTooLargeError as error:
                 failures.append(error)
-                return Response(
-                    status=_INTERNAL_ERROR.status,
-                    headers=(
-                        *_INTERNAL_ERROR.headers,
-                        *(("set-cookie", value) for value in error.set_cookie_headers),
-                    ),
-                    body=_INTERNAL_ERROR.body,
-                )
+                return with_cookies(INTERNAL_ERROR, error.set_cookie_headers)
 
         await AsgiApp(answer, max_body_bytes=self._max_request_bytes)(scope, receive, send)
         if failures:

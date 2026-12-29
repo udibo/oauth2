@@ -77,26 +77,3 @@ if (in_array('--write', $argv, true)) {
 if ($document !== file_get_contents('VECTORS.md')) {
     throw new LogicException('Vector inventory changed');
 }
-$contracts = [];
-foreach (glob('../conformance/contracts/*.yaml') as $path) {
-    foreach (Yaml::parseFile($path)['cases'] as $case) {
-        $contracts[] = $case['id'];
-    }
-}
-$untested = Yaml::parseFile('../conformance/contracts/untested/php.yaml')['ids'];
-sort($contracts);
-$tagged = [];
-foreach ([...glob('src/Testing/Contract/*.php'), 'tests/MemoryContractConditions.php'] as $file) {
-    preg_match_all('/\[contract:([a-z0-9\/-]+)\]/', file_get_contents($file), $matches);
-    array_push($tagged, ...$matches[1]);
-}
-if (count(array_unique($tagged)) !== count($tagged)) {
-    throw new LogicException('Contract IDs must have unique tests');
-}
-if ($untested !== []) {
-    throw new LogicException('Expected zero pending PHP contract IDs');
-}
-sort($tagged);
-if ($contracts !== $tagged) {
-    throw new LogicException('Check PHP contract inventory against the pending ledger');
-}

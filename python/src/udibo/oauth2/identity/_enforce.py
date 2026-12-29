@@ -11,7 +11,7 @@ from udibo.oauth2.identity.errors import IdentityError, IdentityErrorCode
 from udibo.oauth2.identity.events import IdentityEvent, RateLimitedEvent
 from udibo.oauth2.identity.rate_limit import RateLimiter, RateLimitResult
 
-__all__ = ["RateLimitedEventFactory", "enforce_rate_limit"]
+__all__ = ["RateLimitedEventFactory", "enforce_rate_limit", "reset_rate_limit"]
 
 _LOGGER: Final = logging.getLogger("udibo.oauth2.identity")
 
@@ -67,3 +67,15 @@ async def enforce_rate_limit(
         await emit(event(retry_after, enforce))
     if enforce:
         raise IdentityError(IdentityErrorCode.RATE_LIMITED, message, retry_after=retry_after)
+
+
+async def reset_rate_limit(rate_limiter: RateLimiter | None, key: str, *, flow: str) -> None:
+    """Empty ``key``'s window after ``flow`` succeeded; a limiter that fails is only logged."""
+    if rate_limiter is None:
+        return
+    try:
+        await rate_limiter.reset(key)
+    except Exception as error:  # noqa: BLE001 - the flow already succeeded
+        _LOGGER.error(  # noqa: TRY400 - the backend's traceback adds nothing
+            "%s rate-limit reset failed; the window stays filled until it lapses: %s", flow, error
+        )

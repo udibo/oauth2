@@ -45,10 +45,6 @@ export class FakeTime implements Disposable {
     return await promise;
   }
 
-  async runAllAsync(): Promise<void> {
-    await vi.runAllTimersAsync();
-  }
-
   [Symbol.dispose](): void {
     vi.useRealTimers();
   }

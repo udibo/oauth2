@@ -8,6 +8,7 @@
  */
 
 import { encodeBase64Url } from "./_encoding.ts";
+import { sha256Base64Url } from "./_sha256.ts";
 
 /**
  * A challenge method used for PKCE.
@@ -51,11 +52,7 @@ export const CODE_VERIFIER_PATTERN: RegExp = /^[A-Za-z0-9\-._~]+$/;
  * @see https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics#section-2.1.1
  */
 export const challengeMethods: ChallengeMethods = {
-  S256: async (verifier: string): Promise<string> => {
-    const data = new TextEncoder().encode(verifier);
-    const buffer = await crypto.subtle.digest("SHA-256", data);
-    return encodeBase64Url(new Uint8Array(buffer));
-  },
+  S256: sha256Base64Url,
 };
 
 /**

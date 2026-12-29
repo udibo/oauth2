@@ -221,9 +221,6 @@ export type VerifyOtpResult =
   | { status: "locked" };
 
 function generateNumericCode(digits: number): string {
-  if (!Number.isInteger(digits) || digits < 1) {
-    throw new RangeError("digits must be a positive integer");
-  }
   let code = "";
   while (code.length < digits) {
     const bytes = crypto.getRandomValues(new Uint8Array(digits * 2));

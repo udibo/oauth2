@@ -26,7 +26,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { matching, next, previous, tokenize } from "./_lex.mjs";
 
@@ -603,13 +603,26 @@ function* walk(path) {
   }
 }
 
-function main(argv) {
+/**
+ * Runs `migrateFile` over the paths on the command line when the module at
+ * `url` is the program Node started; does nothing when it was imported.
+ */
+export function runCli(url, migrateFile) {
+  if (process.argv[1] === undefined) return;
+  const program = realpathSync(process.argv[1]);
+  if (url !== pathToFileURL(program).href) return;
+  process.exitCode = main(
+    basename(program),
+    migrateFile,
+    process.argv.slice(2),
+  );
+}
+
+function main(name, migrateFile, argv) {
   const dryRun = argv.includes("--dry-run");
   const paths = argv.filter((arg) => !arg.startsWith("--"));
   if (paths.length === 0) {
-    console.error(
-      "usage: migrate-to-standard.mjs [--dry-run] <file-or-directory>...",
-    );
+    console.error(`usage: ${name} [--dry-run] <file-or-directory>...`);
     return 2;
   }
   let changed = 0;
@@ -617,7 +630,7 @@ function main(argv) {
     for (const file of walk(root)) {
       const src = readFileSync(file, "utf8");
       if (!src.includes("@udibo/oauth2")) continue;
-      const { text, notes } = migrate(src);
+      const { text, notes } = migrateFile(src);
       for (const note of notes) console.log(`${file}: ${note}`);
       if (text === src) continue;
       changed++;
@@ -629,9 +642,4 @@ function main(argv) {
   return 0;
 }
 
-if (
-  process.argv[1] !== undefined &&
-  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
-) {
-  process.exitCode = main(process.argv.slice(2));
-}
+runCli(import.meta.url, migrate);

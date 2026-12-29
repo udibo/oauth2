@@ -37,11 +37,8 @@ app.post("/", async (c) => {
 export default app;
 
 function forgotPasswordPage(options: { message?: string }): string {
-  const notice = options.message
-    ? `<p style="color:green">${options.message}</p>`
-    : "";
   const formOrNotice = options.message
-    ? notice
+    ? `<p style="color:green">${options.message}</p>`
     : `<form method="post" action="/forgot-password">
   <p>
     <label>Email <input name="email" type="email" autocomplete="email" required></label>

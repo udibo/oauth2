@@ -245,8 +245,6 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
           tokenExchangeHint(error),
         { cause: error },
       );
-    } finally {
-      await authRequestStorage.delete(exchangeKey);
     }
   }
 

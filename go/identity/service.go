@@ -172,10 +172,8 @@ func (s *Service[P, U]) SignIn(ctx context.Context, identifier, password string)
 	start := time.Now()
 	identifier = s.canonical(identifier)
 	window := s.window(identifier)
-	if l := s.o.SignInLimiter; l != nil {
-		if err := s.requireLimit(ctx, l, window, IdentityEvent{Kind: "sign_in.rate_limited", Identifier: identifier}); err != nil {
-			return "", err
-		}
+	if err := s.requireLimit(ctx, s.o.SignInLimiter, window, IdentityEvent{Kind: "sign_in.rate_limited", Identifier: identifier}); err != nil {
+		return "", err
 	}
 	var user U
 	var found bool

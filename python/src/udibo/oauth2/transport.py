@@ -193,9 +193,8 @@ class _NoPublicAddressError(OSError):
 class _PublicAddressResolver(AbstractResolver):
     """Resolves with ``inner`` and keeps only the public addresses."""
 
-    def __init__(self, inner: AbstractResolver, *, owns_inner: bool = False) -> None:
+    def __init__(self, inner: AbstractResolver) -> None:
         self._inner = inner
-        self._owns_inner = owns_inner
 
     async def resolve(
         self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
@@ -212,8 +211,7 @@ class _PublicAddressResolver(AbstractResolver):
         return public
 
     async def close(self) -> None:
-        if self._owns_inner:
-            await self._inner.close()
+        """Leave ``inner`` open: its owner closes it."""
 
 
 class AiohttpTransport:

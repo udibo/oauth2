@@ -192,10 +192,6 @@ module Udibo
 
         private
 
-        def now_ms
-          (@clock.now.to_r * 1000).floor
-        end
-
         def host?(host)
           return false unless host.is_a?(String) && host.bytesize.between?(1, 253)
 

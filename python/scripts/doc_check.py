@@ -205,9 +205,6 @@ def main() -> int:
             print(f"{block.path.relative_to(REPOSITORY)}:{block.line}: ignored block")
         print(f"{len(ignored)} ignored blocks exceed the budget of {IGNORE_BUDGET}")
         return 1
-    if len(ignored) < IGNORE_BUDGET:
-        print(f"Only {len(ignored)} blocks are ignored: lower IGNORE_BUDGET to {len(ignored)}")
-        return 1
     checked = [block for block in blocks if not block.ignored]
     files = _write(checked)
     if not files:

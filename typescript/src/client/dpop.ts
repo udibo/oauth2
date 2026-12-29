@@ -7,6 +7,7 @@
 
 import { type Clock, epochSeconds, systemClock } from "../utils/clock.ts";
 import { base64urlEncode } from "../utils/crypto.ts";
+import { sha256Base64Url } from "../utils/_sha256.ts";
 
 const encoder = new TextEncoder();
 
@@ -98,14 +99,7 @@ export async function createDpopProof(
     iat: epochSeconds(options.clock ?? systemClock),
   };
   if (claims.accessToken !== undefined) {
-    payload.ath = base64urlEncode(
-      new Uint8Array(
-        await crypto.subtle.digest(
-          "SHA-256",
-          encoder.encode(claims.accessToken),
-        ),
-      ),
-    );
+    payload.ath = await sha256Base64Url(claims.accessToken);
   }
   if (claims.nonce !== undefined) payload.nonce = claims.nonce;
   const input = `${segment({

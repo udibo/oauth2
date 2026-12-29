@@ -64,21 +64,10 @@ async function snapshot(response: Response): Promise<Snapshot> {
   } catch {
     json = undefined;
   }
-  return { status: response.status, headers: headerFields(response.headers), text, json };
+  return { status: response.status, headers: collectParams(response.headers), text, json };
 }
 
-/** The response's header fields by lowercase name: a string for one occurrence, an ordered list for several. */
-export function headerFields(headers: Headers): Record<string, string | string[]> {
-  const fields: Record<string, string | string[]> = {};
-  headers.forEach((value, key) => {
-    const earlier = fields[key];
-    if (earlier === undefined) fields[key] = value;
-    else fields[key] = [...(Array.isArray(earlier) ? earlier : [earlier]), value];
-  });
-  return fields;
-}
-
-function readPath(value: unknown, path: string[]): unknown {
+export function readPath(value: unknown, path: string[]): unknown {
   let current = value;
   for (const key of path) {
     if (typeof current !== "object" || current === null) return undefined;

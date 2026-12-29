@@ -21,3 +21,15 @@ export function sanitizeProviderText(value: string): string {
   const flattened = value.replace(/[\u0000-\u001F\u007F-\u009F]+/g, " ");
   return flattened.trim().slice(0, PROVIDER_TEXT_MAX_LENGTH).toWellFormed();
 }
+
+/**
+ * Renders a value a remote server chose for an error message: a string as is,
+ * any other value as JSON, then {@link sanitizeProviderText}-bounded.
+ */
+export function quoteProviderValue(value: unknown): string {
+  return sanitizeProviderText(
+    typeof value === "string"
+      ? value
+      : (JSON.stringify(value) ?? String(value)),
+  );
+}

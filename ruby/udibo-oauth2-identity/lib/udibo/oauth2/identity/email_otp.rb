@@ -105,10 +105,6 @@ module Udibo
 
         private
 
-        def now_ms
-          (@clock.now.to_r * 1000).floor
-        end
-
         def code_hash(address, purpose, code)
           digits = code.expose.gsub(/[[:space:]]/, "")
           Secret.new(OpenSSL::Digest.digest("SHA256", "#{purpose}\n#{address}\n#{digits}"))

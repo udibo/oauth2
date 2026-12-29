@@ -199,7 +199,8 @@ func (s *SQLiteAuthRequestStorage) Delete(ctx context.Context, key string) error
 	return err
 }
 
-// Clear removes every record in this store's namespace.
+// Clear removes every record in a ForUser view, and only the expired ones in
+// the shared view.
 func (s *SQLiteAuthRequestStorage) Clear(ctx context.Context) error {
 	if s.owner != "" {
 		_, err := s.db.ExecContext(ctx, `DELETE FROM udibo_oauth2_auth_requests WHERE namespace=? AND owner=?`, s.namespace, s.owner)

@@ -14,8 +14,6 @@ export default defineConfig({
           name: "suite",
           include: ["src/suite.conformance.ts"],
           testTimeout: 30_000,
-          fileParallelism: false,
-          sequence: { concurrent: false },
         },
       },
       {
@@ -23,8 +21,6 @@ export default defineConfig({
           name: "client",
           include: ["src/client.conformance.ts"],
           testTimeout: 30_000,
-          fileParallelism: false,
-          sequence: { concurrent: false },
         },
       },
       {
@@ -32,8 +28,6 @@ export default defineConfig({
           name: "bff",
           include: ["src/bff.conformance.ts"],
           testTimeout: 30_000,
-          fileParallelism: false,
-          sequence: { concurrent: false },
         },
       },
       {
@@ -41,8 +35,6 @@ export default defineConfig({
           name: "identity",
           include: ["src/identity.conformance.ts"],
           testTimeout: 120_000,
-          fileParallelism: false,
-          sequence: { concurrent: false },
         },
       },
       {
@@ -50,8 +42,6 @@ export default defineConfig({
           name: "cross",
           include: ["src/cross.conformance.ts"],
           testTimeout: 30_000,
-          fileParallelism: false,
-          sequence: { concurrent: false },
         },
       },
     ],

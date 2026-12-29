@@ -43,7 +43,7 @@ from udibo.oauth2.bff._cookie_keys import (
     derive_cookie_key,
     secret_list,
 )
-from udibo.oauth2.bff._wire import epoch_ms, parse_epoch_ms, session_from_json, session_to_json
+from udibo.oauth2.bff._wire import parse_epoch_ms, session_from_json, session_to_json
 from udibo.oauth2.client.base import UserInfoClaims
 from udibo.oauth2.client.storage import (
     StoredTokenBundle,
@@ -51,7 +51,7 @@ from udibo.oauth2.client.storage import (
     restore_token_bundle,
     stored_token_bundle,
 )
-from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
+from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, epoch_milliseconds
 from udibo.oauth2.crypto import seal_json, unseal_json
 from udibo.oauth2.errors import InvalidGrantError
 from udibo.oauth2.secret import Secret, is_secret_placeholder, same_secret
@@ -698,7 +698,7 @@ class EncryptedCookieSessionStore:
         An ID token that would take the value past 3,800 characters is left
         out; the session keeps its claims.
         """
-        issued_at = epoch_ms(self._clock.now())
+        issued_at = epoch_milliseconds(self._clock.now())
         sealed = seal_json(self._keys[0], {"issuedAt": issued_at, "data": session_to_json(data)})
         if data.tokens.id_token is None or len(sealed) <= _MAX_SEALED_SESSION_WITH_ID_TOKEN:
             return sealed
@@ -726,7 +726,7 @@ class EncryptedCookieSessionStore:
             issued_at = parse_epoch_ms(envelope.get("issuedAt"))
             if issued_at is None:
                 return None
-            age_ms = epoch_ms(self._clock.now()) - epoch_ms(issued_at)
+            age_ms = epoch_milliseconds(self._clock.now()) - epoch_milliseconds(issued_at)
             if age_ms > self._max_age // timedelta(milliseconds=1):
                 return None
             return session_from_json(data)

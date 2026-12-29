@@ -126,7 +126,7 @@ func (Secret) MarshalJSON() ([]byte, error) { return []byte(`"` + SecretPlacehol
 // UnmarshalJSON wraps a JSON string, refusing [SecretPlaceholder].
 func (s *Secret) UnmarshalJSON(data []byte) error {
 	var value string
-	if err := jsonUnmarshalString(data, &value); err != nil {
+	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
 	wrapped, err := NewSecret(value)
@@ -179,8 +179,6 @@ func (s *Secret) Scan(src any) error {
 	*s = wrapped
 	return nil
 }
-
-func jsonUnmarshalString(data []byte, dst *string) error { return json.Unmarshal(data, dst) }
 
 // secret wraps a value the library made itself, which is never the placeholder.
 func secret(value string) Secret {

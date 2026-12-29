@@ -21,16 +21,6 @@ from udibo.oauth2.asgi import (
 _BODY_HEADERS: Final = {"CONTENT_TYPE": "content-type", "CONTENT_LENGTH": "content-length"}
 
 
-def _host(environ: Mapping[str, Any], scheme: str) -> str:
-    host = environ.get("HTTP_HOST")
-    if not host:
-        name = str(environ.get("SERVER_NAME", "localhost"))
-        port = str(environ.get("SERVER_PORT", ""))
-        default = "443" if scheme == "https" else "80"
-        host = name if port in {"", default} else f"{name}:{port}"
-    return _checked_host(str(host))
-
-
 def target_from_environ(environ: Mapping[str, Any]) -> str:
     """The origin-form request target (path and query), as sent where the server kept it.
 
@@ -71,19 +61,6 @@ def absolute_url(scheme: str, host: str, target: str) -> str:
     if parsed is None or parsed.username or parsed.password:
         raise MalformedRequestError("the request URL does not parse as it was sent")
     return url
-
-
-def url_from_environ(environ: Mapping[str, Any]) -> str:
-    """The request's absolute URL, as the client sent it where the server says.
-
-    Raises:
-        MalformedRequestError: When the scheme, host or target is malformed.
-
-    """
-    scheme = str(environ.get("wsgi.url_scheme", "http"))
-    if scheme not in {"http", "https"}:
-        raise MalformedRequestError(f"{scheme!r} is not an http scheme")
-    return absolute_url(scheme, _host(environ, scheme), target_from_environ(environ))
 
 
 def headers_from_environ(environ: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:

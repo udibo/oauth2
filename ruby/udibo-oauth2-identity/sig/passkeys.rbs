@@ -90,7 +90,6 @@ module Udibo::OAuth2::Identity
     def rename: (String, String, String) -> bool
     def remove: (String, String) -> bool
     private
-    def now_ms: () -> Integer
     def host?: (String) -> bool
     def origin: (String, Symbol) -> String
     def bucket: (String?, String?) -> String

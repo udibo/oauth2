@@ -31,7 +31,7 @@ type SignInLinkBinding struct {
 // when nonce is not a valid 43-character value.
 func NewSignInLinkBinding(nonce string) SignInLinkBinding {
 	if !browserNonce.MatchString(nonce) {
-		nonce = randomFlowToken()
+		nonce = oauth2.NewVerifier()
 	}
 	sum := sha256.Sum256([]byte(nonce))
 	return SignInLinkBinding{oauth2.MustSecret(nonce), base64.RawURLEncoding.EncodeToString(sum[:])}
@@ -139,10 +139,8 @@ func (s *Service[P, U]) RequestAccountUnlock(ctx context.Context, id, email stri
 	if err != nil {
 		return err
 	}
-	if l := m.AccountUnlockLimiter; l != nil {
-		if err := s.requireLimit(ctx, l, "unlock:"+id, IdentityEvent{Kind: "account_unlock.rate_limited", UserID: id, Email: email}); err != nil {
-			return err
-		}
+	if err := s.requireLimit(ctx, m.AccountUnlockLimiter, "unlock:"+id, IdentityEvent{Kind: "account_unlock.rate_limited", UserID: id, Email: email}); err != nil {
+		return err
 	}
 	ttl := m.AccountUnlockTTL
 	if ttl == 0 {

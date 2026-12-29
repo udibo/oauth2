@@ -66,12 +66,6 @@ final readonly class IdTokenVerifier
         return [$claims,$claims->sub];
     }
 
-    /** @param list<string>|null $algorithms */
-    public function subject(#[\SensitiveParameter] Secret $token, string $jwksUri, ?string $expected, ?array $algorithms): string
-    {
-        return $this->identity($token, $jwksUri, $expected, $algorithms)[0];
-    }
-
     /**
      * @param list<string>|null $algorithms
      * @return array{string,?Secret}

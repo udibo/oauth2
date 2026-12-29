@@ -535,14 +535,11 @@ class AuthorizationCodeGrantClass<
       resource != null &&
       (saved.resource !== resource || readBack?.resource !== resource)
     ) {
-      try {
-        await authorizationCodeService.revoke(authorizationCode.code.expose());
-      } catch (error) {
-        console.error(
-          "[@udibo/oauth2] could not revoke a code whose store dropped its resource:",
-          error instanceof Error ? error.message : error,
-        );
-      }
+      await this.#revokeUnsaved(
+        authorizationCodeService,
+        authorizationCode,
+        "its resource",
+      );
       throw new ServerError(
         "authorization code storage did not preserve resource",
       );
@@ -688,12 +685,13 @@ class AuthorizationCodeGrantClass<
   async #revokeUnsaved(
     authorizationCodeService: AuthorizationCodeService<App>,
     authorizationCode: AuthorizationCode<App>,
+    dropped = "a binding",
   ): Promise<void> {
     try {
       await authorizationCodeService.revoke(authorizationCode.code.expose());
     } catch (error) {
       console.error(
-        "[@udibo/oauth2] could not revoke a code whose store dropped a binding:",
+        `[@udibo/oauth2] could not revoke a code whose store dropped ${dropped}:`,
         error instanceof Error ? error.message : error,
       );
     }

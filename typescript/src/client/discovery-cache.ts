@@ -40,8 +40,6 @@ export interface DiscoveryCacheEntry {
   expiresAtMs: number;
 }
 
-type CacheEntry = DiscoveryCacheEntry;
-
 /**
  * A cache of authorization-server metadata keyed by issuer, shared by any
  * number of `DirectClient` instances.
@@ -141,8 +139,8 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
   readonly #ttlMs: number;
   readonly #maxEntries: number;
   readonly #clock: Clock;
-  readonly #entries = new Map<string, CacheEntry>();
-  readonly #inFlight = new Map<string, Promise<CacheEntry>>();
+  readonly #entries = new Map<string, DiscoveryCacheEntry>();
+  readonly #inFlight = new Map<string, Promise<DiscoveryCacheEntry>>();
 
   /** Creates a cache with the given TTL and entry ceiling. */
   constructor(options: MemoryDiscoveryCacheOptions = {}) {
@@ -199,8 +197,11 @@ export class MemoryDiscoveryCache implements DiscoveryCache {
     this.#entries.clear();
   }
 
-  #store(key: string, metadata: AuthorizationServerMetadata): CacheEntry {
-    const entry: CacheEntry = {
+  #store(
+    key: string,
+    metadata: AuthorizationServerMetadata,
+  ): DiscoveryCacheEntry {
+    const entry: DiscoveryCacheEntry = {
       metadata: deepFreeze(metadata),
       expiresAtMs: this.#clock.now() + this.#ttlMs,
     };

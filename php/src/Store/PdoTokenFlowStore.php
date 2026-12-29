@@ -97,35 +97,26 @@ final readonly class PdoTokenFlowStore implements TokenFlowStoreInterface
         $lock = $this->driver === 'mysql'
             ? 'ON DUPLICATE KEY UPDATE revision = revision + 1'
             : 'ON CONFLICT(pair_key) DO UPDATE SET revision = udibo_flow_pairs.revision + 1';
-        Database::retry($this->driver, function () use ($pair, $lock, $record, $delete): void {
-            $this->db->beginTransaction();
-            try {
-                $query = $this->db->prepare("INSERT INTO udibo_flow_pairs (pair_key, revision) VALUES (?, 1) $lock");
-                $query->execute([$pair]);
-                if ($query->rowCount() < 1) {
-                    throw new \RuntimeException('Unable to lock link group');
-                }
-                if ($delete) {
-                    $where = 'pair_key = ? AND consumed_at IS NULL';
-                    $this->db->prepare("DELETE FROM udibo_flow_tokens WHERE $where")->execute([$pair]);
-                    $remaining = $this->db->prepare("SELECT 1 FROM udibo_flow_tokens WHERE $where LIMIT 1");
-                    $remaining->execute([$pair]);
-                    if ($remaining->fetchColumn() !== false) {
-                        throw new \RuntimeException('Incomplete link invalidation');
-                    }
-                    $remaining->closeCursor();
-                }
-                if ($record !== null) {
-                    $this->store($pair, $record);
-                }
-                $this->db->commit();
-            } catch (\Throwable $error) {
-                if ($this->db->inTransaction()) {
-                    $this->db->rollBack();
-                }
-                throw $error;
+        Database::retry($this->driver, fn() => Database::transaction($this->db, function () use ($pair, $lock, $record, $delete): void {
+            $query = $this->db->prepare("INSERT INTO udibo_flow_pairs (pair_key, revision) VALUES (?, 1) $lock");
+            $query->execute([$pair]);
+            if ($query->rowCount() < 1) {
+                throw new \RuntimeException('Unable to lock link group');
             }
-        });
+            if ($delete) {
+                $where = 'pair_key = ? AND consumed_at IS NULL';
+                $this->db->prepare("DELETE FROM udibo_flow_tokens WHERE $where")->execute([$pair]);
+                $remaining = $this->db->prepare("SELECT 1 FROM udibo_flow_tokens WHERE $where LIMIT 1");
+                $remaining->execute([$pair]);
+                if ($remaining->fetchColumn() !== false) {
+                    throw new \RuntimeException('Incomplete link invalidation');
+                }
+                $remaining->closeCursor();
+            }
+            if ($record !== null) {
+                $this->store($pair, $record);
+            }
+        }));
     }
 
     private function store(string $pair, #[\SensitiveParameter] TokenFlowRecord $record): void

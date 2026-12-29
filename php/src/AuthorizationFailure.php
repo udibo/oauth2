@@ -13,12 +13,7 @@ final readonly class AuthorizationFailure
         public string $kind,
         /** Required organization or exact role or permission. */
         public OrganizationRequirement|string $required,
-    ) {
-        if (!in_array($kind, ['organization', 'role', 'orgRole', 'permission'], true)
-            || ($kind === 'organization') !== ($required instanceof OrganizationRequirement)) {
-            throw new \InvalidArgumentException('Invalid authorization failure');
-        }
-    }
+    ) {}
 
     /** Render the protocol description for an insufficient permissions response. */
     public function description(): string

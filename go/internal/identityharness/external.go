@@ -228,15 +228,11 @@ func splitURL(raw string) (map[string]any, error) {
 }
 
 var externalOps = map[string]opFunc{
-	"external.start": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			RedirectURI string    `json:"redirect_uri"`
-			Scopes      *[]string `json:"scopes"`
-			Prompt      *string   `json:"prompt"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	"external.start": op(func(ctx context.Context, st *state, a struct {
+		RedirectURI string    `json:"redirect_uri"`
+		Scopes      *[]string `json:"scopes"`
+		Prompt      *string   `json:"prompt"`
+	}) (any, error) {
 		flow, err := st.externalFlow()
 		if err != nil {
 			return nil, err
@@ -261,15 +257,11 @@ var externalOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"url": u, "transient": st.external.keep(string(stored))}, nil
-	},
-	"external.finish": func(ctx context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Params    map[string]json.RawMessage `json:"params"`
-			Transient string                     `json:"transient"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"external.finish": op(func(ctx context.Context, st *state, a struct {
+		Params    map[string]json.RawMessage `json:"params"`
+		Transient string                     `json:"transient"`
+	}) (any, error) {
 		flow, err := st.externalFlow()
 		if err != nil {
 			return nil, err
@@ -311,15 +303,11 @@ var externalOps = map[string]opFunc{
 			"name": nullable(profile.Name), "given_name": nullable(profile.GivenName), "family_name": nullable(profile.FamilyName), "picture": nullable(profile.Picture),
 			"raw": rawClaims,
 		}, nil
-	},
-	"external.alter_transient": func(_ context.Context, st *state, raw json.RawMessage) (any, error) {
-		a, err := args[struct {
-			Transient string                     `json:"transient"`
-			Set       map[string]json.RawMessage `json:"set"`
-		}](raw)
-		if err != nil {
-			return nil, err
-		}
+	}),
+	"external.alter_transient": op(func(_ context.Context, st *state, a struct {
+		Transient string                     `json:"transient"`
+		Set       map[string]json.RawMessage `json:"set"`
+	}) (any, error) {
 		if st.external == nil {
 			return nil, &badArgs{"configure external first"}
 		}
@@ -339,7 +327,7 @@ var externalOps = map[string]opFunc{
 			return nil, err
 		}
 		return map[string]any{"transient": st.external.keep(string(altered))}, nil
-	},
+	}),
 }
 
 func init() {

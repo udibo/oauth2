@@ -45,6 +45,7 @@ import {
 } from "../../../utils/url.ts";
 
 import {
+  cookieAttributes,
   resolveCookieName,
   resolvePrefixConstrainedAttributes,
 } from "./cookie-prefix.ts";
@@ -1227,21 +1228,6 @@ function authorizeParamsForRequest(
   return resolvedParams;
 }
 
-function cookieOpts(
-  opts: BffCookieOptions | undefined,
-  maxAgeSeconds: number | undefined,
-) {
-  const { secure, path, domain } = resolvePrefixConstrainedAttributes(opts);
-  return {
-    path,
-    secure,
-    httpOnly: opts?.httpOnly ?? true,
-    sameSite: (opts?.sameSite ?? "Lax") as "Lax" | "Strict" | "None",
-    domain,
-    ...(maxAgeSeconds === undefined ? {} : { maxAge: maxAgeSeconds }),
-  };
-}
-
 // RFC 6265 §6.1 only guarantees 4096 bytes per cookie, attributes included.
 const MAX_SESSION_COOKIE_NAME_VALUE_BYTES = 3900;
 
@@ -1250,33 +1236,23 @@ const stringClaim = (value: unknown): string | undefined =>
 const MAX_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 const MAX_SESSION_MAX_AGE_MS = MAX_COOKIE_MAX_AGE_SECONDS * 1000;
 
-function positiveSeconds(value: number, field: string): number {
+function positiveDuration(
+  value: number,
+  field: string,
+  unit: "seconds" | "milliseconds",
+): number {
+  const max =
+    unit === "seconds" ? MAX_COOKIE_MAX_AGE_SECONDS : MAX_SESSION_MAX_AGE_MS;
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(
-      `${field} must be a positive number of seconds, got ${value}.`,
+      `${field} must be a positive number of ${unit}, got ${value}.`,
     );
   }
-  if (value > MAX_COOKIE_MAX_AGE_SECONDS) {
+  if (value > max) {
     throw new Error(
-      `${field} must not exceed 400 days (${MAX_COOKIE_MAX_AGE_SECONDS} ` +
-        `seconds), got ${value}. Browsers cap cookie lifetimes there, so a ` +
-        "larger value would fail when the cookie is written, not here.",
-    );
-  }
-  return value;
-}
-
-function positiveMs(value: number, field: string): number {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(
-      `${field} must be a positive number of milliseconds, got ${value}.`,
-    );
-  }
-  if (value > MAX_SESSION_MAX_AGE_MS) {
-    throw new Error(
-      `${field} must not exceed 400 days (${MAX_SESSION_MAX_AGE_MS} ` +
-        `milliseconds), got ${value}. Browsers cap cookie lifetimes there, so ` +
-        "a larger value would fail when the cookie is written, not here.",
+      `${field} must not exceed 400 days (${max} ${unit}), got ${value}. ` +
+        "Browsers cap cookie lifetimes there, so a larger value would fail " +
+        "when the cookie is written, not here.",
     );
   }
   return value;
@@ -1327,15 +1303,10 @@ function loginStateCookieOpts(
   opts: BffCookieOptions | undefined,
   maxAgeSeconds?: number,
 ) {
-  const { secure, path, domain } = resolvePrefixConstrainedAttributes(opts);
-  return {
-    path,
-    secure,
-    httpOnly: true,
-    sameSite: "Lax" as const,
-    ...(domain ? { domain } : {}),
-    ...(maxAgeSeconds === undefined ? {} : { maxAge: maxAgeSeconds }),
-  };
+  return cookieAttributes(
+    { ...opts, httpOnly: true, sameSite: "Lax" },
+    maxAgeSeconds,
+  );
 }
 
 const MISSING_SESSION_STORE =
@@ -1470,9 +1441,10 @@ export class BffCore<C extends BffContext> {
       );
     }
 
-    const sessionMaxAgeMs = positiveMs(
+    const sessionMaxAgeMs = positiveDuration(
       options.sessionMaxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS,
       "sessionMaxAgeMs",
+      "milliseconds",
     );
     this.#sessionMaxAgeMs = sessionMaxAgeMs;
     if (this.#sessionMode === "shared") {
@@ -1480,14 +1452,14 @@ export class BffCore<C extends BffContext> {
       this.#cookieMaxAgeSeconds =
         maxAge === undefined || maxAge === "session"
           ? undefined
-          : positiveSeconds(maxAge, "cookie.maxAge");
+          : positiveDuration(maxAge, "cookie.maxAge", "seconds");
     } else {
       const configuredMaxAge =
         options.cookie?.maxAge ?? Math.ceil(sessionMaxAgeMs / 1000);
       this.#cookieMaxAgeSeconds =
         configuredMaxAge === "session"
           ? undefined
-          : positiveSeconds(configuredMaxAge, "cookie.maxAge");
+          : positiveDuration(configuredMaxAge, "cookie.maxAge", "seconds");
       if (this.#cookieMaxAgeSeconds !== undefined) {
         const storeMaxAgeMs = sessionStoreMaxAgeMs(this.#store);
         const sessionSeconds = Math.ceil(
@@ -1589,7 +1561,7 @@ export class BffCore<C extends BffContext> {
   }
 
   #cookieOptions() {
-    return cookieOpts(this.#options.cookie, this.#cookieMaxAgeSeconds);
+    return cookieAttributes(this.#options.cookie, this.#cookieMaxAgeSeconds);
   }
 
   #isBeyondSessionMaxAge(data: SessionData): boolean {

@@ -6,10 +6,7 @@
  *
  * @module
  */
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 
-import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 
 import { HonoAuthorizationServer } from "../src/adapters/hono/authorization-server.ts";
@@ -38,6 +35,7 @@ import {
   type ResourcePolicy,
 } from "../src/server/services/token.ts";
 import { DEFAULT_CLOCK_SECONDS, moveClock } from "./clock.ts";
+import { type RunningHarness, runHarness, serveHarness } from "./serve.ts";
 import {
   importSigningKeyJwk,
   jwtTokenGenerator,
@@ -729,45 +727,8 @@ export function createHarness(
 }
 
 /** Starts the harness on `127.0.0.1` and resolves with its URL once it accepts connections. */
-export async function startHarness(
-  port = 0,
-): Promise<{ url: string; close(): Promise<void> }> {
-  let url = "";
-  const server = serve({
-    fetch: createHarness(() => url),
-    port,
-    hostname: "127.0.0.1",
-    overrideGlobalObjects: false,
-  }) as Server;
-  await new Promise<void>((resolve, reject) => {
-    server.once("listening", resolve);
-    server.once("error", reject);
-  });
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return {
-    url,
-    close: () =>
-      new Promise((resolve) => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      }),
-  };
+export function startHarness(port = 0): Promise<RunningHarness> {
+  return serveHarness(createHarness, port);
 }
 
-if (import.meta.main) {
-  const index = process.argv.indexOf("--port");
-  const harness = await startHarness(
-    index === -1 ? 0 : Number(process.argv[index + 1]),
-  );
-  console.log(`Listening on ${harness.url}`);
-  const stop = (): void => {
-    void harness.close().then(() => process.exit(0));
-  };
-  if (process.argv.includes("--exit-with-stdin")) {
-    process.stdin.on("end", stop);
-    process.stdin.on("close", stop);
-    process.stdin.resume();
-  }
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
-}
+if (import.meta.main) await runHarness(startHarness);

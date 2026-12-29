@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-import { loadDifferentialLedger, newSide, planRun, runPlan, untriaged, type Diff } from "./differential.ts";
+import { newSide, planRun, runPlan, untriaged, type Diff } from "./differential.ts";
+import { loadLedger } from "./ledger.ts";
 
 /**
  * `node src/differential-cli.ts --left <url> --right <url> [--left-name typescript] [--right-name rust]
@@ -53,7 +54,7 @@ export function parseDifferentialCli(argv: string[]): {
 
 if (import.meta.main) {
   const options = parseDifferentialCli(process.argv.slice(2));
-  const ledger = loadDifferentialLedger();
+  const ledger = loadLedger("differential");
   const left = newSide(options.leftName, options.left);
   const right = newSide(options.rightName, options.right);
   const diffs: Diff[] = [];

@@ -1,7 +1,8 @@
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 
-import { buildRequest, headerFields, type Snapshot } from "./execute.ts";
-import { loadLedger, type LedgerEntry } from "./ledger.ts";
+import { buildRequest, type Snapshot } from "./execute.ts";
+import type { LedgerEntry } from "./ledger.ts";
+import { collectParams } from "./params.ts";
 import { loadSeed } from "./scenario.ts";
 import type { RequestSpec } from "./scenario.ts";
 
@@ -517,7 +518,7 @@ async function send(side: Side, spec: RequestSpec): Promise<Snapshot> {
   } catch {
     json = undefined;
   }
-  return { status: response.status, headers: headerFields(response.headers), text, json };
+  return { status: response.status, headers: collectParams(response.headers), text, json };
 }
 
 async function control(side: Side, path: string, body: unknown): Promise<void> {
@@ -575,8 +576,4 @@ export async function runPlan(plan: RunPlan, left: Side, right: Side, seedName =
 /** Diffs no ledger entry covers. */
 export function untriaged(diffs: Diff[], ledger: Map<string, LedgerEntry>): Diff[] {
   return diffs.filter((diff) => !ledger.has(diff.id));
-}
-
-export function loadDifferentialLedger(): Map<string, LedgerEntry> {
-  return loadLedger("differential");
 }

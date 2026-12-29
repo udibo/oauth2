@@ -33,10 +33,8 @@ func ResolveProxyURL(base, request, stripPrefix string) (*url.URL, error) {
 	if err != nil || inbound == nil || inbound.Host == "" {
 		return nil, errors.New("invalid inbound URL")
 	}
-	path := inbound.EscapedPath()
-	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	stack := make([]string, 0, len(parts))
-	for _, p := range parts {
+	path := "/" + strings.TrimPrefix(inbound.EscapedPath(), "/")
+	for p := range strings.SplitSeq(path[1:], "/") {
 		decoded, err := url.PathUnescape(p)
 		if err != nil || !utf8.ValidString(decoded) {
 			return nil, errors.New("proxy path segment has a malformed escape sequence")
@@ -49,9 +47,7 @@ func ResolveProxyURL(base, request, stripPrefix string) (*url.URL, error) {
 		if hidesDotSegment(decoded) {
 			return nil, errors.New("proxy path segment hides a dot segment")
 		}
-		stack = append(stack, p)
 	}
-	path = "/" + strings.Join(stack, "/")
 	prefix := strings.TrimSuffix(stripPrefix, "/")
 	if prefix != "" {
 		if path == prefix {

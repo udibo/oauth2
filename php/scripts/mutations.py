@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MUTATIONS = [
     ("secret equality", "Secret", "&& hash_equals(", "&& !hash_equals(", "PhpTest", "testSecretOutput"),
     ("JWT expiry", "Expiry", "$nowSeconds >=", "$nowSeconds >", "CryptoAdapterTest", "testExpiry"),
-    ("stored expiry", "Expiry", "milliseconds($now) >=", "milliseconds($now) >", "CryptoAdapterTest", "testExpiry"),
+    ("stored expiry", "Expiry", "ms($now) >=", "ms($now) >", "CryptoAdapterTest", "testExpiry"),
     ("shortest verifier", "Pkce", ">= self::MIN_LENGTH", "> self::MIN_LENGTH", "VectorsTest", "testVector.*pkce.verifiers"),
     ("longest verifier", "Pkce", "<= self::MAX_LENGTH", "< self::MAX_LENGTH", "VectorsTest", "testVector.*pkce.verifiers"),
     ("PKCE comparison", "Pkce", "&& hash_equals(", "&& !hash_equals(", "VectorsTest", "testVector.*pkce"),

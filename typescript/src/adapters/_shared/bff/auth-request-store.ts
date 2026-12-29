@@ -17,6 +17,7 @@ import {
   deriveCookieKey,
 } from "./_cookie-keys.ts";
 import {
+  cookieAttributes,
   resolveCookieName,
   resolvePrefixConstrainedAttributes,
 } from "./cookie-prefix.ts";
@@ -138,21 +139,6 @@ interface PendingRequests {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function cookieAttributes(
-  options: AuthRequestCookieOptions | undefined,
-  maxAgeSeconds?: number,
-) {
-  const { secure, path, domain } = resolvePrefixConstrainedAttributes(options);
-  return {
-    path,
-    secure,
-    httpOnly: true,
-    sameSite: options?.sameSite ?? ("Lax" as const),
-    ...(domain ? { domain } : {}),
-    ...(maxAgeSeconds === undefined ? {} : { maxAge: maxAgeSeconds }),
-  };
 }
 
 /** The encrypted records are scoped to one browser. */
@@ -282,12 +268,19 @@ export class PendingSignIns<C> {
       c,
       this.#name,
       sealed,
-      cookieAttributes(this.#cookie, Math.ceil(this.#ttlMs / 1000)),
+      cookieAttributes(
+        { ...this.#cookie, httpOnly: true },
+        Math.ceil(this.#ttlMs / 1000),
+      ),
     );
   }
 
   #clear(c: C): void {
-    this.#cookies.deleteCookie(c, this.#name, cookieAttributes(this.#cookie));
+    this.#cookies.deleteCookie(
+      c,
+      this.#name,
+      cookieAttributes({ ...this.#cookie, httpOnly: true }),
+    );
   }
 
   /** Returns the storage bound to `c`, for the duration of that request. */

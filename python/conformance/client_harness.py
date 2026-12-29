@@ -10,17 +10,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import math
-import os
 import re
-import signal
-import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, Literal
 
+from _harness import as_int, move_clock, serve_app, start_clock
 from aiohttp import web
 
 from udibo.oauth2 import OAuth2Error, Secret
@@ -33,9 +30,6 @@ from udibo.oauth2.client import (
 )
 from udibo.oauth2.http import Request
 from udibo.oauth2.testing import ManualClock
-
-DEFAULT_CLOCK_SECONDS = 1767225600
-"""The seed's default ``clock``, 2026-01-01T00:00:00Z, per ``conformance/HARNESS.md``."""
 
 _COMMAND = re.compile(r"/__conformance/client/([a-z_]+)")
 _AUTH_METHODS = frozenset({"client_secret_basic", "client_secret_post", "none"})
@@ -50,27 +44,6 @@ class _Session:
     client: DirectClient
     tokens: MemoryTokenStorage
     refresh_tokens: MemoryRefreshTokenStorage
-
-
-def _start_clock() -> ManualClock:
-    return ManualClock(datetime.fromtimestamp(DEFAULT_CLOCK_SECONDS, UTC))
-
-
-def _as_int(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-def move_clock(clock: ManualClock, body: object) -> str | None:
-    """Apply a ``POST /__conformance/clock`` body and return why it was refused, if it was."""
-    move: dict[str, Any] = body if isinstance(body, dict) else {}  # pyright: ignore[reportUnknownVariableType]
-    to, by = _as_int(move.get("set")), _as_int(move.get("advance"))
-    if to is not None and "advance" not in move:
-        clock.set(datetime.fromtimestamp(to, UTC))
-        return None
-    if by is not None and by > 0 and "set" not in move:
-        clock.advance(timedelta(seconds=by))
-        return None
-    return "the body is { set: <epoch seconds> } or { advance: <positive seconds> }"
 
 
 def _text(body: dict[str, Any], key: str) -> str | None:
@@ -259,7 +232,7 @@ async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:  #
         device_code = body.get("device_code")
         if not isinstance(device_code, str):
             raise UnsupportedConfigurationError("device_poll needs a device_code")
-        interval = _as_int(body.get("interval"))
+        interval = as_int(body.get("interval"))
         await client.poll_device_token(
             device_code, interval=None if interval is None else timedelta(seconds=interval)
         )
@@ -280,7 +253,7 @@ class ClientHarness:
 
     def __init__(self) -> None:
         self._session: _Session | None = None
-        self._clock = _start_clock()
+        self._clock = start_clock()
         self.app = web.Application()
         self.app.router.add_route("*", "/{tail:.*}", self._handle)
         self.app.on_cleanup.append(self._cleanup)
@@ -318,7 +291,7 @@ class ClientHarness:
         try:
             if name == "reset":
                 await self._drop_session()
-                self._clock = _start_clock()
+                self._clock = start_clock()
                 return web.json_response({})
             if name == "configure":
                 session = _configure(fields, self._clock)
@@ -334,32 +307,7 @@ class ClientHarness:
 
 async def serve(port: int, *, exit_with_stdin: bool) -> None:
     """Serve the harness on ``127.0.0.1`` until a signal (or closed stdin) stops it."""
-    runner = web.AppRunner(ClientHarness().app, access_log=None)
-    await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", port)
-    await site.start()
-    bound = runner.addresses[0][1]
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
-    print(f"Listening on http://127.0.0.1:{bound}", flush=True)
-
-    if exit_with_stdin:
-
-        def watch_stdin() -> None:
-            # The raw descriptor, not sys.stdin: a thread blocked in a buffered
-            # read holds its lock and aborts interpreter shutdown.
-            while os.read(0, 65536):
-                pass
-            with contextlib.suppress(RuntimeError):  # the loop already closed
-                loop.call_soon_threadsafe(stop.set)
-
-        threading.Thread(target=watch_stdin, name="stdin-watch", daemon=True).start()
-    try:
-        await stop.wait()
-    finally:
-        await runner.cleanup()
+    await serve_app(ClientHarness().app, port, exit_with_stdin=exit_with_stdin)
 
 
 def main() -> None:

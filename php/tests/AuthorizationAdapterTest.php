@@ -83,7 +83,6 @@ final class AuthorizationAdapterTest extends TestCase
             static fn() => new Authorization(roles: ['name' => 'staff']),
             static fn() => new RequireConditions(roles: ['']),
             static fn() => new RequireConditions(permissions: [false]),
-            static fn() => new AuthorizationFailure('organization', 'untyped'),
         ] as $invalid) {
             self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }

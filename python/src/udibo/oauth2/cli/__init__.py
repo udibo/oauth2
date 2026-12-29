@@ -92,11 +92,8 @@ def _package_version() -> str:
 
 
 def _match(args: Sequence[str]) -> tuple[_Command, Sequence[str]] | None:
-    for depth in (2, 1):
-        command = _COMMANDS.get(" ".join(args[:depth]))
-        if command is not None:
-            return command, args[depth:]
-    return None
+    command = _COMMANDS.get(" ".join(args[:2]))
+    return None if command is None else (command, args[2:])
 
 
 async def run_cli(args: Sequence[str], /, *, stop: asyncio.Event | None = None) -> int:

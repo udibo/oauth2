@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,27 +13,6 @@ import (
 // Passkeys exercises both shared passkey store suites. Each factory call must
 // supply an isolated store and a clock held fixed for that test.
 func Passkeys(t *testing.T, fresh func(*testing.T) (passkey.Store, passkey.ChallengeStore, func() time.Time)) {
-	race := func(t *testing.T, f func(int) (bool, error)) int {
-		t.Helper()
-		var wg sync.WaitGroup
-		var wins atomic.Int32
-		start := make(chan struct{})
-		for i := range 8 {
-			wg.Go(func() {
-				<-start
-				win, err := f(i)
-				if err != nil {
-					t.Error(err)
-				}
-				if win {
-					wins.Add(1)
-				}
-			})
-		}
-		close(start)
-		wg.Wait()
-		return int(wins.Load())
-	}
 	for _, id := range []string{"returns-stored-challenge-once", "returns-undefined-unknown-ceremony", "hands-challenge-exactly-several-concurrent"} {
 		t.Run("[contract:passkey-challenge-store/"+id+"]", func(t *testing.T) {
 			_, s, clock := fresh(t)
@@ -47,7 +24,7 @@ func Passkeys(t *testing.T, fresh func(*testing.T) (passkey.Store, passkey.Chall
 				}
 			}
 			if id == "hands-challenge-exactly-several-concurrent" {
-				wins := race(t, func(int) (bool, error) {
+				wins := countWins(t, 8, func(int) (bool, error) {
 					v, err := s.Take(ctx, "ceremony")
 					if v != nil && *v != c {
 						t.Error("corrupt challenge")
@@ -158,7 +135,7 @@ func Passkeys(t *testing.T, fresh func(*testing.T) (passkey.Store, passkey.Chall
 			if id == "holds-per-user-limit-under" {
 				limit = 1
 			}
-			wins := race(t, func(i int) (bool, error) {
+			wins := countWins(t, 8, func(i int) (bool, error) {
 				c := f.c
 				if limit == 1 {
 					c.ID = fmt.Sprint(i)
@@ -196,7 +173,7 @@ func Passkeys(t *testing.T, fresh func(*testing.T) (passkey.Store, passkey.Chall
 	})
 	run("lets-several-concurrent-uses-same", func(t *testing.T, f fixture) {
 		add(t, f.s, f.c, 25)
-		wins := race(t, func(int) (bool, error) { return f.s.RecordUse(t.Context(), "key", f.use) })
+		wins := countWins(t, 8, func(int) (bool, error) { return f.s.RecordUse(t.Context(), "key", f.use) })
 		if wins != 1 {
 			t.Fatal("concurrent uses", wins)
 		}

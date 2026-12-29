@@ -55,8 +55,6 @@ export function cbor(item: Cbor): Buffer {
 
 export type PasskeyAlg = "ES256" | "EdDSA" | "RS256";
 
-const COSE_ALG: Record<PasskeyAlg, number> = { ES256: -7, EdDSA: -8, RS256: -257 };
-
 interface Credential {
   alg: PasskeyAlg;
   privateKey: KeyObject;
@@ -283,11 +281,6 @@ export class Authenticator {
     const credential = this.#credentials.get(key);
     if (!credential) throw new Error(`no credential ${key}`);
     return credential.credentialId.toString("base64url");
-  }
-
-  /** The COSE algorithm number of a named credential. */
-  static coseAlg(alg: PasskeyAlg): number {
-    return COSE_ALG[alg];
   }
 }
 

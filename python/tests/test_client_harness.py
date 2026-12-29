@@ -21,6 +21,7 @@ FIXED = {
     "token": "https://as.example/token",
     "jwks": "https://as.example/jwks",
 }
+DEFAULT_CLOCK_SECONDS = 1767225600
 PATH = Path(__file__).parent.parent / "conformance" / "client_harness.py"
 
 
@@ -41,7 +42,7 @@ async def test_control_api() -> None:
         assert (await client.get("/__conformance/client/refresh")).status == 405
         assert await call(client, "/__conformance/clock", {"advance": 10}) == (
             200,
-            {"now": harness.DEFAULT_CLOCK_SECONDS + 10},
+            {"now": DEFAULT_CLOCK_SECONDS + 10},
         )
         for bad in ({"advance": 0}, {"set": True}, {"set": 1, "advance": 1}, None):
             status, _ = await call(client, "/__conformance/clock", bad)
@@ -72,7 +73,7 @@ async def test_control_api() -> None:
         assert await call(client, "/__conformance/client/reset") == (200, {})
         assert await call(client, "/__conformance/clock", {"advance": 1}) == (
             200,
-            {"now": harness.DEFAULT_CLOCK_SECONDS + 1},
+            {"now": DEFAULT_CLOCK_SECONDS + 1},
         )
         assert (await client.post("/__conformance/other")).status == 404
 

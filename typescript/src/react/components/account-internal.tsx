@@ -1,6 +1,5 @@
 import {
   type FormEvent,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -9,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { ignoreActivation } from "./internal.tsx";
 import type { AccountActionResult } from "./types.ts";
 
 export interface AccountActionRunner {
@@ -41,8 +41,7 @@ export function useAccountAction(): AccountActionRunner {
   const run = useCallback<AccountActionRunner["run"]>(async (key, action) => {
     if (runningRef.current) return;
     runningRef.current = true;
-    focusedAtStart.current =
-      typeof document === "undefined" ? null : document.activeElement;
+    focusedAtStart.current = document.activeElement;
     setPendingKey(key);
     setError(null);
     let message: string | null = null;
@@ -77,7 +76,6 @@ export function useFocusAfterRemoval(
   const handled = useRef(0);
   const watched = useRef<Element | null>(null);
   useEffect(() => {
-    if (typeof document === "undefined") return;
     if (runner.successCount !== handled.current) {
       handled.current = runner.successCount;
       const control = runner.focusedAtStart.current;
@@ -97,34 +95,6 @@ export function useFocusAfterRemoval(
     }
   }, [runner.successCount, items, runner.focusedAtStart]);
   return rootRef;
-}
-
-export function AccountActionError(props: {
-  error: string | null;
-  className: string | undefined;
-}): ReactNode {
-  const { error, className } = props;
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (error) ref.current?.focus();
-  }, [error]);
-  if (!error) return null;
-  return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      data-oauth2-error-summary=""
-      className={className}
-    >
-      <span role="alert" data-oauth2-error-summary-message="">
-        {error}
-      </span>
-    </div>
-  );
-}
-
-function ignoreActivation(event: MouseEvent<HTMLButtonElement>): void {
-  event.preventDefault();
 }
 
 /**

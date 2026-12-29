@@ -41,12 +41,10 @@ app.post("/", async (c) => {
 export default app;
 
 /**
- * Reads `return_to` from the query string or the form body, tolerating a
- * bodiless `fetch` POST (the SPA's Sign out button sends no body).
+ * Reads `return_to` from the form body, tolerating a bodiless `fetch` POST
+ * (the SPA's Sign out button sends no body).
  */
 async function readReturnTo(c: Context): Promise<string | undefined> {
-  const fromQuery = c.req.query("return_to");
-  if (fromQuery) return fromQuery;
   if (!(c.req.header("content-type") ?? "").includes("form")) return undefined;
   try {
     const value = (await c.req.formData()).get("return_to");

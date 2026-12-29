@@ -103,17 +103,8 @@ export function encodeBasicAuth(
 export function tryParseBasicAuth(
   authorization: string | null,
 ): BasicAuth | undefined {
-  if (!authorization) return undefined;
-  const match = CREDENTIALS.exec(authorization);
-  if (!match) return undefined;
   try {
-    const value = atob(match[1]);
-    const namePass = NAME_PASS.exec(value);
-    if (!namePass) return undefined;
-    return {
-      name: formUrlDecode(namePass[1]),
-      pass: formUrlDecode(namePass[2]),
-    };
+    return parseBasicAuth(authorization);
   } catch {
     return undefined;
   }

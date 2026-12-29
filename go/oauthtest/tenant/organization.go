@@ -188,7 +188,7 @@ func (t *Tenant) writeOrganization(w http.ResponseWriter, r *http.Request, user 
 	if v := fields["metadata"]; v != nil {
 		d.metadata, e = metadata(v)
 		if e != nil {
-			badField(w, "metadata", e)
+			fieldProblem(w, "metadata", e.Error())
 			return
 		}
 	}

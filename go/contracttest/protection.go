@@ -32,6 +32,18 @@ func concurrent[T any](t *testing.T, n int, call func(int) (T, error)) []T {
 	return results
 }
 
+// countWins runs all calls with concurrent and returns how many answered true.
+func countWins(t *testing.T, n int, call func(int) (bool, error)) int {
+	t.Helper()
+	wins := 0
+	for _, won := range concurrent(t, n, call) {
+		if won {
+			wins++
+		}
+	}
+	return wins
+}
+
 // RateLimits exercises the fixed-window store with independent keys and
 // deliberately simultaneous increments.
 func RateLimits(t *testing.T, fresh func(*testing.T) identity.RateLimitStore) {

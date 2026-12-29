@@ -94,9 +94,6 @@ func newProvider(ctx context.Context, c config, clock oauth2.Clock, keys *oauth2
 	if !utf8.ValidString(admin) || utf8.RuneCountInString(admin) < 16 {
 		return nil, errors.New("the admin token must be at least 16 characters")
 	}
-	if clock == nil || keys == nil {
-		return nil, errors.New("provider requires clock and signing keys")
-	}
 	p := &provider{config: c, clock: clock, keys: keys, admin: admin, users: map[string]*user{}, clients: map[string]*client{}, origins: map[string]bool{}}
 	for _, origin := range c.Origins {
 		p.origins[origin] = true

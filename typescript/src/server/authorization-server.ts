@@ -1048,18 +1048,21 @@ const DEVICE_AUTHORIZATION_GRANT_TYPE =
 
 const AUTHORIZATION_CODE_GRANT_TYPE = "authorization_code";
 
+const SLOT_GRANT_TYPES: Readonly<Record<string, string>> = {
+  authorizationCode: "authorization_code",
+  deviceCode: DEVICE_AUTHORIZATION_GRANT_TYPE,
+  refreshToken: "refresh_token",
+  clientCredentials: "client_credentials",
+  password: "password",
+  tokenExchange: TOKEN_EXCHANGE_GRANT_TYPE,
+};
+
 /**
  * The grant types the built-in slots serve, in the order
  * `grant_types_supported` lists them. A grant in `extra` may not use one.
  */
-export const BUILT_IN_GRANT_TYPES: readonly string[] = [
-  "authorization_code",
-  DEVICE_AUTHORIZATION_GRANT_TYPE,
-  "refresh_token",
-  "client_credentials",
-  "password",
-  TOKEN_EXCHANGE_GRANT_TYPE,
-];
+export const BUILT_IN_GRANT_TYPES: readonly string[] =
+  Object.values(SLOT_GRANT_TYPES);
 
 /**
  * Whether `value` is a well-formed `grant_type`: a non-empty string of
@@ -1079,15 +1082,6 @@ export const BUILT_IN_GRANT_TYPES: readonly string[] = [
 export function isGrantType(value: unknown): value is string {
   return typeof value === "string" && /^[\x21-\x7e]+$/.test(value);
 }
-
-const SLOT_GRANT_TYPES: Readonly<Record<string, string>> = {
-  authorizationCode: "authorization_code",
-  deviceCode: DEVICE_AUTHORIZATION_GRANT_TYPE,
-  refreshToken: "refresh_token",
-  clientCredentials: "client_credentials",
-  password: "password",
-  tokenExchange: TOKEN_EXCHANGE_GRANT_TYPE,
-};
 
 const FORM_CONTENT_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
 
@@ -1307,6 +1301,18 @@ function grantTypeOrder(grantType: string): number {
   return index === -1 ? BUILT_IN_GRANT_TYPES.length : index;
 }
 
+const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" };
+
+function jsonResponse(
+  body: unknown,
+  headers: Record<string, string>,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json;charset=UTF-8", ...headers },
+  });
+}
+
 /** The implementation behind {@linkcode AuthorizationServer}. */
 class AuthorizationServerClass<
   App extends OAuth2Types<User>,
@@ -1344,14 +1350,8 @@ class AuthorizationServerClass<
   #maxBodyBytes: number;
   #promptValuesSupported: readonly string[];
   #acrValuesSupported?: readonly string[];
-  #userClaims?: (
-    user: App["user"],
-    scope?: Scope | null,
-    authenticationContext?: AuthenticationContext,
-  ) => Promise<Record<string, unknown>> | Record<string, unknown>;
-  #introspectionClaims?: (
-    token: Token<App>,
-  ) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  #userClaims?: AuthorizationServerOptions<App>["userClaims"];
+  #introspectionClaims?: AuthorizationServerOptions<App>["introspectionClaims"];
   #dpop?: DpopOptions;
   #onRotatedOutRevocation?: AuthorizationServerOptions<App>["onRotatedOutRevocation"];
   #canIntrospectToken?: AuthorizationServerOptions<App>["canIntrospectToken"];
@@ -1623,14 +1623,7 @@ class AuthorizationServerClass<
     const body = this.bearerToken(token);
     if (grant?.issuedTokenType) body.issued_token_type = grant.issuedTokenType;
     if (idToken) body.id_token = idToken;
-    return new Response(JSON.stringify(body), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json;charset=UTF-8",
-        "Cache-Control": "no-store",
-        Pragma: "no-cache",
-      },
-    });
+    return jsonResponse(body, NO_STORE);
   }
 
   #assertScopeSupported(
@@ -1694,8 +1687,17 @@ class AuthorizationServerClass<
     return grant;
   }
 
+  #oidcDisabled(): Response {
+    return this.#handleEndpointError(
+      new OAuth2Error("OIDC issuance is not enabled", {
+        status: 404,
+        extensions: { error: "not_found" },
+      }),
+    );
+  }
+
   #assertSingletonParameters(
-    body: FormData,
+    body: Pick<FormData | URLSearchParams, "getAll">,
     parameters: readonly string[],
   ): void {
     for (const parameter of parameters) {
@@ -2075,12 +2077,7 @@ class AuthorizationServerClass<
    */
   async handleOidcMetadataRequest(request: Request): Promise<Response> {
     if (!this.signingKeys) {
-      return this.#handleEndpointError(
-        new OAuth2Error("OIDC issuance is not enabled", {
-          status: 404,
-          extensions: { error: "not_found" },
-        }),
-      );
+      return this.#oidcDisabled();
     }
     return await this.handleMetadataRequest(request);
   }
@@ -2091,22 +2088,11 @@ class AuthorizationServerClass<
    */
   async handleJwksRequest(_request: Request): Promise<Response> {
     if (!this.signingKeys) {
-      return this.#handleEndpointError(
-        new OAuth2Error("OIDC issuance is not enabled", {
-          status: 404,
-          extensions: { error: "not_found" },
-        }),
-      );
+      return this.#oidcDisabled();
     }
     try {
       const jwks = await this.signingKeys.getPublicJwks();
-      return new Response(JSON.stringify(jwks), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json;charset=UTF-8",
-          "Cache-Control": "public, max-age=300",
-        },
-      });
+      return jsonResponse(jwks, { "Cache-Control": "public, max-age=300" });
     } catch (error) {
       return this.#handleEndpointError(error);
     }
@@ -2140,13 +2126,7 @@ class AuthorizationServerClass<
         token.authenticationContext,
       );
       withActor(claims, token.actor);
-      return new Response(JSON.stringify(claims), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json;charset=UTF-8",
-          "Cache-Control": "no-store",
-        },
-      });
+      return jsonResponse(claims, { "Cache-Control": "no-store" });
     } catch (error) {
       return this.#userInfoResourceServer.handleAuthError(error);
     }
@@ -2409,13 +2389,7 @@ class AuthorizationServerClass<
   parseAuthorizeParameters(request: Request): AuthorizeParameters {
     const url = new URL(request.url);
     const params = url.searchParams;
-    for (const parameter of SINGLE_VALUED_AUTHORIZE_PARAMETERS) {
-      if (params.getAll(parameter).length > 1) {
-        throw new InvalidRequestError(
-          `${parameter} parameter must not be repeated`,
-        );
-      }
-    }
+    this.#assertSingletonParameters(params, SINGLE_VALUED_AUTHORIZE_PARAMETERS);
 
     return {
       responseType: params.get("response_type") ?? undefined,
@@ -3068,14 +3042,7 @@ class AuthorizationServerClass<
         active: false,
       };
 
-      return new Response(JSON.stringify(response), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json;charset=UTF-8",
-          "Cache-Control": "no-store",
-          Pragma: "no-cache",
-        },
-      });
+      return jsonResponse(response, NO_STORE);
     } catch (error) {
       return this.#handleEndpointError(
         error,
@@ -3327,12 +3294,8 @@ class AuthorizationServerClass<
     try {
       const context = await this.authorizationContext(request);
       const metadata = this.getMetadata(context);
-      return new Response(JSON.stringify(metadata), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json;charset=UTF-8",
-          "Cache-Control": this.discoveryCacheControl,
-        },
+      return jsonResponse(metadata, {
+        "Cache-Control": this.discoveryCacheControl,
       });
     } catch (error) {
       return this.#handleEndpointError(error);
@@ -3402,14 +3365,7 @@ class AuthorizationServerClass<
         interval: authorization.intervalSeconds,
       };
 
-      return new Response(JSON.stringify(response), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json;charset=UTF-8",
-          "Cache-Control": "no-store",
-          Pragma: "no-cache",
-        },
-      });
+      return jsonResponse(response, NO_STORE);
     } catch (error) {
       return this.#handleEndpointError(
         error,

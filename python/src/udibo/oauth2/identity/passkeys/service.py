@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import enum
 import functools
-import logging
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -14,11 +13,11 @@ from typing import Any, Final, Generic, NotRequired, TypeAlias, TypedDict, TypeV
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric import mldsa
 
-from udibo.oauth2._crypto.encoding import encode_base64url
+from udibo.oauth2._crypto.encoding import encode_base64url, is_canonical_base64url
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.crypto import random_token
-from udibo.oauth2.identity._enforce import enforce_rate_limit
+from udibo.oauth2.identity._enforce import enforce_rate_limit, reset_rate_limit
 from udibo.oauth2.identity.errors import IdentityError, IdentityErrorCode
 from udibo.oauth2.identity.events import (
     IdentityEvent,
@@ -79,7 +78,6 @@ __all__ = [
     "PasskeyVerified",
 ]
 
-_LOGGER: Final = logging.getLogger("udibo.oauth2.identity")
 
 PASSKEY_AMR: Final = "pop"
 """The RFC 8176 ``amr`` value a passkey sign-in contributes (proof of possession)."""
@@ -433,7 +431,7 @@ def _credential_id_of(response: Mapping[str, Any]) -> str | None:
         isinstance(value, str)
         and 0 < len(value) <= _MAX_CREDENTIAL_ID_CHARS
         and set(value) <= _BASE64URL
-        and _webauthn.is_canonical_base64url(value)
+        and is_canonical_base64url(value)
     ):
         return value
     return None
@@ -609,8 +607,6 @@ class PasskeyService:
     def _timeout_ms(self) -> int:
         return self._challenge_ttl // timedelta(milliseconds=1)
 
-    # Registration
-
     async def start_registration(
         self, *, relying_party: PasskeyRelyingParty, user: PasskeyUser
     ) -> PasskeyCeremony[PasskeyRegistrationOptions]:
@@ -734,8 +730,6 @@ class PasskeyService:
             )
         )
         return PasskeyRegistered(passkey, verified.user_verified)
-
-    # Sign-in
 
     async def start_authentication(
         self, *, relying_party: PasskeyRelyingParty, user_id: str | None = None
@@ -869,7 +863,7 @@ class PasskeyService:
                 PasskeyVerifyFailureReason.REPLAYED, credential_id, passkey.user_id
             )
         if rate_key is not None:
-            await self._reset_throttle(rate_key)
+            await reset_rate_limit(self._rate_limiter, rate_key, flow="passkey")
         await self._emit(
             PasskeyVerifySucceededEvent(
                 user_id=passkey.user_id,
@@ -888,8 +882,6 @@ class PasskeyService:
             verified.user_verified,
         )
 
-    # Management
-
     async def list_passkeys(self, user_id: str, rp_id: str | None = None) -> list[Passkey]:
         """The user's passkeys, optionally for one relying party."""
         return await self._store.list_passkeys(user_id, rp_id)
@@ -907,8 +899,6 @@ class PasskeyService:
         if removed is True:
             await self._emit(PasskeyRemovedEvent(user_id=user_id, credential_id=credential_id))
         return removed is True
-
-    # Internals
 
     def _expected(self, challenge: str, relying_party: PasskeyRelyingParty) -> _webauthn.Expected:
         return _webauthn.Expected(
@@ -981,17 +971,6 @@ class PasskeyService:
             event=event,
             emit=self._emit,
         )
-
-    async def _reset_throttle(self, key: str) -> None:
-        if self._rate_limiter is None:
-            return
-        try:
-            await self._rate_limiter.reset(key)
-        except Exception as error:  # noqa: BLE001 - the sign-in already succeeded
-            _LOGGER.error(  # noqa: TRY400 - the backend's traceback adds nothing
-                "passkey rate-limit reset failed; the window stays filled until it lapses: %s",
-                error,
-            )
 
     async def _emit(self, event: IdentityEvent) -> None:
         await dispatch_identity_event(self._on_event, "passkeys", event)

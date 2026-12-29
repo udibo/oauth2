@@ -288,14 +288,12 @@ export class ExternalAuthFlow {
       );
     }
 
-    const issValues = params.getAll("iss");
-
     return await this.provider.fetchProfile({
       code,
       redirectUri: transient.redirectUri,
       codeVerifier: transient.codeVerifier?.expose(),
       nonce: transient.nonce,
-      ...(issValues.length === 1 ? { iss: issValues[0] } : {}),
+      iss: params.get("iss") ?? undefined,
     });
   }
 }

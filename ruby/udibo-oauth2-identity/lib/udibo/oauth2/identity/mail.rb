@@ -46,7 +46,7 @@ module Udibo
         #   secret = Udibo::OAuth2::Secret
         #   service.reset_password(token: secret.new("invalid"), password: secret.new("example text"))
         def reset_password(token:, password:)
-          check_password(password)
+          @password_policy.check!(password)
           result = spend("password_reset", token)
           return unless result[:status] == "success"
 

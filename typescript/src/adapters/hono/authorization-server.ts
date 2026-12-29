@@ -180,11 +180,6 @@ class HonoAuthorizationServerClass<
   App extends OAuth2Types<User>,
   Services extends AuthorizationServerServices<App> = UncheckedServices<App>,
 > extends AuthorizationServer<App, Services> {
-  /** Forwards `options` to the core {@linkcode AuthorizationServer}. */
-  constructor(options: AuthorizationServerOptions<App, Services>) {
-    super(options);
-  }
-
   /**
    * Returns a Hono middleware that validates the bearer token against this
    * server's token service. On success, sets the authenticated context at

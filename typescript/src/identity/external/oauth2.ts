@@ -9,18 +9,14 @@
  */
 
 import { Secret, type SecretInput } from "../../models/secret.ts";
-import {
-  defaultFetch,
-  packageDeadlineSignal,
-} from "../../utils/_default-fetch.ts";
+import { defaultFetch } from "../../utils/_default-fetch.ts";
 import { generateCodeChallenge } from "../../utils/pkce.ts";
 import {
   assertAuthorizationResponseIssuer,
-  describeError,
+  fetchWithBearer,
   isProviderUrl,
-  PROVIDER_REQUEST_TIMEOUT_MS,
   readErrorBody,
-  readProviderText,
+  readProviderJson,
 } from "./_shared.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import { ExternalAuthError } from "./errors.ts";
@@ -251,27 +247,17 @@ export function oauth2Provider(
   async function fetchUserInfo(
     accessToken: Secret,
   ): Promise<Record<string, unknown>> {
-    let res: Response;
-    try {
-      res = await fetchImpl(options.userInfoEndpoint!, {
-        redirect: "error",
-        headers: {
-          Authorization: `Bearer ${accessToken.expose()}`,
-          Accept: "application/json",
-        },
-        signal: packageDeadlineSignal(
-          AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
-        ),
-      });
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `could not reach the ${options.displayName} profile endpoint ` +
-          `(${describeError(error)}). Try again.`,
-        { cause: error },
-      );
-    }
+    const source = `the ${options.displayName} profile endpoint`;
+    const res = await fetchWithBearer(
+      fetchImpl,
+      {
+        url: options.userInfoEndpoint!,
+        accessToken,
+        accept: "application/json",
+      },
+      id,
+      source,
+    );
     if (!res.ok) {
       const detail = await readErrorBody(res);
       throw new ExternalAuthError(
@@ -282,22 +268,7 @@ export function oauth2Provider(
           `identity scope is requested.`,
       );
     }
-    const text = await readProviderText(
-      res,
-      id,
-      `the ${options.displayName} profile endpoint`,
-    );
-    try {
-      return JSON.parse(text) as Record<string, unknown>;
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `the ${options.displayName} profile endpoint returned a response ` +
-          `that was not valid JSON (${describeError(error)}).`,
-        { cause: error },
-      );
-    }
+    return (await readProviderJson(res, id, source)) as Record<string, unknown>;
   }
 
   return {

@@ -28,7 +28,7 @@ import {
 import { actorFromClaims } from "./_actor.ts";
 import { confirmationFromClaims } from "./_confirmation.ts";
 import { readResponseJson } from "./_response-json.ts";
-import { encodeBase64Url } from "../utils/_encoding.ts";
+import { sha256Base64Url } from "../utils/_sha256.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import {
   defaultFetch,
@@ -150,14 +150,6 @@ interface CachedAnswer {
   expiresAt: number;
 }
 
-async function tokenDigest(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(token),
-  );
-  return encodeBase64Url(new Uint8Array(digest));
-}
-
 /**
  * Validates tokens by calling an OAuth2 introspection endpoint (RFC 7662).
  *
@@ -220,7 +212,7 @@ export class IntrospectionTokenReader<
   #cache = new Map<string, CachedAnswer>();
 
   /**
-   * `Scope` defaults to {@linkcode Scope}, `fetchTimeoutMs` to 5000,
+   * `fetchTimeoutMs` defaults to 5000,
    * `maxResponseBytes` to 65536, `fetch` to the global `fetch`,
    * `cacheTtlMs` to 0, `cacheMaxEntries` to 10000 and `clock` to
    * {@linkcode systemClock} when omitted from `options`.
@@ -314,11 +306,9 @@ export class IntrospectionTokenReader<
       this.getUser?.(data),
     ]);
 
-    const actor = actorFromClaims(data as Record<string, unknown>);
+    const actor = actorFromClaims(data);
     if (actor === null) return undefined;
-    const confirmation = confirmationFromClaims(
-      data as Record<string, unknown>,
-    );
+    const confirmation = confirmationFromClaims(data);
     if (confirmation === null) return undefined;
     if (tokenType === "dpop" && !confirmation) return undefined;
 
@@ -330,15 +320,13 @@ export class IntrospectionTokenReader<
         data.exp !== undefined ? new Date(data.exp * 1000) : undefined,
       client,
       user,
-      scope: data.scope
-        ? (new Scope(data.scope) as Scope | undefined)
-        : undefined,
-      claims: data as Record<string, unknown>,
+      scope: data.scope ? new Scope(data.scope) : undefined,
+      claims: data,
     };
   }
 
   async #introspectCached(accessToken: string): Promise<IntrospectionResponse> {
-    const key = await tokenDigest(accessToken);
+    const key = await sha256Base64Url(accessToken);
     const startedMono = performance.now();
     const startedWall = this.#clock.now();
     const cached = this.#cache.get(key);

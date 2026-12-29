@@ -30,12 +30,11 @@ trait FrameworkSuites
             while (($line = fgets($pipes[1])) !== false) {
                 [$method,$path,$headers,$body] = json_decode($line, flags: JSON_THROW_ON_ERROR);
                 $server = ['REQUEST_METHOD' => $method,'REQUEST_URI' => $path,'HTTP_HOST' => $headers->host,'QUERY_STRING' => explode('?', $path, 2)[1] ?? ''];
-                $request = new Request(server: $server, content: $name === 'bff' ? base64_decode($body, true) : $body);
+                $request = new Request(server: $server, content: base64_decode($body, true));
                 $request->headers->replace((array) $headers);
                 $reply = $route($request);
                 self::assertInstanceOf(Response::class, $reply);
-                $payload = $reply->getContent();
-                $out = json_encode([$reply->getStatusCode(),$reply->headers->all(),$name === 'bff' ? base64_encode($payload) : $payload], JSON_THROW_ON_ERROR) . "\n";
+                $out = json_encode([$reply->getStatusCode(),$reply->headers->all(),base64_encode($reply->getContent())], JSON_THROW_ON_ERROR) . "\n";
                 self::assertSame(strlen($out), fwrite($pipes[0], $out));
             }
         } finally {

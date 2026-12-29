@@ -6,15 +6,11 @@
  */
 
 import { Secret, type SecretInput } from "../../models/secret.ts";
-import {
-  defaultFetch,
-  packageDeadlineSignal,
-} from "../../utils/_default-fetch.ts";
+import { defaultFetch } from "../../utils/_default-fetch.ts";
 import {
   assertAuthorizationResponseIssuer,
-  describeError,
-  PROVIDER_REQUEST_TIMEOUT_MS,
-  readProviderText,
+  fetchWithBearer,
+  readProviderJson,
 } from "./_shared.ts";
 import { generateCodeChallenge } from "../../utils/pkce.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
@@ -113,42 +109,17 @@ export function githubProvider(
     url: string,
     accessToken: Secret,
   ): Promise<unknown | null> {
-    let res: Response;
-    try {
-      res = await fetchImpl(url, {
-        redirect: "error",
-        headers: {
-          Authorization: `Bearer ${accessToken.expose()}`,
-          Accept: "application/vnd.github+json",
-        },
-        signal: packageDeadlineSignal(
-          AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
-        ),
-      });
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `could not reach ${url} (${describeError(error)}). Try again.`,
-        { cause: error },
-      );
-    }
+    const res = await fetchWithBearer(
+      fetchImpl,
+      { url, accessToken, accept: "application/vnd.github+json" },
+      id,
+      url,
+    );
     if (!res.ok) {
       await res.body?.cancel();
       return null;
     }
-    const text = await readProviderText(res, id, url);
-    try {
-      return JSON.parse(text);
-    } catch (error) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `${url} returned a response that was not valid JSON ` +
-          `(${describeError(error)}).`,
-        { cause: error },
-      );
-    }
+    return await readProviderJson(res, id, url);
   }
 
   return {

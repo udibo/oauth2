@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from udibo.oauth2 import InvalidGrantError, OAuth2Error, ServerError
+from udibo.oauth2._id_token_keys import quote_value
 from udibo.oauth2.client._http import PROVIDER_TEXT_MAX_LENGTH, sanitize_provider_text
 from udibo.oauth2.identity.external import AzpPolicy, ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external._shared import (
@@ -25,7 +26,6 @@ from udibo.oauth2.identity.external._shared import (
     describe_error,
     error_body_suffix,
     id_token_clock_tolerance,
-    quote_provider_value,
     strip_trailing_slash,
     with_query,
 )
@@ -253,8 +253,8 @@ class TestSanitizeProviderText:
 
 class TestHelpers:
     def test_quotes_text_as_is_and_other_values_as_json(self) -> None:
-        assert quote_provider_value("a\nb") == "a b"
-        assert quote_provider_value([1, "x"]) == '[1,"x"]'
+        assert quote_value("a\nb") == "a b"
+        assert quote_value([1, "x"]) == '[1,"x"]'
 
     def test_with_query_lets_later_pairs_win(self) -> None:
         url = with_query("https://p.example/auth?a=1&keep=yes", [("a", "2"), ("b", "3")])

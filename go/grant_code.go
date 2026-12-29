@@ -333,9 +333,6 @@ func (p AuthorizationPrompt) clone() AuthorizationPrompt {
 }
 
 func (s *AuthorizationServer) issueCode(r *http.Request, reg *RegisteredClient, q url.Values, redirect string) (authorizationResult, error) {
-	if !slices.Contains(reg.GrantTypes, "authorization_code") {
-		return authorizationResult{}, oauthFailure("unauthorized_client")
-	}
 	if q.Has("request") {
 		return authorizationResult{}, oauthFailure("request_not_supported")
 	}

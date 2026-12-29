@@ -1,7 +1,6 @@
 /**
  * Runtime configuration for the app-with-own-auth example, read once from
- * `process.env` and validated up front so a typo fails at startup rather than
- * on the first token introspection.
+ * `process.env` and validated up front so a typo fails at startup.
  *
  * Every variable has a default that matches the companion examples' local
  * ports, so `pnpm start` works without any setup. Set them in the environment (or with `node --env-file=.env`) for

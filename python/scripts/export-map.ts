@@ -733,10 +733,6 @@ const notPorted: Record<string, string> = {
     "Python checks a grant's services when the server is built and on each request (TypeError naming what is missing), not in the type system.",
 };
 
-function issue(n: number): string {
-  return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
-}
-
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
   // Both TypeScript HTTP adapters expose the same BFF concepts.
@@ -746,26 +742,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
-  if (specifier.includes("/hono/bff")) return ["Planned", issue(705)];
-  if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Planned: ASGI, FastAPI, Django and Flask adapters", issue(706)];
-  if (specifier.includes("/testing/contract")) return ["Planned", issue(696)];
-  if (specifier.includes("/identity/passkeys")) return ["Planned", issue(704)];
-  if (/identity\/(external|providers)/.test(file)) return ["Planned", issue(704)];
-  if (specifier.includes("/identity")) return ["Planned", issue(703)];
-  if (/^Bff/.test(name) && file.startsWith("client/")) return ["Planned", issue(705)];
-  if (specifier.includes("/client")) return ["Planned", issue(699)];
-  if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) {
-    return ["Planned", issue(698)];
-  }
-  if (file.includes("/grants/")) return ["Planned", issue(701)];
-  if (/oidc|signing|userinfo|id-token/i.test(file)) return ["Planned", issue(702)];
-  if (file.startsWith("server/services/")) return ["Planned", issue(696)];
-  if (file === "models/authorization.ts") return ["Planned", issue(698)];
-  if (file.startsWith("models/")) return ["Planned", issue(696)];
-  if (file.startsWith("server/")) return ["Planned", issue(700)];
-  if (specifier.includes("/testing")) return ["Planned", issue(708)];
-  if (/crypto|jwt|jws|jwk|seal|pbkdf2|totp/i.test(file)) return ["Planned", issue(695)];
-  return ["Planned", issue(694)];
+  return ["Planned", "[#692](https://github.com/udibo/oauth2/issues/692)"];
 }
 
 const root = fileURLToPath(new URL("../../typescript/", import.meta.url));

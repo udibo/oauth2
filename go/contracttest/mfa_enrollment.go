@@ -1,8 +1,6 @@
 package contracttest
 
 import (
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/udibo/oauth2/go/identity"
@@ -37,27 +35,6 @@ func MFAEnrollment(t *testing.T, fresh func(*testing.T) identity.EnrollmentStore
 		if ok, err := s.ConfirmMFA(ctx, "u", "active", 11, hashes); err != nil || !ok {
 			t.Fatal("confirmation failed", err)
 		}
-	}
-	race := func(t *testing.T, count int, op func(int) (bool, error)) int {
-		t.Helper()
-		var wins atomic.Int32
-		var wg sync.WaitGroup
-		gate := make(chan struct{})
-		for i := range count {
-			wg.Go(func() {
-				<-gate
-				ok, err := op(i)
-				if err != nil {
-					t.Error(err)
-				}
-				if ok {
-					wins.Add(1)
-				}
-			})
-		}
-		close(gate)
-		wg.Wait()
-		return int(wins.Load())
 	}
 
 	run("reads no record for an unknown user", func(t *testing.T, s identity.EnrollmentStore) {
@@ -101,7 +78,7 @@ func MFAEnrollment(t *testing.T, fresh func(*testing.T) identity.EnrollmentStore
 	run("activates exactly one of concurrent confirmations", func(t *testing.T, s identity.EnrollmentStore) {
 		start(t, s, "u", "old")
 		start(t, s, "u", "new")
-		wins := race(t, 8, func(i int) (bool, error) {
+		wins := countWins(t, 8, func(i int) (bool, error) {
 			secret := "new"
 			if i%2 == 0 {
 				secret = "old"
@@ -129,10 +106,10 @@ func MFAEnrollment(t *testing.T, fresh func(*testing.T) identity.EnrollmentStore
 	})
 	run("admits one claim per step and never regresses under races", func(t *testing.T, s identity.EnrollmentStore) {
 		confirm(t, s, "h1")
-		if wins := race(t, 10, func(int) (bool, error) { return s.AdvanceTOTP(ctx, "u", "active", 12) }); wins != 1 {
+		if wins := countWins(t, 10, func(int) (bool, error) { return s.AdvanceTOTP(ctx, "u", "active", 12) }); wins != 1 {
 			t.Fatal("one step admitted", wins, "times")
 		}
-		race(t, 10, func(i int) (bool, error) { return s.AdvanceTOTP(ctx, "u", "active", 13+int64(i)) })
+		countWins(t, 10, func(i int) (bool, error) { return s.AdvanceTOTP(ctx, "u", "active", 13+int64(i)) })
 		if r := read(t, s, "u"); r == nil || r.LastStep != 22 {
 			t.Fatal("the high-water mark regressed", r)
 		}
@@ -150,7 +127,7 @@ func MFAEnrollment(t *testing.T, fresh func(*testing.T) identity.EnrollmentStore
 	})
 	run("spends a recovery hash exactly once under races", func(t *testing.T, s identity.EnrollmentStore) {
 		confirm(t, s, "h1", "h2")
-		wins := race(t, 10, func(int) (bool, error) {
+		wins := countWins(t, 10, func(int) (bool, error) {
 			_, ok, err := s.SpendRecoveryHash(ctx, "u", "active", "h1")
 			return ok, err
 		})
