@@ -21,7 +21,7 @@ earlier, start with the [cross-language standard upgrade](upgrade-to-the-standar
 
    ```sh
    tools=$(mktemp -d)
-   npm install --prefix "$tools" --ignore-scripts typescript@6 @udibo/oauth2@0.139.0
+   npm install --prefix "$tools" --ignore-scripts typescript@6 @udibo/oauth2@0.139.1
    rewrite="$tools/node_modules/@udibo/oauth2/codemods/time-properties.mjs"
    node "$rewrite" tsconfig.json
    node "$rewrite" tsconfig.json --write
@@ -36,7 +36,7 @@ earlier, start with the [cross-language standard upgrade](upgrade-to-the-standar
    dependency, then preview and apply the import renames.
 
    ```sh
-   npm install @udibo/oauth2@0.139.0
+   npm install @udibo/oauth2@0.139.1
    node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs --dry-run src
    node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
    ```

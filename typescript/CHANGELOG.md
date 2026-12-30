@@ -1,3 +1,9 @@
+## [0.139.1](https://github.com/udibo/oauth2/compare/0.139.0...0.139.1) (2026-12-30)
+
+### Bug Fixes
+
+* **typescript:** retry a failed key fetch after 1 second while JwksTokenReader has no keys ([#1945](https://github.com/udibo/oauth2/issues/1945)) ([9301d61](https://github.com/udibo/oauth2/commit/9301d61a477417a23eb5119796961d7d5bc612b0))
+
 ## [0.139.0](https://github.com/udibo/oauth2/compare/0.138.1...0.139.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
