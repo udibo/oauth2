@@ -224,11 +224,21 @@ def php(c):
         (README, ["https://issuer.example/oauth2/token", "", ""]),
         (QUICK, ["Read allowed, write refused"]),
         (API, ["403 200 401", "401 200 401 403 204", ""]),
-        (LOGIN, ["S256 exchange complete", "Profile matched"]),
+        (
+            LOGIN,
+            [
+                '"issuer": "http://127.0.0.1:9000"',
+                None,
+                "S256 exchange complete",
+                "Profile matched",
+            ],
+        ),
     ]:
         for i, (body, result) in enumerate(
             zip(c.blocks(page, "php"), expected, strict=True)
         ):
+            if result is None:
+                continue
             c.sample = f"{page} PHP block {i + 1}"
             c.save("sample.php", body)
             c.run(
@@ -240,6 +250,18 @@ def php(c):
                 "sample.php",
                 expect=result,
             )
+
+    browser = c.block(LOGIN, "php", "new BffProxy(")
+    c.run(
+        "composer",
+        "require",
+        "--no-interaction",
+        f"udibo/oauth2-laravel:^{series}",
+        "illuminate/events:^13.0",
+        "guzzlehttp/guzzle",
+    )
+    c.save("sample.php", browser)
+    c.run("php", "-d", "zend.assertions=1", "-d", "assert.exception=1", "sample.php")
 
     for page in sorted((c.docs / "docs/guides").glob("*.md")):
         if page.stem in ("protect-an-api", "add-sign-in"):
@@ -545,7 +567,7 @@ def csharp(c):
         (LOGIN, "SignInCheck"),
     ]:
         c.cwd = base
-        setup = c.block(page, "sh", "dotnet new")
+        setup = c.block(page, "sh", f"dotnet new web -n {name} ")
         c.run("dotnet", "new", "web", "-n", name, "--framework", "net10.0")
         c.cwd = base / name
         for package in re.findall(r"^dotnet add package ([\w.]+)", setup, re.MULTILINE):
@@ -570,6 +592,16 @@ def csharp(c):
         c.save("Program.cs", source)
         c.run("dotnet", "run", "--no-launch-profile", expect=expected)
         check_nuget(c.cwd, latest)
+
+    c.cwd = base
+    setup = c.block(LOGIN, "sh", "dotnet new web -o Browser")
+    c.run("dotnet", "new", "web", "-o", "Browser", "--framework", "net10.0")
+    c.cwd = base / "Browser"
+    for package in re.findall(r"^dotnet add package ([\w.]+)", setup, re.MULTILINE):
+        c.run("dotnet", "add", "package", package)
+    c.save("Program.cs", c.block(LOGIN, "csharp", "MapUdiboOAuth2Bff"))
+    c.run("dotnet", "run", "--no-launch-profile")
+    check_nuget(c.cwd, latest)
 
     # Each project uses the packages above. Combine independent statements in
     # separate functions so one restore and build covers the other guide blocks.
