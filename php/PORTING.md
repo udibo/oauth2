@@ -272,8 +272,9 @@ of the runtime used in CI. A milestone closes only after its checks run.
   Workers reading in that instant can also fetch. Until any fetch has
   answered, each worker makes its own so that a cold start refuses nobody.
   First fetches that fail together count as one failure for the retry wait.
-  Age counts from the start of a fetch and an older answer never replaces a
-  newer one. Token bodies need a seekable PSR stream for form authentication
+  Age counts from the start of a fetch. An older answer is checked against the
+  stored one and dropped, though one written between that check and the write
+  can still be replaced. Token bodies need a seekable PSR stream for form authentication
   so downstream code sees the original cursor. Use an Authorization header
   with streaming uploads. An invalid header never falls back to a body token.
 
