@@ -1,3 +1,30 @@
+## [0.139.0](https://github.com/udibo/oauth2/compare/0.138.1...0.139.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **typescript:** call `new EncryptedCookieAuthRequestStorage(options)`.
+
+## Testing
+
+`pnpm check`, the Express and Hono BFF tests, and every language's
+`export-map.ts --check` pass.
+
+## Related Issues
+
+None.
+* code that reads an absent scope as "no permissions" must also check for an empty one, and token readers use scp only when scope is absent. See upgrades/empty-scope.md in your language directory.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZesKFjv8Hr6DBtBNFQK
+
+### Bug Fixes
+
+* keep an empty granted scope apart from an absent one ([#1937](https://github.com/udibo/oauth2/issues/1937)) ([422c67c](https://github.com/udibo/oauth2/commit/422c67cb76c35c30fdb28377c4960d4e92c698e3))
+
+### Code Refactoring
+
+* **typescript:** remove the encryptedCookieAuthRequestStorage function ([#1941](https://github.com/udibo/oauth2/issues/1941)) ([7de5b30](https://github.com/udibo/oauth2/commit/7de5b306ffe4330ac9a35b0fbd5408c0d5928333))
+
 ## [0.138.1](https://github.com/udibo/oauth2/compare/0.138.0...0.138.1) (2026-12-29)
 
 ### Bug Fixes
