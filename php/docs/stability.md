@@ -13,6 +13,7 @@ For upgrades from 0.3.0, start with the [shared version ranges and preparation s
 1. Remove the internal [client cache argument](../upgrades/client-cache.md).
 2. Check [wrapped profile identifiers](../upgrades/held-secrets.md).
 3. Drain old PDO workers before writing a separate [refresh scope](../upgrades/refresh-scope.md).
+4. Remove the [password verifier concurrency argument](../upgrades/password-verifier-limit.md).
 
 Before deploying, [check mixed versions and rollback](https://github.com/udibo/oauth2/blob/main/docs/upgrades/README.md#3-switch-workers-and-check-rollback).
 
