@@ -193,6 +193,60 @@ class TokenReadersTest < Minitest::Test
     end
   end
 
+  class Interruption < Exception # rubocop:disable Lint/InheritException
+  end
+
+  # Interrupts its caller right after taking the lock, or right before giving it back.
+  class InterruptingMutex < Mutex
+    def initialize(point)
+      super()
+      @point = point
+    end
+
+    def try_lock
+      super.tap { |held| interrupt(:locked) if held }
+    end
+
+    def unlock
+      interrupt(:unlocking)
+      super
+    end
+
+    private
+
+    def interrupt(point)
+      return unless @point == point
+
+      @point = nil
+      Thread.current.raise(Interruption)
+    end
+  end
+
+  def interrupt_refresh(point)
+    transport = HeldKeys.new(@keys)
+    reader = OAuth::JwksTokenReader.new(**@options, jwks_uri: @url, transport: transport)
+
+    assert reader.get_token(@jwt)
+    refresh = InterruptingMutex.new(point)
+    reader.instance_variable_set(:@refresh, refresh)
+    @clock.advance(milliseconds: 601_000)
+    assert_raises(Interruption) { reader.get_token(@jwt) }
+
+    refute_predicate refresh, :locked?
+    @clock.advance(milliseconds: 601_000)
+
+    assert finished(read(reader))
+    transport.calls.size
+  end
+
+  def test_a_caller_interrupted_as_it_takes_the_refresh_gives_it_back
+    assert_equal 2, interrupt_refresh(:locked)
+  end
+
+  def test_a_caller_interrupted_as_it_ends_its_refresh_gives_it_back
+    assert_equal 3, interrupt_refresh(:unlocking)
+  end
+
   def test_unavailable_transport_uses_only_bounded_cache
     offline = false
     transport = lambda do |_, **|

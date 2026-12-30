@@ -277,11 +277,15 @@ module Udibo
         return @refresh.synchronize { refresh_keys(force: force) } unless cached
         return cached.entries if fresh?(cached)
 
-        begin
-          held = @refresh.try_lock
-          held ? refresh_keys : cached.entries
-        ensure
-          @refresh.unlock if held
+        # An interrupt such as Timeout's must not land between taking the lock and giving it back.
+        Thread.handle_interrupt(Exception => :never) do
+          return cached.entries unless @refresh.try_lock
+
+          begin
+            Thread.handle_interrupt(Exception => :immediate) { refresh_keys }
+          ensure
+            @refresh.unlock
+          end
         end
       end
 
