@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.0
+
+- refactor(csharp)!: remove unused endpoint and routing options (#1939)
+- fix!: keep an empty granted scope apart from an absent one (#1937)
+- refactor(csharp): remove unused code and share copied helpers (#1931)
+
 ## 0.7.1
 
 - fix(server): refresh the bundled Public Suffix List (#1920)
