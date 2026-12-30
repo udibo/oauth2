@@ -489,7 +489,8 @@ refresh tokens in the BFF.
 
 The [React Router template](../../templates/react-router/README.md#check-a-protected-loader)
 reads the session before a loader can return a protected page.
-A [Next.js Route Handler](nextjs.md) can serve the same BFF endpoints.
+In Next.js, a [Server Component reads the session](nextjs.md#run-the-full-app-in-a-browser)
+from the same BFF.
 Send personalized HTML with `Cache-Control: private, no-store`.
 
 ## Forms for an app that hosts its own login
