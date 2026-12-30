@@ -3,6 +3,10 @@
     <Description>OAuth 2.0 and OpenID Connect for .NET clients, authorization servers and protected APIs.</Description>
     <PackageTags>$(PackageTags) PKCE Resource-Server</PackageTags>
   </PropertyGroup>
+  <!-- Options removed after 0.7.1. See upgrades/endpoint-options.md. -->
+  <ItemGroup Condition="'$(PackageValidationBaselineVersion)' == '0.7.1'">
+    <ApiCompatSuppressionFile Include="Compatibility-0.7.1.xml"/>
+  </ItemGroup>
   <!-- The two Sid getters returned strings in 0.5.0. See upgrades/held-secrets.md. -->
   <ItemGroup Condition="'$(PackageValidationBaselineVersion)' == '0.5.0'">
     <ApiCompatSuppressionFile Include="Compatibility-0.5.0.xml"/>
