@@ -388,7 +388,7 @@ and validation. The metadata test evaluates the full condition matrix in
 | --- | --- |
 | BcryptVerifier uses password_verify. Argon2Verifier and ScryptVerifier are optional, explicitly constructed Linux adapters (rule 4). | PHP exposes neither Argon2d nor arbitrary PHC scrypt through its standard password API. These adapters call the system libraries via ext-ffi. No shell commands or caller-selected library paths are involved. |
 | The PHP runtime must permit FFI::cdef and load libargon2.so.1 for Argon2 or libcrypto.so.3 for scrypt. | Construction throws with the missing dependency when unavailable. FFI is normally restricted outside CLI. Keep it restricted on general-purpose web workers. An application can supply its own LegacyPasswordVerifierInterface implementation instead. |
-| Each native adapter owns four verification slots by default (rules 20 and 24). | A full verifier reports PasswordNotCheckedException. Other adapters have independent capacity. Size the worker pool separately for process-wide memory use. |
+| The native adapters have no concurrency limit (rules 20 and 24). | Each check is a blocking call that one PHP worker finishes before it starts another, so a limit inside the worker could never be reached. Size the worker pool for the memory concurrent checks use. |
 | PHP permits lowering the limits within a 256 MiB ceiling, ten Argon2 iterations, sixteen Argon2 lanes and four scrypt lanes (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | Avoid integer overflow and unbounded work on stored configuration. Python allows some higher ceilings. Argon2 uses KiB and scrypt uses bytes. |
 
 ## External sign-in

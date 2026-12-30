@@ -13,10 +13,8 @@ use Udibo\OAuth2\Secret;
 abstract readonly class NativePasswordVerifier implements LegacyPasswordVerifierInterface
 {
     private \FFI $library;
-    private LegacyVerificationLimit $slots;
-    protected function __construct(private bool $scrypt, private string $id, private int $memoryLimit, private int $iterations, private int $parallelism, int $maxConcurrent)
+    protected function __construct(private bool $scrypt, private string $id, private int $memoryLimit, private int $iterations, private int $parallelism)
     {
-        $this->slots = new LegacyVerificationLimit($maxConcurrent);
         if ($id === '' || $memoryLimit < 1 || $memoryLimit > ($scrypt ? 268435456 : 262144) || $iterations < 1 || $iterations > 10 || $parallelism < 1 || $parallelism > ($scrypt ? 4 : 16)) {
             throw new \InvalidArgumentException('Invalid password import limits or audit label');
         }
@@ -41,7 +39,7 @@ abstract readonly class NativePasswordVerifier implements LegacyPasswordVerifier
     /** Compare a password against the imported credential. Empty passwords never authenticate. */
     public function verify(#[\SensitiveParameter] Secret $password, #[\SensitiveParameter] Secret $stored): bool
     {
-        return $password->expose() !== '' && $this->slots->run(fn(): bool => $this->matchesHash($password, $stored));
+        return $password->expose() !== '' && $this->matchesHash($password, $stored);
     }
     /** @return null|array{int,int,int,int,int,string,string} */
     private function parse(#[\SensitiveParameter] Secret $stored): ?array
