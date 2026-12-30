@@ -139,8 +139,13 @@ await project(async (cwd, start) => {
   if (next) {
     assert.equal(await page.locator("h1").textContent(), "Alice Example");
     await page.getByLabel("Note").fill("tea");
+    const posted = page.waitForRequest(
+      (request) => request.method() === "POST",
+    );
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Saved for user-alice: tea").waitFor();
+    // With the middleware, a signed-out visitor never reaches the action.
+    if (!edge) await callSignedOut(await posted);
   }
   const orders = page.waitForResponse(base + "3100/api/orders");
   await page.getByText("Orders").click();
@@ -169,6 +174,19 @@ await project(async (cwd, start) => {
   for (const server of servers) server.running();
   console.log("PASS", guide, edge ? "edge" : "");
 });
+
+async function callSignedOut(action) {
+  const headers = { ...action.headers(), origin: new URL(action.url()).origin };
+  delete headers.cookie;
+  const response = await fetch(action.url(), {
+    method: "POST",
+    headers,
+    body: action.postDataBuffer(),
+    redirect: "manual",
+  });
+  assert.match(response.headers.get("x-action-redirect") ?? "", /^\/;/);
+  assert(!(await response.text()).includes("Saved for"));
+}
 
 async function testObjects(cwd, start) {
   const dir = join(cwd, "contract");

@@ -8080,7 +8080,10 @@ In terminal two start the API.
 node api/index.mjs
 ```
 
-Save as `app/bff.js`. Every route, page and action below uses this one BFF.
+Save as `app/bff.js`. Every route, page and action below imports this file.
+Next.js can load it more than once in one process, so keep sessions in the
+cookie, as here, or in a shared store such as a database. With
+`MemorySessionStore`, a page would not find a sign-in that a route just stored.
 
 ```js
 import process from "node:process";
@@ -8257,9 +8260,13 @@ the orders route with the same CSRF header returns 401.
 
 ### What a Server Component can and can't do
 
-- **Read who is signed in, never refresh.** Next.js lets only a Route Handler
-  or a Server Action set a cookie. `getSession` reads the session and leaves
-  the tokens alone, so it is safe while a page renders.
+- **Read who is signed in, never refresh.** A Server Component can't set a
+  cookie while it renders. `getSession` reads the session and leaves the
+  tokens alone, so it is safe there.
+- **Know how long that answer lasts.** `getSession` asks your session store,
+  not the identity provider. A person disabled there stays signed in to pages
+  that call no API until the session ends, which is 14 days by default. Set
+  `sessionMaxAgeMs` on the BFF to shorten it.
 - **Call another API through a Route Handler.** `bff.proxy` can store a
   refreshed token in the response. With sessions sealed in the cookie, as
   here, a refresh started by a Server Component would lose the new token, and
@@ -8270,6 +8277,11 @@ the orders route with the same CSRF header returns 401.
   while a visitor moves between its pages, so a check there does not run again.
 - **Link to sign-in and sign-out with `<a>`.** `next/link` can fetch a page
   before anyone selects it, which would start a sign-in or sign the visitor out.
+
+In TypeScript, name the files `.ts` or `.tsx`, annotate the parameters of
+`GET`, `RootLayout` and `saveNote`, and have `getSession` return
+`Promise<SessionState>` from `@udibo/oauth2/client`. The compiler then makes
+you handle a missing `user`.
 
 ### Add Edge Middleware
 
