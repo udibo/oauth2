@@ -3,20 +3,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace Udibo.OAuth2.AspNetCore;
-
-/// <summary>Application registration for a shared, thread-safe authorization server.</summary>
-/// <example><code>
-/// static AuthorizationServer&lt;IClient, IUser&gt; Resolve(AuthorizationRoutingOptions&lt;IClient, IUser&gt; options) =&gt;
-///     options.Server ?? throw new InvalidOperationException("Missing server.");
-/// </code></example>
-public sealed class AuthorizationRoutingOptions<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
-{
-    /// <summary>Prevalidated server handling the mapped endpoints.</summary>
-    public AuthorizationServer<TClient, TUser>? Server { get; set; }
-}
 
 /// <summary>Register and map OAuth endpoints. Configure trusted hosts and forwarded headers before routing.</summary>
 /// <example><code>
@@ -25,15 +13,13 @@ public sealed class AuthorizationRoutingOptions<TClient, TUser> where TClient : 
 /// </code></example>
 public static class AuthorizationRouting
 {
-    /// <summary>Registers the configured server as a singleton and validates registration on startup.</summary>
+    /// <summary>Registers the configured server as a singleton.</summary>
     public static IServiceCollection AddUdiboOAuth2AuthorizationServer<TClient, TUser>(this IServiceCollection services, AuthorizationServer<TClient, TUser> server)
         where TClient : class, IClient where TUser : class, IUser
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(server);
-        services.AddOptions<AuthorizationRoutingOptions<TClient, TUser>>().Configure(o => o.Server = server)
-            .Validate(o => o.Server != null, "An authorization server is required.").ValidateOnStart();
-        return services.AddSingleton(sp => sp.GetRequiredService<IOptions<AuthorizationRoutingOptions<TClient, TUser>>>().Value.Server!);
+        return services.AddSingleton(server);
     }
 
     /// <summary>Maps the authorization server under the supplied route group. Resolve the server from the request scope.</summary>

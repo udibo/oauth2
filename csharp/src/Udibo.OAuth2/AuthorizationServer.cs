@@ -69,10 +69,6 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Func<TClient, IssuedToken<TClient, TUser>, CancellationToken, Task<bool>>? CanIntrospectAsync { get; init; }
     /// <summary>Supplies extra claims for an active token. Cannot overwrite computed fields or invent a sender binding or actor.</summary>
     public Func<IssuedToken<TClient, TUser>, CancellationToken, Task<JsonObject>>? IntrospectionClaimsAsync { get; init; }
-    /// <summary>Trusted absolute public token endpoint for DPoP. Never derive this address from untrusted request headers.</summary>
-    public Uri? TokenEndpoint { get; init; }
-    /// <summary>External URL for UserInfo proofs. Defaults to the issuer followed by /userinfo. Configure one of these when serving UserInfo with DPoP.</summary>
-    public Uri? UserInfoEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
     public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
     /// <summary>Whether this resolved service set has an OpenID Connect signing key provider.</summary>
@@ -93,8 +89,8 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     };
 
     internal Uri? Address(ServerEndpoint endpoint, Uri? configured) => configured ?? (Issuer == null ? null : new Uri(Issuer.OriginalString.TrimEnd('/') + endpoint.Path));
-    internal Uri? ProofTokenEndpoint => Address(ServerEndpoint.Token, Endpoints.Token ?? TokenEndpoint);
-    internal Uri? ProofUserInfoEndpoint => Address(ServerEndpoint.UserInfo, Endpoints.UserInfo ?? UserInfoEndpoint);
+    internal Uri? ProofTokenEndpoint => Address(ServerEndpoint.Token, Endpoints.Token);
+    internal Uri? ProofUserInfoEndpoint => Address(ServerEndpoint.UserInfo, Endpoints.UserInfo);
     internal void Validate(AuthorizationServerOptions<TClient, TUser> options)
     {
         if (options.DeviceCode != null && (Devices == null || Tokens is not IDeviceCodeTokenStore<TClient, TUser> || VerificationUri == null || !EndpointHttp.Safe(VerificationUri, false))) throw new ArgumentException("The device grant requires Devices, an atomic IDeviceCodeTokenStore and a safe verification URL.");
@@ -102,10 +98,6 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         if (options.Password != null && Users == null) throw new ArgumentException("The password grant requires a user service.");
         ArgumentNullException.ThrowIfNull(Endpoints);
         Endpoints.Validate(false);
-        if (TokenEndpoint != null && !EndpointHttp.Safe(TokenEndpoint, false)) throw new ArgumentException("Invalid token endpoint.");
-        if (Endpoints.Token != null && TokenEndpoint != null && Endpoints.Token.OriginalString != TokenEndpoint.OriginalString ||
-            Endpoints.UserInfo != null && UserInfoEndpoint != null && Endpoints.UserInfo.OriginalString != UserInfoEndpoint.OriginalString)
-            throw new ArgumentException("Conflicting public endpoints.");
         if (ClaimsSupported is { } claims && (claims.IsDefault || claims.Any(string.IsNullOrEmpty))) throw new ArgumentException("Invalid claim names.");
         ArgumentNullException.ThrowIfNull(Clients);
         ArgumentNullException.ThrowIfNull(Tokens);
@@ -117,7 +109,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         if (options.RefreshToken != null && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
         if (options.AuthorizationCode != null && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
-        if (UserInfoEndpoint != null && (!EndpointHttp.Safe(UserInfoEndpoint, false) || UserInfoEndpoint.Query.Length != 0)) throw new ArgumentException("Invalid UserInfo endpoint.");
+        if (Endpoints.UserInfo is { Query.Length: not 0 }) throw new ArgumentException("Invalid UserInfo endpoint.");
         if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
         if (options.ProofVerifier != null && (ProofTokenEndpoint == null || !EndpointHttp.Safe(ProofTokenEndpoint, false) || ProofTokenEndpoint.Query.Length != 0)) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }

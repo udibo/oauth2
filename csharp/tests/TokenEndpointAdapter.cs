@@ -135,7 +135,7 @@ public sealed class TokenEndpointAdapter
             Tokens = services.Tokens,
             Policy = services.Policy,
             Generator = services.Generator,
-            TokenEndpoint = new("http://issuer.example/token")
+            Endpoints = new() { Token = new("http://issuer.example/token") }
         };
         Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, IAccount>(new() { Services = unsafeServices }));
         var resolved = await server.ResolveServicesAsync(request, ct);

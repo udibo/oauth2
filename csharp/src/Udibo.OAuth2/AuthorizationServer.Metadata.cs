@@ -70,7 +70,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         var doc = new JsonObject { ["issuer"] = issuer.OriginalString };
         void Add(ServerEndpoint endpoint, Uri? address) => doc[endpoint.MetadataField!] = services.Address(endpoint, address)!.OriginalString;
         Add(ServerEndpoint.Authorization, urls.Authorization);
-        Add(ServerEndpoint.Token, urls.Token ?? services.TokenEndpoint);
+        Add(ServerEndpoint.Token, urls.Token);
         Add(ServerEndpoint.Revocation, urls.Revocation);
         Add(ServerEndpoint.Introspection, urls.Introspection);
         if (options.DeviceCode != null || urls.DeviceAuthorization != null) Add(ServerEndpoint.DeviceAuthorization, urls.DeviceAuthorization);
@@ -101,7 +101,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (services.SigningKeys is { } keys)
         {
             Add(ServerEndpoint.Jwks, urls.Jwks);
-            Add(ServerEndpoint.UserInfo, urls.UserInfo ?? services.UserInfoEndpoint);
+            Add(ServerEndpoint.UserInfo, urls.UserInfo);
             if (options.EndSessionAsync != null) Add(ServerEndpoint.EndSession, urls.EndSession);
             doc["id_token_signing_alg_values_supported"] = Values(keys.Algorithms);
             doc["subject_types_supported"] = Values(["public"]);

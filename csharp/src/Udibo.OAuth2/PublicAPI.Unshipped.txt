@@ -958,8 +958,6 @@ Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Logger.init -> void
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ProofVerifier.get -> Udibo.OAuth2.DpopVerifier?
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ProofVerifier.init -> void
 Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AcceptResourceAsync.init -> void
-Udibo.OAuth2.AuthorizationServices<TClient, TUser>.TokenEndpoint.get -> System.Uri?
-Udibo.OAuth2.AuthorizationServices<TClient, TUser>.TokenEndpoint.init -> void
 Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AcceptResourceAsync.get -> Udibo.OAuth2.ResourcePolicy<TClient!, TUser!>?
 Udibo.OAuth2.ResourcePolicy<TClient, TUser>
 virtual Udibo.OAuth2.ResourcePolicy<TClient, TUser>.Invoke(TClient! client, TUser? user, string? resource, Udibo.OAuth2.Scope? scope, Udibo.OAuth2.GrantType grantType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
@@ -1062,8 +1060,6 @@ Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.init -> void
 Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleUserInfoRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.get -> System.Func<TUser!, Udibo.OAuth2.Scope?, Udibo.OAuth2.AuthenticationContext?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.init -> void
-Udibo.OAuth2.AuthorizationServices<TClient, TUser>.UserInfoEndpoint.get -> System.Uri?
-Udibo.OAuth2.AuthorizationServices<TClient, TUser>.UserInfoEndpoint.init -> void
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClockSkew.get -> System.TimeSpan
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClockSkew.init -> void
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.get -> int

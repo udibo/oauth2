@@ -3,20 +3,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace Udibo.OAuth2.AspNetCore;
-
-/// <summary>Application-wide browser backend registration.</summary>
-/// <example><code>
-/// static Bff Resolve(BffRoutingOptions options) =&gt;
-///     options.Backend ?? throw new InvalidOperationException("Missing backend.");
-/// </code></example>
-public sealed class BffRoutingOptions
-{
-    /// <summary>Validated browser backend shared across requests.</summary>
-    public Bff? Backend { get; set; }
-}
 
 /// <summary>Map a browser backend on the application origin.</summary>
 /// <example><code>
@@ -30,9 +18,7 @@ public static class BffRouting
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(backend);
-        services.AddOptions<BffRoutingOptions>().Configure(o => o.Backend = backend)
-            .Validate(o => o.Backend != null, "A browser backend is required.").ValidateOnStart();
-        return services.AddSingleton(sp => sp.GetRequiredService<IOptions<BffRoutingOptions>>().Value.Backend!);
+        return services.AddSingleton(backend);
     }
 
     /// <summary>Map configured application paths at the origin root. Include any mount prefix in BffPaths.</summary>

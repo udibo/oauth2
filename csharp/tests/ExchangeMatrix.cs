@@ -148,7 +148,7 @@ public sealed class ExchangeMatrix
                 Tokens = inner,
                 Policy = new DefaultTokenPolicy<Client, User>(clock),
                 Generator = new OpaqueTokenGenerator<Client, User>(),
-                TokenEndpoint = endpoint
+                Endpoints = new() { Token = endpoint }
             },
             RefreshToken = new(),
             Clock = clock
@@ -222,7 +222,7 @@ public sealed class ExchangeMatrix
                     Policy = new DefaultTokenPolicy<Client, User>(clock, familyLifetime: TimeSpan.FromDays(15)),
                     Generator = new OpaqueTokenGenerator<Client, User>(),
                     Codes = codes,
-                    TokenEndpoint = endpoint
+                    Endpoints = new() { Token = endpoint }
                 },
                 AuthorizationCode = new(),
                 RefreshToken = new(),
