@@ -129,8 +129,8 @@ not hold, at most every 30 seconds. While refreshes fail it keeps verifying
 with the keys it has for up to 24 hours after it last fetched them. A key the
 issuer withdraws can therefore be accepted for up to 10 minutes, or up to 24
 hours while refreshes fail. If the issuer moves its key endpoint, the reader
-does not follow while the old one still serves keys or cannot be reached.
-Restart the API to discover the new one. To drop a key at once, restart the API
+does not follow while the old one still answers with a key set, even an empty
+one, or cannot be reached. Restart the API to discover the new one. To drop a key at once, restart the API
 after the issuer has stopped publishing it.
 
 The fake tenant signs three tokens and answers discovery and key requests
