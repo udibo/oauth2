@@ -432,8 +432,9 @@ the orders route with the same CSRF header returns 401.
   tokens alone, so it is safe there.
 - **Know how long that answer lasts.** `getSession` asks your session store,
   not the identity provider. A person disabled there stays signed in to pages
-  that call no API until the session ends, which is 14 days by default. Set
-  `sessionMaxAgeMs` on the BFF to shorten it.
+  that call no API until the session ends, which is 14 days by default. To shorten
+  it, set `maxAgeMs` on the session store and `sessionMaxAgeMs` on the BFF to
+  the same value.
 - **Call another API through a Route Handler.** `bff.proxy` can store a
   refreshed token in the response. With sessions sealed in the cookie, as
   here, a refresh started by a Server Component would lose the new token, and
