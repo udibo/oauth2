@@ -19,6 +19,7 @@ from udibo.oauth2 import (
     InsufficientPermissionsError,
     InsufficientScopeError,
     InvalidDpopProofError,
+    InvalidRequestError,
     InvalidTokenError,
     OrganizationContext,
     OrganizationMatch,
@@ -758,6 +759,21 @@ async def test_dpop_url_option_and_nonce() -> None:
     )
     plain = create_proof(key, {"htm": "GET", "htu": URL, "ath": ath("bound")})
     assert await relaxed.authenticate(request("DPoP bound", headers=(("dpop", plain),)))
+
+
+async def test_an_error_from_the_nonce_required_hook_is_not_reported_as_a_bad_proof() -> None:
+    def required(_client: object) -> bool:
+        raise InvalidRequestError("tenant header missing")
+
+    key = generate_proof_key()
+    nonce = DpopNonceOptions(issue=lambda: "n2", check=lambda _: True, required=required)
+    rs = dpop_server(
+        token("bound", confirmation=TokenConfirmation(jkt=key.jkt)),
+        dpop=DpopOptions(replay_store=MemoryDpopReplayStore(), nonce=nonce, clock=ManualClock(NOW)),
+    )
+    proof = create_proof(key, {"htm": "GET", "htu": URL, "ath": ath("bound")})
+    with pytest.raises(InvalidRequestError, match="tenant header missing"):
+        await rs.authenticate(request("DPoP bound", headers=(("dpop", proof),)))
 
 
 async def test_dpop_proofs_are_judged_on_the_server_clock() -> None:

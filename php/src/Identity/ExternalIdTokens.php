@@ -7,7 +7,7 @@ namespace Udibo\OAuth2\Identity;
 use Psr\Clock\ClockInterface;
 use Psr\SimpleCache\CacheInterface;
 use Udibo\OAuth2\{Expiry,Secret};
-use Udibo\OAuth2\Crypto\{VerificationKey,Jwk};
+use Udibo\OAuth2\Crypto\{VerificationKeys,Jwk};
 use Udibo\OAuth2\Store\Database;
 
 /** @internal Signature verification and key rotation shared by external OpenID providers. */
@@ -36,49 +36,13 @@ final class ExternalIdTokens
         $this->snapshot = json_encode(['fetched' => $fetched,'attempt' => $attempt,'keys' => $keys], JSON_THROW_ON_ERROR);
         $this->cache?->set($slot, $this->snapshot, intdiv(self::TTL_MS, 1000));
     }
-    /**
-     * @param list<\stdClass> $keys
-     * @return array{\stdClass,\stdClass}|null Claims and the key that verified them.
-     */
-    private function check(array $keys, ?string $kid, string $alg, #[\SensitiveParameter] Secret $jwt, \DateTimeImmutable $now): ?array
-    {
-        $clock = new class ($now->modify('-' . $this->tolerance . ' seconds')) implements ClockInterface {
-            public function __construct(private readonly \DateTimeImmutable $time) {}
-            public function now(): \DateTimeImmutable
-            {
-                return $this->time;
-            }
-        };
-        foreach ($keys as $jwk) {
-            if ($kid !== null && ($jwk->kid ?? null) !== $kid) {
-                continue;
-            }
-            try {
-                $key = new VerificationKey($jwk, $alg);
-            } catch (\InvalidArgumentException) {
-                continue;
-            }
-            $result = $key->verify($jwt, $clock);
-            if ($result !== null) {
-                return [$result,$jwk];
-            }
-        }
-        return null;
-    }
     /** @return list<\stdClass> */
     private function keys(mixed $keys): array
     {
         if (!is_array($keys) || !array_is_list($keys) || count($keys) > 128) {
             $this->fail();
         }
-        $public = [];
-        foreach ($keys as $key) {
-            if (!$key instanceof \stdClass || array_intersect(['k','d','priv','p','q','dp','dq','qi','oth'], array_keys((array) $key)) !== []) {
-                continue;
-            }
-            $public[] = (object) array_intersect_key((array) $key, array_flip(['kid','alg','kty','crv','use','key_ops','x','y','n','e','issuer']));
-        }
-        return $public;
+        return VerificationKeys::publicOnly($keys, 'issuer');
     }
     /** @return array{\stdClass,\stdClass} */
     private function verified(#[\SensitiveParameter] Secret $jwt, string $issuer, string $url, bool $apple, bool $microsoft): array
@@ -109,7 +73,7 @@ final class ExternalIdTokens
             if ($doc->fetched <= $ms && $ms - $doc->fetched < self::TTL_MS) {
                 $keys = $this->keys($doc->keys ?? null);
                 $fetched = $doc->fetched;
-                $claims = $this->check($keys, $kid, $header->alg, $jwt, $now);
+                $claims = VerificationKeys::verify($keys, $kid, $header->alg, $jwt, $now, $this->tolerance);
                 if ($claims !== null) {
                     return $claims;
                 }
@@ -126,7 +90,7 @@ final class ExternalIdTokens
         $keys = $this->keys($jwks->keys ?? null);
         $completed = $this->clock->now();
         $this->save($slot, Database::ms($completed), Database::ms($completed), $keys);
-        return $this->check($keys, $kid, $header->alg, $jwt, $completed) ?? $this->fail();
+        return VerificationKeys::verify($keys, $kid, $header->alg, $jwt, $completed, $this->tolerance) ?? $this->fail();
     }
     public function claims(#[\SensitiveParameter] Secret $token, string $issuer, string $jwksUri, #[\SensitiveParameter] ?Secret $nonce, bool $apple = false, bool $microsoft = false): \stdClass
     {

@@ -7,9 +7,7 @@ import {
   loadExclusions,
   loadIdentityScenarioFiles,
   loadOps,
-  pendingOps,
   runIdentityScenario,
-  scenarioOps,
 } from "./identity.ts";
 
 const target = process.env.CONFORMANCE_IDENTITY_TARGET;
@@ -21,25 +19,18 @@ if (!target || !language) {
 const ops = loadOps();
 const files = loadIdentityScenarioFiles();
 const exclusions = loadExclusions(language);
-const pending = pendingOps(ops, language);
-const pendingReason = (scenario: (typeof files)[number]["scenarios"][number]): string | undefined => {
-  const op = [...scenarioOps(scenario)].find((name) => pending.has(name));
-  return op === undefined ? undefined : `${op}: ${pending.get(op)}`;
-};
-const skipped = files.flatMap((file) => file.scenarios).filter((scenario) => pendingReason(scenario) !== undefined).length;
 if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY,
-    `Identity scenarios excluded for ${language}: ${exclusions.size}; skipped for ops not built yet: ${skipped}\n`,
+    `Identity scenarios excluded for ${language}: ${exclusions.size}\n`,
   );
 }
-const builtOps = Object.entries(ops.ops).filter(([op]) => !pending.has(op));
 const ids = new Set(files.flatMap((file) => file.scenarios.map(({ id }) => id)));
 
 describe("the identity harness", () => {
   it(`serves exactly the ops in identity-ops.yaml (${language})`, async () => {
     const info = (await (await fetch(new URL("/__conformance/info", target))).json()) as { ops: string[] };
-    expect([...info.ops].sort()).toEqual(builtOps.map(([op]) => op).sort());
+    expect([...info.ops].sort()).toEqual(Object.keys(ops.ops).sort());
   });
 
   it(`wraps exactly the fault points in identity-ops.yaml (${language})`, async () => {
@@ -49,7 +40,7 @@ describe("the identity harness", () => {
 
   it(`takes exactly the arguments in identity-ops.yaml (${language})`, async () => {
     const info = (await (await fetch(new URL("/__conformance/info", target))).json()) as { op_args?: Record<string, string[]> };
-    const want = Object.fromEntries(builtOps.map(([op, spec]) => [op, [...spec.args].sort()]));
+    const want = Object.fromEntries(Object.entries(ops.ops).map(([op, spec]) => [op, [...spec.args].sort()]));
     const got = Object.fromEntries(Object.entries(info.op_args ?? {}).map(([op, args]) => [op, [...args].sort()]));
     expect(got).toEqual(want);
   });
@@ -96,11 +87,7 @@ for (const file of files) {
     for (const scenario of file.scenarios) {
       const excluded = exclusions.get(scenario.id);
       const name = `${scenario.id}: ${scenario.title}`;
-      const notBuilt = pendingReason(scenario);
-      if (notBuilt !== undefined) {
-        if (excluded) throw new Error(`${scenario.id} is excluded but calls an op ${language} has not built (${notBuilt})`);
-        it.skip(`${name} [not built yet: ${notBuilt}]`, () => {});
-      } else if (excluded) {
+      if (excluded) {
         it(`${name} [expected failure: ${excluded.reason}]`, async () => {
           let failure: unknown;
           try {

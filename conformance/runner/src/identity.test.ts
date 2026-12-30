@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, logProblems, pendingOps, resolve, scenarioOps, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type IdentityScenario, type OpsFile, type SameAnswer } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, logProblems, resolve, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type IdentityScenario, type OpsFile, type SameAnswer } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -98,76 +98,15 @@ describe("each harness calls the exports identity-ops.yaml lists", () => {
       const source = paths.map((path) => readFileSync(join(REPO, path), "utf8")).join("\n");
       const access = language === "php" ? "(?:->|::)" : "(?:\\.|::)";
       const missing = Object.entries(ops.ops)
-        .filter(([, spec]) => spec.pending?.[language] === undefined)
         .flatMap(([op, spec]) =>
-        (spec.exports[language] ?? [`(no ${language} export)`])
-          .map((name) => name.split(/[.:]+/).at(-1)!)
-          .filter((member) => !new RegExp(`${access}${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
-          .map((member) => `${op}: ${member}`),
-      );
+          (spec.exports[language] ?? [`(no ${language} export)`])
+            .map((name) => name.split(/[.:]+/).at(-1)!)
+            .filter((member) => !new RegExp(`${access}${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
+            .map((member) => `${op}: ${member}`),
+        );
       expect(missing).toEqual([]);
     });
   }
-});
-
-describe("ops pending in a language", () => {
-  const ops = loadOps();
-  it("name a harness language, give a reason and list no export there", () => {
-    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
-      Object.entries(spec.pending ?? {}).flatMap(([language, reason]) => [
-        ...(language in HARNESS_SOURCES ? [] : [`${op}: unknown language ${language}`]),
-        ...(typeof reason === "string" && reason.trim() !== "" ? [] : [`${op}: ${language} needs a reason`]),
-        ...(spec.exports[language] === undefined ? [] : [`${op}: ${language} is pending but lists exports`]),
-      ]),
-    );
-    expect(problems).toEqual([]);
-  });
-  it("are never in a complete language", () => {
-    const complete = new Set(ops.complete_languages ?? []);
-    expect([...complete].sort()).toEqual(["csharp", "go", "java", "php", "python", "ruby", "rust", "typescript"]);
-    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
-      Object.keys(spec.pending ?? {})
-        .filter((language) => complete.has(language))
-        .map((language) => `${op}: ${language} is complete`),
-    );
-    expect(problems).toEqual([]);
-  });
-  it("match pending_ceiling exactly, ops and skipped scenarios", () => {
-    const scenarios = loadIdentityScenarioFiles().flatMap((file) => file.scenarios);
-    const counts = Object.fromEntries(
-      Object.keys(HARNESS_SOURCES)
-        .map((language) => {
-          const pending = pendingOps(ops, language);
-          const skipped = scenarios.filter((scenario) => [...scenarioOps(scenario)].some((op) => pending.has(op)));
-          return [language, { ops: pending.size, scenarios: skipped.length }] as const;
-        })
-        .filter(([, count]) => count.ops > 0),
-    );
-    expect(counts).toEqual(ops.pending_ceiling ?? {});
-  });
-  it("are not claimed as available in the language's export map", () => {
-    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
-      Object.keys(spec.pending ?? {}).flatMap((language) => {
-        const map = readFileSync(join(REPO, language, "EXPORTS.md"), "utf8");
-        return (spec.exports.typescript ?? [])
-          .map((name) => name.split(".")[0]!)
-          .filter((name) => new RegExp(`^\\| \`${name}\` \\|.*\\| Available \\|$`, "m").test(map))
-          .map((name) => `${op}: ${language}/EXPORTS.md marks ${name} Available`);
-      }),
-    );
-    expect(problems).toEqual([]);
-  });
-  it("are found in nested and before steps", () => {
-    const scenario = {
-      id: "x",
-      title: "x",
-      steps: [{ call: "a" }, [{ call: "b", faults: { p: { before: [{ call: "c" }] } } }], { parallel: [{ call: "d" }] }],
-    } as unknown as IdentityScenario;
-    expect([...scenarioOps(scenario)].sort()).toEqual(["a", "b", "c", "d"]);
-    expect(pendingOps({ ...ops, ops: { a: { ...ops.ops["rate.reset"]!, pending: { python: "later" } } } }, "python")).toEqual(
-      new Map([["a", "later"]]),
-    );
-  });
 });
 
 describe("resolve", () => {

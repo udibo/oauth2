@@ -35,13 +35,7 @@ final readonly class StoredIdentityCredential
             }
             $plain = json_encode($record, JSON_THROW_ON_ERROR);
         }
-        $nonce = $this->random->getBytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        $cipher = base64_encode($nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
-            $plain,
-            "identity:v1:$column:$userKey",
-            $nonce,
-            $this->key->expose(),
-        ));
+        $cipher = SealedValue::seal($this->random, $this->key, $plain, "identity:v1:$column:$userKey");
         if ($this->driver === 'mysql' && strlen($cipher) > 65535) {
             throw new \LengthException('Credential exceeds MySQL TEXT capacity');
         }
@@ -53,18 +47,8 @@ final readonly class StoredIdentityCredential
         if ($value === null) {
             return null;
         }
-        $bytes = is_string($value) ? base64_decode($value, true) : false;
-        $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
-        if ($bytes === false || strlen($bytes) < $n + SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_ABYTES) {
-            throw new \UnexpectedValueException('Invalid stored credential');
-        }
-        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
-            substr($bytes, $n),
-            "identity:v1:$column:$userKey",
-            substr($bytes, 0, $n),
-            $this->key->expose(),
-        );
-        return $plain !== false && $plain !== '' ? new Secret($plain) : throw new \UnexpectedValueException('Credential authentication failed');
+        $plain = SealedValue::open($this->key, $value, "identity:v1:$column:$userKey") ?? '';
+        return $plain !== '' ? new Secret($plain) : throw new \UnexpectedValueException('Credential authentication failed');
     }
 
     public function native(string $userKey, mixed $value): ?PasswordCredential

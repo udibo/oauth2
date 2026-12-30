@@ -84,11 +84,6 @@ final class ExternalShared {
     return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
   }
 
-  private static final java.util.regex.Pattern LOOPBACK_PREFIX =
-      java.util.regex.Pattern.compile(
-          "^http://(localhost|127\\.0\\.0\\.1|\\[::1\\])([:/?]|$)",
-          java.util.regex.Pattern.CASE_INSENSITIVE);
-
   /**
    * Whether {@code value} is an {@code https} URL with a host and no user information or fragment,
    * or plain {@code http} on a host written exactly {@code localhost}, {@code 127.0.0.1} or {@code
@@ -120,16 +115,11 @@ final class ExternalShared {
     }
     String lower = host.toLowerCase(java.util.Locale.ROOT);
     return scheme.equals("http")
-        && LOOPBACK_PREFIX.matcher(value).find()
         && (lower.equals("localhost") || lower.equals("127.0.0.1") || lower.equals("[::1]"));
   }
 
   private static final java.util.regex.Pattern LOCALHOST_SUBDOMAIN =
       java.util.regex.Pattern.compile("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+localhost$");
-  private static final java.util.regex.Pattern LOCALHOST_SUBDOMAIN_PREFIX =
-      java.util.regex.Pattern.compile(
-          "^http://([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+localhost([:/?]|$)",
-          java.util.regex.Pattern.CASE_INSENSITIVE);
 
   /**
    * Whether {@code value} may be a callback URI: a {@linkplain #isProviderUrl provider URL}, or
@@ -150,10 +140,9 @@ final class ExternalShared {
       return false;
     }
     String host = url.getHost();
-    return !url.isOpaque()
+    return "http".equalsIgnoreCase(url.getScheme())
         && url.getRawUserInfo() == null
         && host != null
-        && LOCALHOST_SUBDOMAIN_PREFIX.matcher(value).find()
         && LOCALHOST_SUBDOMAIN.matcher(host.toLowerCase(java.util.Locale.ROOT)).matches();
   }
 

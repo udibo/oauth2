@@ -107,6 +107,11 @@ public final class IdentityService<TUser extends IdentityUser> {
     void run() throws Exception;
   }
 
+  @FunctionalInterface
+  private interface MailStep<TUser> {
+    void run(TUser user, String to) throws Exception;
+  }
+
   private final IdentityUserStore<TUser> users;
   private final @Nullable TokenFlowService tokens;
   private final PasswordHasher passwords;
@@ -384,34 +389,20 @@ public final class IdentityService<TUser extends IdentityUser> {
         "too many password reset requests",
         (retryAfter, enforced) ->
             new IdentityEvent.PasswordResetRateLimited(normalized, retryAfter, enforced));
-    long startedAt = System.nanoTime();
-    Optional<TUser> user = users.findByEmail(normalized);
-    Step unmailed = () -> emit(new IdentityEvent.PasswordResetRequested(normalized, null));
-    if (user.isEmpty()) {
-      holdToFloor(startedAt, unmailed);
-      return;
-    }
-    TUser found = user.get();
-    holdToFloor(
-        startedAt,
-        () ->
-            trapMintFailure(
-                CredentialMintFlow.PASSWORD_RESET,
-                () -> {
-                  String to = mailAddress(found);
-                  if (to == null) {
-                    unmailed.run();
-                    return;
-                  }
-                  issueAndDeliver(
-                      flow,
-                      DeliveryHookName.SEND_PASSWORD_RESET,
-                      to,
-                      found.id(),
-                      passwordResetTtl,
-                      new IdentityEvent.PasswordResetRequested(normalized, found.id()),
-                      null);
-                }));
+    mailKnownUser(
+        normalized,
+        CredentialMintFlow.PASSWORD_RESET,
+        new IdentityEvent.PasswordResetRequested(normalized, null),
+        (found, to) -> {
+          issueAndDeliver(
+              flow,
+              DeliveryHookName.SEND_PASSWORD_RESET,
+              to,
+              found.id(),
+              passwordResetTtl,
+              new IdentityEvent.PasswordResetRequested(normalized, found.id()),
+              null);
+        });
   }
 
   /**
@@ -664,34 +655,20 @@ public final class IdentityService<TUser extends IdentityUser> {
         "too many sign-in link requests",
         (retryAfter, enforced) ->
             new IdentityEvent.SignInLinkRateLimited(normalized, retryAfter, enforced));
-    long startedAt = System.nanoTime();
-    Optional<TUser> user = users.findByEmail(normalized);
-    Step unmailed = () -> emit(new IdentityEvent.SignInLinkRequested(normalized, null));
-    if (user.isEmpty()) {
-      holdToFloor(startedAt, unmailed);
-      return;
-    }
-    TUser found = user.get();
-    holdToFloor(
-        startedAt,
-        () ->
-            trapMintFailure(
-                CredentialMintFlow.SIGNIN_LINK,
-                () -> {
-                  String to = mailAddress(found);
-                  if (to == null) {
-                    unmailed.run();
-                    return;
-                  }
-                  issueAndDeliver(
-                      flow,
-                      DeliveryHookName.SEND_SIGN_IN_LINK,
-                      to,
-                      found.id(),
-                      ttl != null ? ttl : signInLinkTtl,
-                      new IdentityEvent.SignInLinkRequested(normalized, found.id()),
-                      binding);
-                }));
+    mailKnownUser(
+        normalized,
+        CredentialMintFlow.SIGNIN_LINK,
+        new IdentityEvent.SignInLinkRequested(normalized, null),
+        (found, to) -> {
+          issueAndDeliver(
+              flow,
+              DeliveryHookName.SEND_SIGN_IN_LINK,
+              to,
+              found.id(),
+              ttl != null ? ttl : signInLinkTtl,
+              new IdentityEvent.SignInLinkRequested(normalized, found.id()),
+              binding);
+        });
   }
 
   /**
@@ -769,33 +746,19 @@ public final class IdentityService<TUser extends IdentityUser> {
         "too many sign-in code requests",
         (retryAfter, enforced) ->
             new IdentityEvent.SignInCodeRateLimited(normalized, retryAfter, enforced));
-    long startedAt = System.nanoTime();
-    Optional<TUser> user = users.findByEmail(normalized);
-    Step unmailed = () -> emit(new IdentityEvent.SignInCodeRequested(normalized, null));
-    if (user.isEmpty()) {
-      holdToFloor(startedAt, unmailed);
-      return;
-    }
-    TUser found = user.get();
-    holdToFloor(
-        startedAt,
-        () ->
-            trapMintFailure(
-                CredentialMintFlow.SIGNIN_CODE,
-                () -> {
-                  String to = mailAddress(found);
-                  if (to == null) {
-                    unmailed.run();
-                    return;
-                  }
-                  codes.request(
-                      to,
-                      TokenPurpose.SIGN_IN,
-                      found.id(),
-                      (code, expiresAt, codeId) ->
-                          deliverCode(codes, to, code, found.id(), expiresAt, codeId));
-                  emit(new IdentityEvent.SignInCodeRequested(normalized, found.id()));
-                }));
+    mailKnownUser(
+        normalized,
+        CredentialMintFlow.SIGNIN_CODE,
+        new IdentityEvent.SignInCodeRequested(normalized, null),
+        (found, to) -> {
+          codes.request(
+              to,
+              TokenPurpose.SIGN_IN,
+              found.id(),
+              (code, expiresAt, codeId) ->
+                  deliverCode(codes, to, code, found.id(), expiresAt, codeId));
+          emit(new IdentityEvent.SignInCodeRequested(normalized, found.id()));
+        });
   }
 
   /**
@@ -1149,6 +1112,36 @@ public final class IdentityService<TUser extends IdentityUser> {
           credential,
           e.getClass().getName());
     }
+  }
+
+  /**
+   * Runs {@code mint} for the user {@code email} names, or emits {@code unmailed} when no user has
+   * it or theirs cannot be mailed. Every outcome is held to the same floor and a minting failure is
+   * trapped, so the answer never tells the requester whether the account exists.
+   */
+  private void mailKnownUser(
+      String email, CredentialMintFlow flow, IdentityEvent unmailed, MailStep<TUser> mint)
+      throws Exception {
+    long startedAt = System.nanoTime();
+    Optional<TUser> user = users.findByEmail(email);
+    if (user.isEmpty()) {
+      holdToFloor(startedAt, () -> emit(unmailed));
+      return;
+    }
+    TUser found = user.get();
+    holdToFloor(
+        startedAt,
+        () ->
+            trapMintFailure(
+                flow,
+                () -> {
+                  String to = mailAddress(found);
+                  if (to == null) {
+                    emit(unmailed);
+                    return;
+                  }
+                  mint.run(found, to);
+                }));
   }
 
   private void trapMintFailure(CredentialMintFlow flow, Step mint) throws Exception {

@@ -109,6 +109,7 @@ from udibo.oauth2.server.dpop import (
     DPOP_SIGNING_ALGORITHMS,
     DpopOptions,
     DpopProofTarget,
+    requires_nonce,
     verify_dpop_proof,
 )
 from udibo.oauth2.server.grants.authorization_code import (
@@ -1263,16 +1264,12 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         url = self._resolved_endpoints(context).token
         if not url:
             raise ServerError("DPoP needs a resolved token endpoint URL")
-        nonce_required = False
-        if dpop.nonce is not None:
-            required = (
-                True if dpop.nonce.required is None else await resolve(dpop.nonce.required(client))
-            )
-            nonce_required = required is not False
         options = dpop if dpop.clock is not None else replace(dpop, clock=self._clock)
         proof = await verify_dpop_proof(
             request.headers,
-            DpopProofTarget(method="POST", url=url, nonce_required=nonce_required),
+            DpopProofTarget(
+                method="POST", url=url, nonce_required=await requires_nonce(dpop, client)
+            ),
             options,
         )
         if proof is not None:

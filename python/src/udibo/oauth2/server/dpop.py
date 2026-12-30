@@ -223,6 +223,15 @@ class DpopProof:
     jwk: Mapping[str, str]
 
 
+async def requires_nonce(options: DpopOptions, client: object | None) -> bool:
+    """Whether a request for ``client`` (``None`` at the resource server) must carry a nonce."""
+    if options.nonce is None:
+        return False
+    if options.nonce.required is None:
+        return True
+    return await resolve(options.nonce.required(client)) is not False
+
+
 async def verify_dpop_proof(
     headers: HeadersInput, target: DpopProofTarget, options: DpopOptions
 ) -> DpopProof | None:
