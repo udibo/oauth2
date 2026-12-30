@@ -1,6 +1,6 @@
 import { Secret, SECRET_PLACEHOLDER } from "../models/secret.ts";
 import { Scope } from "../models/scope.ts";
-import { assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
 import {
@@ -846,6 +846,197 @@ describe("JwksTokenReader", () => {
       const { fetch } = jwksFetch({ keys: [] });
       createReader(fetch, { maxStaleMs: 30_000 });
       createReader(fetch, { maxStaleMs: 0, minFetchIntervalMs: 0 });
+    });
+  });
+
+  describe("retrying a failed fetch with no cached keys", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    async function outage(
+      options: Parameters<typeof createReader>[1] = {},
+      randomByte = 0,
+    ) {
+      vi.spyOn(crypto, "getRandomValues").mockImplementation((bytes) => {
+        if (bytes instanceof Uint8Array) bytes.fill(randomByte);
+        return bytes;
+      });
+      const key = await createKey("key-a");
+      const state: { keys: PublishedJwk[]; fail?: () => Response } = {
+        keys: [key.jwk],
+        fail: () => new Response("down", { status: 503 }),
+      };
+      const { fetch, calls } = jwksFetch(state);
+      const start = Date.now();
+      let elapsed = 0;
+      const reader = createReader(fetch, {
+        clock: { now: () => start + elapsed },
+        ...options,
+      });
+      const readAt = async (ms: number, signer = key) => {
+        elapsed = ms;
+        const seconds = Math.floor((start + ms) / 1000);
+        const signed = await signToken(
+          signer,
+          claimsFor({ iat: seconds, exp: seconds + 3600 }),
+        );
+        return await reader.getToken(signed).then(
+          (token) => (token ? "valid" : "invalid"),
+          (error: unknown) => {
+            expect(error).toBeInstanceOf(TemporarilyUnavailableError);
+            return "unavailable";
+          },
+        );
+      };
+      const advance = (ms: number) => {
+        elapsed += ms;
+      };
+      return { state, calls, readAt, advance };
+    }
+
+    it("accepts valid tokens 1 second after a first fetch that failed", async () => {
+      const { state, calls, readAt } = await outage();
+      expect(await readAt(0)).toBe("unavailable");
+      state.fail = undefined;
+
+      expect(await readAt(999)).toBe("unavailable");
+      expect(calls.length).toBe(1);
+      expect(await readAt(1_000)).toBe("valid");
+      expect(calls.length).toBe(2);
+    });
+
+    it("doubles the wait after each failure, up to minFetchIntervalMs", async () => {
+      const { calls, readAt } = await outage();
+      const fetchedAt: number[] = [];
+      for (let ms = 0; ms <= 121_000; ms += 500) {
+        const before = calls.length;
+        await readAt(ms);
+        if (calls.length > before) fetchedAt.push(ms);
+      }
+
+      expect(fetchedAt).toStrictEqual([
+        0, 1_000, 3_000, 7_000, 15_000, 30_000, 60_000, 90_000, 120_000,
+      ]);
+    });
+
+    it("shortens the wait by up to a quarter at random", async () => {
+      const { calls, readAt } = await outage({}, 128);
+      await readAt(0);
+
+      await readAt(874);
+      expect(calls.length).toBe(1);
+      await readAt(875);
+      expect(calls.length).toBe(2);
+    });
+
+    it("waits a full minFetchIntervalMs when it is under 1 second", async () => {
+      const { calls, readAt } = await outage({ minFetchIntervalMs: 200 }, 128);
+      const counts: number[] = [];
+      for (const ms of [0, 199, 200, 399, 400]) {
+        await readAt(ms);
+        counts.push(calls.length);
+      }
+
+      expect(counts).toStrictEqual([1, 1, 2, 2, 3]);
+    });
+
+    it("asks an endpoint that stays down at most 7 times in the first minute", async () => {
+      const { calls, readAt } = await outage({}, 255);
+      for (let ms = 0; ms < 60_000; ms += 250) await readAt(ms);
+
+      expect(calls.length).toBe(7);
+    });
+
+    it("retries no later than minFetchIntervalMs after the first failure", async () => {
+      const { state, readAt } = await outage({}, 255);
+      for (let ms = 0; ms < 29_000; ms += 250) {
+        expect(await readAt(ms)).toBe("unavailable");
+      }
+      state.fail = undefined;
+
+      expect(await readAt(29_999)).toBe("unavailable");
+      expect(await readAt(30_000)).toBe("valid");
+    });
+
+    it("retries at once when a failed retry outlasts minFetchIntervalMs", async () => {
+      const { state, readAt, advance } = await outage();
+      for (const ms of [0, 1_000, 3_000, 7_000]) await readAt(ms);
+      state.fail = () => {
+        advance(5_000);
+        return new Response("down", { status: 503 });
+      };
+      expect(await readAt(29_000)).toBe("unavailable");
+      state.fail = undefined;
+
+      expect(await readAt(34_000)).toBe("valid");
+    });
+
+    it("shares one retry between concurrent callers", async () => {
+      const { state, calls, readAt } = await outage();
+      await readAt(0);
+      state.fail = undefined;
+
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => readAt(1_000)),
+      );
+
+      expect(results).toStrictEqual(Array.from({ length: 8 }, () => "valid"));
+      expect(calls.length).toBe(2);
+    });
+
+    it("throttles unknown kids to minFetchIntervalMs once a retry succeeds", async () => {
+      const { state, calls, readAt } = await outage();
+      const unknown = await createKey("attacker");
+      await readAt(0);
+      state.fail = undefined;
+      await readAt(1_000);
+
+      expect(await readAt(30_999, unknown)).toBe("invalid");
+      expect(calls.length).toBe(2);
+      expect(await readAt(31_000, unknown)).toBe("invalid");
+      expect(calls.length).toBe(3);
+    });
+
+    it("waits minFetchIntervalMs after a refresh that fails with keys cached", async () => {
+      const { state, calls, readAt } = await outage();
+      const unknown = await createKey("attacker");
+      const fail = state.fail;
+      state.fail = undefined;
+      await readAt(0);
+      state.fail = fail;
+
+      expect(await readAt(30_000, unknown)).toBe("invalid");
+      expect(await readAt(59_999, unknown)).toBe("invalid");
+      expect(calls.length).toBe(2);
+      expect(await readAt(60_000, unknown)).toBe("invalid");
+      expect(calls.length).toBe(3);
+    });
+
+    it("waits minFetchIntervalMs after a fetch that succeeds with no keys", async () => {
+      const { state, calls, readAt } = await outage();
+      state.fail = undefined;
+      state.keys = [];
+      await readAt(0);
+
+      await readAt(29_999);
+      expect(calls.length).toBe(1);
+      await readAt(30_000);
+      expect(calls.length).toBe(2);
+    });
+
+    it("starts again at 1 second when keys fetched after an outage go stale", async () => {
+      const { state, calls, readAt } = await outage({ maxStaleMs: 30_000 });
+      const fail = state.fail;
+      for (const ms of [0, 1_000, 3_000]) await readAt(ms);
+      state.fail = undefined;
+      expect(await readAt(7_000)).toBe("valid");
+
+      state.fail = fail;
+      expect(await readAt(40_000)).toBe("unavailable");
+      state.fail = undefined;
+      expect(await readAt(41_000)).toBe("valid");
+      expect(calls.length).toBe(6);
     });
   });
 

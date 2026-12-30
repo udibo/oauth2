@@ -203,7 +203,12 @@ export interface JwksTokenReaderOptions<App extends OAuth2Types> {
    * Minimum interval between JWKS fetches. Defaults to 30000 (30 seconds).
    * This is the guard that stops a flood of tokens bearing unknown `kid`s
    * from turning this reader into a JWKS-endpoint DoS amplifier; the cost is
-   * that a key rotation is picked up at most one interval late. Zero or
+   * that a key rotation is picked up at most one interval late. While a
+   * failed fetch leaves the reader with no keys, every token is refused, so
+   * it tries again sooner: after at most 1 second, then up to twice as long
+   * after each failure, and never later than one interval after the first
+   * failure. Keys dropped at {@link JwksTokenReaderOptions.maxStaleMs} still
+   * wait out the interval since the last fetch before the first retry. Zero or
    * negative removes the throttle entirely — a test-only setting, never
    * appropriate against a real endpoint.
    */
@@ -301,6 +306,9 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
   },
   ...ML_DSA,
 };
+
+const FIRST_RETRY_MS = 1_000;
+const RETRY_JITTER = 0.25;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -481,7 +489,9 @@ export class JwksTokenReader<
   #jwksUri?: string;
   #entries: JwksEntry[] = [];
   #fetchedAt = 0;
-  #lastAttemptAt = 0;
+  #failuresWithoutKeys = 0;
+  #nextFetchAt: number;
+  #fullIntervalEndsAt = 0;
   #inFlight?: Promise<void>;
 
   /**
@@ -525,6 +535,7 @@ export class JwksTokenReader<
     this.#cacheMaxAgeMs = options.cacheMaxAgeMs ?? 600_000;
     this.#maxStaleMs = options.maxStaleMs ?? 86_400_000;
     this.#minFetchIntervalMs = options.minFetchIntervalMs ?? 30_000;
+    this.#nextFetchAt = this.#minFetchIntervalMs;
     if (
       !(this.#maxStaleMs >= 0) ||
       this.#maxStaleMs < this.#minFetchIntervalMs
@@ -548,11 +559,12 @@ export class JwksTokenReader<
    *
    * Refreshes the keys when no published key verifies the signature — at
    * most one fetch per {@linkcode
-   * JwksTokenReaderOptions.minFetchIntervalMs}, shared by concurrent
-   * callers. A token whose `kid` matched a cached key and still failed
-   * verification is a forgery, not a rotation, and provokes no fetch. A
-   * stale read awaits its refresh. Concurrent reads can use cached keys
-   * within the stale limit while the refresh is in progress.
+   * JwksTokenReaderOptions.minFetchIntervalMs}, or sooner while failed
+   * fetches leave it with no keys, shared by concurrent callers. A token
+   * whose `kid` matched a cached key and still failed verification is a
+   * forgery, not a rotation, and provokes no fetch. A stale read awaits its
+   * refresh. Concurrent reads can use cached keys within the stale limit
+   * while the refresh is in progress.
    *
    * @returns The token with client/user/scope info, or `undefined` when the
    *   token is malformed, signed by an unknown or unaccepted key, or fails
@@ -764,7 +776,8 @@ export class JwksTokenReader<
 
   async #refresh(): Promise<void> {
     if (this.#inFlight) return await this.#inFlight;
-    if (this.#clock.now() - this.#lastAttemptAt < this.#minFetchIntervalMs) {
+    const startedAt = this.#clock.now();
+    if (startedAt < this.#nextFetchAt) {
       if (this.#entries.length === 0) {
         throw new TemporarilyUnavailableError("jwks is unavailable");
       }
@@ -774,10 +787,35 @@ export class JwksTokenReader<
     this.#inFlight = promise;
     try {
       await promise;
+      this.#failuresWithoutKeys = 0;
+      this.#nextFetchAt = this.#clock.now() + this.#minFetchIntervalMs;
+    } catch (error) {
+      this.#scheduleRetry(startedAt);
+      throw error;
     } finally {
       this.#inFlight = undefined;
-      this.#lastAttemptAt = this.#clock.now();
     }
+  }
+
+  #scheduleRetry(startedAt: number): void {
+    const now = this.#clock.now();
+    if (
+      this.#failuresWithoutKeys === 0 ||
+      startedAt >= this.#fullIntervalEndsAt
+    ) {
+      this.#fullIntervalEndsAt = now + this.#minFetchIntervalMs;
+    }
+    this.#nextFetchAt = this.#fullIntervalEndsAt;
+    if (this.#entries.length > 0) return;
+
+    const backoffMs = FIRST_RETRY_MS * 2 ** this.#failuresWithoutKeys;
+    this.#failuresWithoutKeys += 1;
+    if (backoffMs >= this.#minFetchIntervalMs) return;
+    const [random] = crypto.getRandomValues(new Uint8Array(1));
+    this.#nextFetchAt = Math.min(
+      this.#fullIntervalEndsAt,
+      now + backoffMs * (1 - RETRY_JITTER * (random / 256)),
+    );
   }
 
   async #load(): Promise<void> {
