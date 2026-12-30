@@ -255,7 +255,8 @@ workflow varies it by run number.
 The opaque and signed readers use application callbacks for the client
 and optional user. Both preserve an immutable, string-keyed claims object
 and validate actor chains and confirmation data before mapping a token.
-The JWKS reader serializes refreshes per issuer instance, rate-limits
+The JWKS reader serializes refreshes per issuer instance while other
+callers go on with cached keys, rate-limits
 unknown-key requests and bounds stale key use during a transport failure.
 HTTPS is required on remote reader endpoints. A combined reader chooses
 one path from the access-token media type. It never retries a rejected

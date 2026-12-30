@@ -190,7 +190,8 @@ module Udibo
     class JwksTokenReader < RemoteTokenReader
       ALGORITHMS = (JwsKey::CURVES.keys + JwsKey::RSA + JwsKey::ML.keys).freeze
       KEY_TYPES = %w[EC RSA AKP].freeze
-      private_constant :ALGORITHMS, :KEY_TYPES
+      CachedKeys = Data.define(:entries, :loaded)
+      private_constant :ALGORITHMS, :KEY_TYPES, :CachedKeys
 
       # Pin issuer and API audience. Durations are in seconds.
       # @example
@@ -225,8 +226,8 @@ module Udibo
         @age = cache_max_age_seconds
         @stale = max_stale_seconds
         @interval = min_fetch_interval_seconds
-        @keys = []
         @lock = Mutex.new
+        @refresh = Mutex.new
       end
 
       # Verify the compact signature and access-token claims before invoking application code.
@@ -272,34 +273,60 @@ module Udibo
       end
 
       def keys(force: false)
-        @lock.synchronize do
-          now = @clock.now
-          loaded = @loaded
-          attempt = @attempt
-          @keys = [] if loaded && now > loaded + @stale
-          return @keys if !force && loaded && now <= loaded + @age && !@keys.empty?
+        cached = cached_keys unless force
+        return @refresh.synchronize { refresh_keys(force: force) } unless cached
+        return cached.entries if fresh?(cached)
 
-          if attempt && now < attempt + @interval
-            raise Error.upstream(code: "temporarily_unavailable") if @keys.empty?
-
-            return @keys
-          end
-
-          @attempt = now
-          begin
-            data = fetch_json(Request.new(method: "GET", url: @url || discover))
-            entries = data["keys"]
-            raise Error.upstream(code: "server_error") unless entries.is_a?(Array)
-
-            @keys = entries.filter_map do |key|
-              JwsKey::Published.new(key) if key.is_a?(Hash) && KEY_TYPES.include?(key["kty"])
-            end.freeze
-            @loaded = @clock.now
-          rescue Error
-            raise if @keys.empty? || !loaded || @clock.now > loaded + @stale
-          end
-          @keys
+        begin
+          held = @refresh.try_lock
+          held ? refresh_keys : cached.entries
+        ensure
+          @refresh.unlock if held
         end
+      end
+
+      def cached_keys
+        cached = @lock.synchronize { @cached }
+        cached if cached && !cached.entries.empty? && @clock.now <= cached.loaded + @stale
+      end
+
+      def fresh?(cached)
+        @clock.now <= cached.loaded + @age
+      end
+
+      # Call only while holding @refresh.
+      def refresh_keys(force: false)
+        cached = cached_keys
+        @lock.synchronize { @cached = cached }
+        return cached.entries if cached && !force && fresh?(cached)
+
+        now = @clock.now
+        attempt = @attempt
+        if attempt && now < attempt + @interval
+          raise Error.upstream(code: "temporarily_unavailable") unless cached
+
+          return cached.entries
+        end
+
+        @attempt = now
+        begin
+          entries = load_keys
+          loaded = CachedKeys.new(entries: entries, loaded: @clock.now)
+          @lock.synchronize { @cached = loaded }
+          entries
+        rescue Error
+          cached_keys&.entries || raise
+        end
+      end
+
+      def load_keys
+        data = fetch_json(Request.new(method: "GET", url: @url || discover))
+        entries = data["keys"]
+        raise Error.upstream(code: "server_error") unless entries.is_a?(Array)
+
+        entries.filter_map do |key|
+          JwsKey::Published.new(key) if key.is_a?(Hash) && KEY_TYPES.include?(key["kty"])
+        end.freeze
       end
 
       def discover

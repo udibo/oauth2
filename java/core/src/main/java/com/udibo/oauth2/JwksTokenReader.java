@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.Nullable;
 
@@ -36,10 +37,11 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The key set is found from {@link Builder#jwksUri} or by discovery from the issuer, cached for
  * {@link Builder#cacheMaxAge}, and fetched at most once per {@link Builder#minFetchInterval}, also
- * when a token names an unknown {@code kid}. A failed refresh keeps serving the cached keys until
- * {@link Builder#maxStale} has passed since the last successful fetch; with none cached, or once
- * they are dropped, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor
- * the key request follows a redirect.
+ * when a token names an unknown {@code kid}. One caller refreshes a stale key set while the others
+ * go on with the cached keys. A failed refresh keeps serving the cached keys until {@link
+ * Builder#maxStale} has passed since the last successful fetch; with none cached, or once they are
+ * dropped, {@link #getToken} throws {@code temporarily_unavailable}. Neither discovery nor the key
+ * request follows a redirect.
  *
  * @param <TClient> the application's client type
  * @param <TUser> the application's user type
@@ -91,9 +93,8 @@ public final class JwksTokenReader<TClient extends Client, TUser extends User>
   private final @Nullable ClaimProjection<TUser> users;
 
   private final ReentrantLock fetchLock = new ReentrantLock();
-  private volatile @Nullable List<Map<String, @Nullable Object>> keys;
-  private volatile @Nullable Instant fetchedAt;
-  private volatile @Nullable Instant lastAttempt;
+  private volatile @Nullable CachedKeys cached;
+  private @Nullable Instant lastAttempt;
 
   private JwksTokenReader(
       Builder<TClient, TUser> b, ClaimProjection<TClient> clients, HttpTransport transport) {
@@ -298,63 +299,66 @@ public final class JwksTokenReader<TClient extends Client, TUser extends User>
     return Claims.token(Secret.of(compact), exp, claims, clientIdClaim, clients, users, false);
   }
 
+  private record CachedKeys(List<Map<String, @Nullable Object>> keys, Instant fetchedAt) {}
+
   /**
    * The cached key set, refreshed when stale or (for an unknown {@code kid}) forced, at most once
-   * per minimum fetch interval. Returns the same list object when nothing new was fetched.
+   * per minimum fetch interval. Returns the same list object when nothing new was fetched, or when
+   * another caller is already refreshing keys that can still be served.
    */
   private List<Map<String, @Nullable Object>> keys(boolean force) throws InterruptedException {
-    List<Map<String, @Nullable Object>> cached = keys;
-    if (cached != null && !force && !stale() && !expired()) {
-      return cached;
-    }
-    fetchLock.lockInterruptibly();
-    try {
-      if (expired()) {
-        keys = null;
+    CachedKeys held = servable();
+    if (held != null && !force) {
+      if (!stale(held) || !fetchLock.tryLock(0, TimeUnit.NANOSECONDS)) {
+        return held.keys();
       }
-      cached = keys;
-      if (cached != null && !force && !stale()) {
-        return cached;
+    } else {
+      fetchLock.lockInterruptibly();
+    }
+    try {
+      held = servable();
+      cached = held;
+      if (held != null && !force && !stale(held)) {
+        return held.keys();
       }
       Instant now = clock.instant();
       Instant attempted = lastAttempt;
       if (attempted != null && now.isBefore(attempted.plus(minFetchInterval))) {
-        return requireKeys(cached, null);
+        return requireKeys(held, null);
       }
       lastAttempt = now;
       try {
         List<Map<String, @Nullable Object>> fetched = fetch();
-        keys = fetched;
-        fetchedAt = now;
+        cached = new CachedKeys(fetched, now);
         return fetched;
       } catch (InterruptedException e) {
         throw e;
       } catch (RuntimeException e) {
-        if (expired()) {
-          keys = null;
-          cached = null;
-        }
-        return requireKeys(cached, e);
+        held = servable();
+        cached = held;
+        return requireKeys(held, e);
       }
     } finally {
       fetchLock.unlock();
     }
   }
 
-  private boolean stale() {
-    Instant at = fetchedAt;
-    return at == null || !clock.instant().isBefore(at.plus(cacheMaxAge));
+  private boolean stale(CachedKeys held) {
+    return !clock.instant().isBefore(held.fetchedAt().plus(cacheMaxAge));
   }
 
-  private boolean expired() {
-    Instant at = fetchedAt;
-    return at != null && Duration.between(at, clock.instant()).compareTo(maxStale) > 0;
+  private @Nullable CachedKeys servable() {
+    CachedKeys held = cached;
+    return held == null
+            || Duration.between(held.fetchedAt(), clock.instant()).compareTo(maxStale) > 0
+        ? null
+        : held;
   }
 
   private static List<Map<String, @Nullable Object>> requireKeys(
-      @Nullable List<Map<String, @Nullable Object>> cached, @Nullable Exception cause) {
-    if (cached != null) {
-      return cached;
+      @Nullable CachedKeys held, @Nullable Exception cause) {
+    if (held != null) {
+      return held.keys();
     }
     throw OAuth2Exception.builder(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE)
         .description("the issuer's signing keys are unavailable")
