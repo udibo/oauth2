@@ -121,11 +121,13 @@ unless the row says otherwise.
 `ExternalAuthFlow` is deliberately storage-free and has **no** callback hooks of
 its own: `finish()` returns a verified `ExternalProfile` and your app does
 find-or-create-user, session start, and rejection _outside_ the flow, in its own
-`try`/`catch`. The seams below live on the provider connectors.
+`try`/`catch`. `finishConnection()` returns the provider's tokens too, and storing
+them is also your app's job. The seams below live on the provider connectors.
 
 | Trigger point     | Symbol                                      | Fires                                                                  | Required                              | Control | On throw                                                                                          |
 | ----------------- | ------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
 | external-provider | `ExternalProvider` (`provider`)             | External start (`buildAuthorizationUrl`) and callback (`fetchProfile`) | yes                                   | blocks  | Propagates and aborts start/callback; built-ins throw `ExternalAuthError`                         |
+| connection-provider | `ExternalConnectionProvider` (`provider`) | `finishConnection` (`fetchConnection`), and your own calls to `refreshTokens` and `revokeTokens` | only to connect accounts | blocks | Propagates; a connector without it → `configuration` from `finishConnection` |
 | profile-mapper    | `OAuth2ProfileMapper` (`mapProfile`)        | External callback, mapping the raw profile                             | with `oauth2Provider`                 | blocks  | A missing/empty `subject` in the _return_ → `provider_error`; a mapper that _throws_ surfaces raw |
 | client-secret     | `AppleClientSecretFactory` (`clientSecret`) | Apple callback, signing a fresh client-secret JWT                      | no (defaults to the built-in factory) | blocks  | Not wrapped — a custom factory's throw propagates raw; the default throws `configuration`         |
 | provider-fetch    | `fetch` (every connector config)            | Discovery, token exchange, UserInfo, JWKS                              | no (defaults to `globalThis.fetch`)   | blocks  | Wrapped → `provider_error`; OIDC UserInfo failure is non-fatal (swallowed → `null`)               |

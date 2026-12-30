@@ -544,6 +544,115 @@ Some further hardening the branches don't show:
 - **Refuse to link from an impersonated or elevated support session.** A link
   outlives the session that created it.
 
+## Keep access to a connected account
+
+Signing someone in never hands you the provider's tokens. When your app has to
+call the provider's API for a person, such as reading their calendar, connect
+the account on a separate visit and ask only for the scopes that work needs. A
+sign-in then never waits on access the person may not want to give.
+
+Build the flow as before, and finish it with `finishConnection`. It makes the
+same checks as `finish` and returns the tokens beside the profile:
+
+```ts
+import {
+  type ExternalAuthTransient,
+  ExternalAuthFlow,
+  googleProvider,
+} from "@udibo/oauth2/identity/external";
+
+const provider = googleProvider({
+  clientId: process.env.GOOGLE_CLIENT_ID!,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+  accessType: "offline",
+});
+const connections = new ExternalAuthFlow({ provider });
+
+export function startConnection() {
+  return connections.start({
+    redirectUri: "https://app.example.com/connections/google/callback",
+    scopes: ["openid", "https://www.googleapis.com/auth/calendar.readonly"],
+    prompt: "consent",
+  });
+}
+
+export async function finishConnection(
+  params: URLSearchParams,
+  transient: ExternalAuthTransient,
+) {
+  const { profile, tokens } = await connections.finishConnection({
+    params,
+    transient,
+  });
+  return {
+    subject: profile.subject,
+    accessToken: tokens.accessToken.expose(),
+    refreshToken: tokens.refreshToken?.expose(),
+    expiresAtMs: tokens.accessTokenExpiresAtMs,
+    scopes: tokens.scopes,
+  };
+}
+```
+
+Encrypt both tokens before you store them, and never send either to the
+browser. Start and finish a connection only for a signed-in person, and check
+that the same person comes back.
+
+When the access token expires, refresh it:
+
+```ts
+import { Secret } from "@udibo/oauth2/server";
+import { googleProvider } from "@udibo/oauth2/identity/external";
+
+declare const connection: { refreshToken: string };
+declare function saveConnection(change: {
+  accessToken: string;
+  refreshToken: string;
+  expiresAtMs?: number;
+}): Promise<void>;
+declare function markDisconnected(): Promise<void>;
+
+const provider = googleProvider({
+  clientId: process.env.GOOGLE_CLIENT_ID!,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+});
+
+const tokens = await provider.refreshTokens(
+  new Secret(connection.refreshToken),
+);
+if (tokens) {
+  await saveConnection({
+    accessToken: tokens.accessToken.expose(),
+    refreshToken: tokens.refreshToken?.expose() ?? connection.refreshToken,
+    expiresAtMs: tokens.accessTokenExpiresAtMs,
+  });
+} else {
+  await markDisconnected();
+}
+```
+
+- `null` means the provider ended the connection, so ask the person to connect
+  again. An `ExternalAuthError` means the refresh failed but the refresh token
+  may still work: keep it and try later.
+- Some providers replace the refresh token each time. Run one refresh at a time
+  for a connection, and save the new token before you use the new access token.
+- When the person disconnects, call `provider.revokeTokens(tokens)`, then delete
+  your copy. If it throws, try a few more times and delete your copy anyway. It
+  answers `false` when the provider has no way to revoke. In both cases, tell the
+  person to remove your app in their account at the provider.
+- Revoking may leave the access token working until it expires.
+
+| Provider  | To get a refresh token                         | What revoking does                                                |
+| --------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| Google    | `accessType: "offline"`, `prompt: "consent"`   | Google may end every token your app holds for the person |
+| GitHub    | Use a GitHub App with expiring user tokens     | Ends that one access token, so refresh first if it has expired    |
+| Discord | Nothing: Discord always sends one | Discord ends every token of that authorization |
+| Microsoft | Add the `offline_access` scope                 | Nothing: `revokeTokens` answers `false`                           |
+| OpenID    | Usually the `offline_access` scope             | Calls the discovered `revocation_endpoint`; `false` without one   |
+| OAuth 2.0 | Up to the provider                             | Calls the `revocationEndpoint` you set; `false` without one       |
+
+`appleProvider` can't hold a connection.
+
 ## Trust configured providers
 
 Configure provider endpoints in trusted application code or deployment settings.

@@ -6,10 +6,12 @@
 
 import type { SecretInput } from "../../models/secret.ts";
 import { oauth2Provider } from "./oauth2.ts";
-import type { ExternalProvider } from "./provider.ts";
+import type { Clock } from "../../utils/clock.ts";
+import type { ExternalConnectionProvider } from "./provider.ts";
 
 const DISCORD_AUTHORIZE_URL = "https://discord.com/api/oauth2/authorize";
 const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
+const DISCORD_REVOCATION_URL = "https://discord.com/api/oauth2/token/revoke";
 const DISCORD_USER_URL = "https://discord.com/api/users/@me";
 
 /** Options for {@link discordProvider}. */
@@ -26,6 +28,11 @@ export interface DiscordProviderOptions {
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
    */
   fetch?: typeof fetch;
+  /**
+   * Time source for when a connection's tokens expire. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 function avatarUrl(user: Record<string, unknown>): string | undefined {
@@ -65,7 +72,7 @@ function avatarUrl(user: Record<string, unknown>): string | undefined {
  */
 export function discordProvider(
   options: DiscordProviderOptions,
-): ExternalProvider {
+): ExternalConnectionProvider {
   return oauth2Provider({
     id: "discord",
     issuer: "https://discord.com",
@@ -74,11 +81,13 @@ export function discordProvider(
     displayName: "Discord",
     authorizationEndpoint: DISCORD_AUTHORIZE_URL,
     tokenEndpoint: DISCORD_TOKEN_URL,
+    revocationEndpoint: DISCORD_REVOCATION_URL,
     userInfoEndpoint: DISCORD_USER_URL,
     clientId: options.clientId,
     clientSecret: options.clientSecret,
     defaultScopes: options.scopes ?? ["identify", "email"],
     fetch: options.fetch,
+    clock: options.clock,
     mapProfile: ({ profile }) => ({
       subject: typeof profile.id === "string" ? profile.id : "",
       email: typeof profile.email === "string" ? profile.email : undefined,
