@@ -21,6 +21,7 @@ import {
   describeError,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
+  redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
 import { ExternalAuthError } from "./errors.ts";
@@ -33,8 +34,18 @@ export interface TokenExchangeInput {
   displayName: string;
   /** The provider's token endpoint. */
   endpoint: string;
-  /** The form body to POST; client authentication must already be in it. */
+  /**
+   * The form body to POST. Client authentication must already be in it, unless
+   * `authorization` carries it.
+   */
   body: URLSearchParams;
+  /** The `Authorization` header, for a client that authenticates with one. */
+  authorization?: string;
+  /**
+   * Called with the OAuth2 error code the provider reported and the response's
+   * status, before the error is thrown.
+   */
+  onReportedError?: (code: string, status: number) => void;
   /**
    * The token-response field the connector cannot proceed without — usually
    * `"access_token"`, or `"id_token"` for a connector that only reads claims.
@@ -63,7 +74,7 @@ export interface TokenExchangeResult {
 }
 
 /**
- * Posts the authorization code and returns a token response known to be a JSON
+ * Posts an authorization code or refresh token and returns a token response known to be a JSON
  * object carrying `requiredField`. Every failure throws
  * {@link ExternalAuthError} `provider_error`; a redirect is refused rather than
  * followed, so the client credentials are never replayed to another host.
@@ -82,6 +93,9 @@ export async function runTokenExchange(
       headers: {
         Accept: "application/json",
         "Content-Type": "application/x-www-form-urlencoded",
+        ...(input.authorization === undefined
+          ? {}
+          : { Authorization: input.authorization }),
       },
       body: input.body,
       redirect: "manual",
@@ -107,6 +121,12 @@ export async function runTokenExchange(
     );
   }
 
+  const withoutCredentials = (text: string) =>
+    redactSent(text, [
+      ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
+      input.authorization?.replace(/^Basic /, ""),
+    ]);
+
   let body: BoundedBody = { text: "", oversized: false };
   let readError: unknown;
   try {
@@ -116,8 +136,12 @@ export async function runTokenExchange(
   }
 
   if (!res.ok) {
-    const reported = reportedOAuth2Error(safeParse(body.text));
+    const reported = reportedOAuth2Error(
+      safeParse(body.text),
+      withoutCredentials,
+    );
     if (reported) {
+      input.onReportedError?.(reported.code, res.status);
       throw fail(
         `token endpoint responded with HTTP ${res.status}: ` +
           `"${reported.code}"${reported.description}${reported.uri}. ` +
@@ -126,7 +150,7 @@ export async function runTokenExchange(
     }
     throw fail(
       `token endpoint responded with HTTP ${res.status}` +
-        `${errorBodySuffix(body.text)}${body.oversized ? " (truncated)" : ""}` +
+        `${errorBodySuffix(withoutCredentials(body.text))}${body.oversized ? " (truncated)" : ""}` +
         `. ${input.httpErrorHint}`,
     );
   }
@@ -164,7 +188,8 @@ export async function runTokenExchange(
     );
   }
 
-  const reported = reportedOAuth2Error(parsed);
+  const reported = reportedOAuth2Error(parsed, withoutCredentials);
+  if (reported) input.onReportedError?.(reported.code, res.status);
   const value = parsed[requiredField];
   if (reported || typeof value !== "string" || value.length === 0) {
     const code = reported?.code ?? `missing ${requiredField}`;
@@ -175,6 +200,13 @@ export async function runTokenExchange(
   }
   return { value, raw: parsed };
 }
+
+const CREDENTIAL_PARAMS = [
+  "client_secret",
+  "code",
+  "code_verifier",
+  "refresh_token",
+];
 
 interface BoundedBody {
   text: string;
@@ -216,14 +248,21 @@ interface ReportedOAuth2Error {
   uri: string;
 }
 
-function reportedOAuth2Error(value: unknown): ReportedOAuth2Error | null {
+function reportedOAuth2Error(
+  value: unknown,
+  withoutCredentials: (text: string) => string,
+): ReportedOAuth2Error | null {
   if (!isJsonObject(value)) return null;
-  const code = sanitizeProviderText(asString(value.error) ?? "");
+  const code = sanitizeProviderText(
+    withoutCredentials(asString(value.error) ?? ""),
+  );
   if (!code) return null;
   const description = sanitizeProviderText(
-    asString(value.error_description) ?? "",
+    withoutCredentials(asString(value.error_description) ?? ""),
   );
-  const uri = sanitizeProviderText(asString(value.error_uri) ?? "");
+  const uri = sanitizeProviderText(
+    withoutCredentials(asString(value.error_uri) ?? ""),
+  );
   return {
     code,
     description: description ? ` (${description})` : "",

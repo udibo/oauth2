@@ -1,3 +1,15 @@
+## [0.140.0](https://github.com/udibo/oauth2/compare/0.139.1...0.140.0) (2026-12-30)
+
+### Features
+
+* **typescript:** keep access to a connected account ([#1950](https://github.com/udibo/oauth2/issues/1950)) ([d707dd5](https://github.com/udibo/oauth2/commit/d707dd57e6785d4a1efd36367e45f393afb1c8f9)), closes [#1949](https://github.com/udibo/oauth2/issues/1949)
+
+## [0.139.1](https://github.com/udibo/oauth2/compare/0.139.0...0.139.1) (2026-12-30)
+
+### Bug Fixes
+
+* **typescript:** retry a failed key fetch after 1 second while JwksTokenReader has no keys ([#1945](https://github.com/udibo/oauth2/issues/1945)) ([9301d61](https://github.com/udibo/oauth2/commit/9301d61a477417a23eb5119796961d7d5bc612b0))
+
 ## [0.139.0](https://github.com/udibo/oauth2/compare/0.138.1...0.139.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES

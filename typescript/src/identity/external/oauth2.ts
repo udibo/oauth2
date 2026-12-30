@@ -10,21 +10,30 @@
 
 import { Secret, type SecretInput } from "../../models/secret.ts";
 import { defaultFetch } from "../../utils/_default-fetch.ts";
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { generateCodeChallenge } from "../../utils/pkce.ts";
 import {
+  assertAuthorizationParams,
   assertAuthorizationResponseIssuer,
   fetchWithBearer,
   isProviderUrl,
   readErrorBody,
   readProviderJson,
 } from "./_shared.ts";
+import {
+  readExternalTokens,
+  refreshExternalTokens,
+  revokeOAuth2Token,
+} from "./_connection.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
+  ExternalConnection,
+  ExternalConnectionProvider,
   ExternalProfile,
   ExternalProfileInput,
-  ExternalProvider,
+  ExternalTokens,
 } from "./provider.ts";
 
 /** The token-endpoint response fields the mapper may read. */
@@ -87,6 +96,11 @@ export interface OAuth2ProviderOptions {
    * profile. Omit when the profile is carried in the token response itself.
    */
   userInfoEndpoint?: string;
+  /**
+   * The provider's token revocation endpoint (RFC 7009). Without it,
+   * {@link ExternalConnectionProvider.revokeTokens} resolves `false`.
+   */
+  revocationEndpoint?: string;
   /** The client id registered with the provider. */
   clientId: string;
   /** The matching client secret (sent as `client_secret` in the token body). */
@@ -130,6 +144,11 @@ export interface OAuth2ProviderOptions {
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
    */
   fetch?: typeof fetch;
+  /**
+   * Time source for when a connection's tokens expire. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 /**
@@ -167,7 +186,7 @@ export interface OAuth2ProviderOptions {
  */
 export function oauth2Provider(
   options: OAuth2ProviderOptions,
-): ExternalProvider {
+): ExternalConnectionProvider {
   const id = options.id;
   const { issuer } = options;
   const issRequired =
@@ -176,6 +195,7 @@ export function oauth2Provider(
     ["authorizationEndpoint", options.authorizationEndpoint],
     ["tokenEndpoint", options.tokenEndpoint],
     ["userInfoEndpoint", options.userInfoEndpoint],
+    ["revocationEndpoint", options.revocationEndpoint],
     ["issuer", issuer],
   ] as const) {
     if (value !== undefined && !isProviderUrl(value)) {
@@ -189,20 +209,10 @@ export function oauth2Provider(
       );
     }
   }
-  const endpointQuery = new URL(options.authorizationEndpoint).searchParams;
-  for (const name of RESERVED_AUTHORIZATION_PARAMS) {
-    if (
-      endpointQuery.has(name) ||
-      Object.hasOwn(options.authorizationParams ?? {}, name)
-    ) {
-      throw new ExternalAuthError(
-        id,
-        "configuration",
-        `authorization parameters must not set "${name}": it is a credential ` +
-          `or a binding the connector owns.`,
-      );
-    }
-  }
+  assertAuthorizationParams(id, [
+    new URL(options.authorizationEndpoint).searchParams.keys(),
+    Object.keys(options.authorizationParams ?? {}),
+  ]);
   if (issRequired && issuer === undefined) {
     throw new ExternalAuthError(
       id,
@@ -216,6 +226,11 @@ export function oauth2Provider(
     (options.fetch ?? defaultFetch)(input, init);
   const scopeSeparator = options.scopeSeparator ?? " ";
   const clientSecret = Secret.from(options.clientSecret);
+  const clock = options.clock ?? systemClock;
+  const clientParams = () => ({
+    client_id: options.clientId,
+    client_secret: clientSecret.expose(),
+  });
 
   async function exchangeCode(
     input: ExternalProfileInput,
@@ -224,8 +239,7 @@ export function oauth2Provider(
       grant_type: "authorization_code",
       code: input.code,
       redirect_uri: input.redirectUri,
-      client_id: options.clientId,
-      client_secret: clientSecret.expose(),
+      ...clientParams(),
     });
     if (input.codeVerifier) body.set("code_verifier", input.codeVerifier);
 
@@ -271,6 +285,54 @@ export function oauth2Provider(
     return (await readProviderJson(res, id, source)) as Record<string, unknown>;
   }
 
+  async function connect(input: ExternalProfileInput): Promise<{
+    profile: ExternalProfile;
+    raw: Record<string, unknown>;
+    requestedAtMs: number;
+  }> {
+    if (issuer !== undefined) {
+      assertAuthorizationResponseIssuer({
+        provider: id,
+        iss: input.iss,
+        issuer,
+        required: issRequired,
+      });
+    } else if (input.iss !== undefined) {
+      throw new ExternalAuthError(
+        id,
+        "invalid_callback",
+        `the callback carries an "iss" (RFC 9207) but no issuer is ` +
+          `configured to check it against — set the provider's issuer ` +
+          `identifier as "issuer".`,
+      );
+    }
+    const requestedAtMs = clock.now();
+    const tokens = await exchangeCode(input);
+    const profile = options.userInfoEndpoint
+      ? await fetchUserInfo(tokens.accessToken)
+      : tokens.raw;
+    const mapped = options.mapProfile({ profile, tokens });
+    if (typeof mapped.subject !== "string" || mapped.subject.length === 0) {
+      throw new ExternalAuthError(
+        id,
+        "provider_error",
+        `the ${options.displayName} profile is missing a stable subject id.`,
+      );
+    }
+    const verified: ExternalProfile = {
+      provider: id,
+      subject: mapped.subject,
+      email: mapped.email,
+      emailVerified: mapped.emailVerified === true,
+      name: mapped.name,
+      givenName: mapped.givenName,
+      familyName: mapped.familyName,
+      picture: mapped.picture,
+      raw: options.userInfoEndpoint ? profile : {},
+    };
+    return { profile: verified, raw: tokens.raw, requestedAtMs };
+  }
+
   return {
     id,
     displayName: options.displayName,
@@ -302,57 +364,49 @@ export function oauth2Provider(
       return url.toString();
     },
     async fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile> {
-      if (issuer !== undefined) {
-        assertAuthorizationResponseIssuer({
-          provider: id,
-          iss: input.iss,
-          issuer,
-          required: issRequired,
-        });
-      } else if (input.iss !== undefined) {
-        throw new ExternalAuthError(
-          id,
-          "invalid_callback",
-          `the callback carries an "iss" (RFC 9207) but no issuer is ` +
-            `configured to check it against — set the provider's issuer ` +
-            `identifier as "issuer".`,
-        );
-      }
-      const tokens = await exchangeCode(input);
-      const profile = options.userInfoEndpoint
-        ? await fetchUserInfo(tokens.accessToken)
-        : tokens.raw;
-      const mapped = options.mapProfile({ profile, tokens });
-      if (typeof mapped.subject !== "string" || mapped.subject.length === 0) {
-        throw new ExternalAuthError(
-          id,
-          "provider_error",
-          `the ${options.displayName} profile is missing a stable subject id.`,
-        );
-      }
+      return (await connect(input)).profile;
+    },
+    async fetchConnection(
+      input: ExternalProfileInput,
+    ): Promise<ExternalConnection> {
+      const { profile, raw, requestedAtMs } = await connect(input);
       return {
-        provider: id,
-        subject: mapped.subject,
-        email: mapped.email,
-        emailVerified: mapped.emailVerified === true,
-        name: mapped.name,
-        givenName: mapped.givenName,
-        familyName: mapped.familyName,
-        picture: mapped.picture,
-        raw: options.userInfoEndpoint ? profile : {},
+        profile,
+        tokens: readExternalTokens(raw, {
+          provider: id,
+          requestedAtMs,
+          scopeSeparator,
+        }),
       };
+    },
+    async refreshTokens(refreshToken: Secret): Promise<ExternalTokens | null> {
+      return await refreshExternalTokens({
+        provider: id,
+        displayName: options.displayName,
+        endpoint: options.tokenEndpoint,
+        fetch: fetchImpl,
+        refreshToken,
+        clientParams: clientParams(),
+        requestedAtMs: clock.now(),
+        scopeSeparator,
+      });
+    },
+    async revokeTokens(
+      tokens: Pick<ExternalTokens, "accessToken" | "refreshToken">,
+    ): Promise<boolean> {
+      if (options.revocationEndpoint === undefined) return false;
+      await revokeOAuth2Token({
+        provider: id,
+        displayName: options.displayName,
+        endpoint: options.revocationEndpoint,
+        fetch: fetchImpl,
+        tokens,
+        clientParams: clientParams(),
+      });
+      return true;
     },
   };
 }
-
-const RESERVED_AUTHORIZATION_PARAMS = [
-  "client_secret",
-  "code_verifier",
-  "access_token",
-  "code_challenge",
-  "code_challenge_method",
-  "nonce",
-] as const;
 
 function oauth2TokenErrorHint(error: string | undefined): string {
   if (error === "invalid_client" || error === "unauthorized_client") {

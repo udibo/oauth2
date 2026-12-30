@@ -474,6 +474,7 @@ function platformOnly(names: string, reason: string) {
   for (const name of names.split(/\s+/)) platform.set(name, reason);
 }
 platformOnly("IndexedDBRefreshTokenStorage IndexedDBRefreshTokenStorageOptions SessionStorageAuthRequestStorage SessionStorageAuthRequestStorageOptions", "Browser JavaScript");
+platformOnly("ExternalConnection ExternalConnectionProvider ExternalTokens", "Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949))");
 platformOnly("toArrayBuffer", "Ruby uses binary strings");
 platformOnly("OAuth2Types UncheckedServices ServedBy", "TypeScript generics");
 platformOnly("ExpressMiddleware ExpressNextFunction ExpressRequest ExpressResponse HonoResourceServerVariables OAUTH2_CONTEXT_KEY", "Framework-specific JS request plumbing");

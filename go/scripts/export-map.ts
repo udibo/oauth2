@@ -379,6 +379,9 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
+  if (["ExternalConnection", "ExternalConnectionProvider", "ExternalTokens"].includes(name)) {
+    return ["Pending", "[#1949](https://github.com/udibo/oauth2/issues/1949)"];
+  }
   return ["Pending", "Not mapped"];
 }
 

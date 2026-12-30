@@ -433,9 +433,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/external` | `isExternalAuthError` | Use instanceof Identity\ExternalAuthError. |
 | `@udibo/oauth2/identity/external` | `ExternalAuthorizationUrlInput` | `Identity\ExternalAuthorizationUrlInput` |
 | `@udibo/oauth2/identity/external` | `ExternalAuthTransient` | `Identity\ExternalAuthTransient` |
+| `@udibo/oauth2/identity/external` | `ExternalConnection` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
+| `@udibo/oauth2/identity/external` | `ExternalConnectionProvider` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
 | `@udibo/oauth2/identity/external` | `ExternalProfile` | `Identity\ExternalProfile` |
 | `@udibo/oauth2/identity/external` | `ExternalProfileInput` | `Identity\ExternalProfileInput` |
 | `@udibo/oauth2/identity/external` | `ExternalProvider` | `Identity\ExternalProviderInterface` |
+| `@udibo/oauth2/identity/external` | `ExternalTokens` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
 | `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | `Identity\StoredExternalAuthTransient::restore` |
 | `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | `Identity\StoredExternalAuthTransient` |
 | `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | `Identity\StoredExternalAuthTransient::fromTransient` |

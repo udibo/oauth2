@@ -433,9 +433,12 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/identity/external` | `isExternalAuthError` | Identity.ExternalAuthException |
 | `@udibo/oauth2/identity/external` | `ExternalAuthorizationUrlInput` | Identity.IExternalProvider.BuildAuthorizationUrlAsync |
 | `@udibo/oauth2/identity/external` | `ExternalAuthTransient` | Identity.ExternalAuthTransient |
+| `@udibo/oauth2/identity/external` | `ExternalConnection` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
+| `@udibo/oauth2/identity/external` | `ExternalConnectionProvider` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
 | `@udibo/oauth2/identity/external` | `ExternalProfile` | Identity.ExternalProfile |
 | `@udibo/oauth2/identity/external` | `ExternalProfileInput` | Identity.IExternalProvider.FetchProfileAsync |
 | `@udibo/oauth2/identity/external` | `ExternalProvider` | Identity.IExternalProvider |
+| `@udibo/oauth2/identity/external` | `ExternalTokens` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
 | `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | Identity.StoredExternalAuthTransient.Restore |
 | `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | Identity.StoredExternalAuthTransient |
 | `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | Identity.ExternalAuthTransient.ToStored |
