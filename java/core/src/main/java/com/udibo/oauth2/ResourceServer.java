@@ -118,18 +118,11 @@ public final class ResourceServer<TClient extends Client, TUser extends User> {
     if (authorization.size() > 1 || hasQueryParameter(request.uri(), "access_token")) {
       throw refusal(ErrorCode.Standard.INVALID_REQUEST, required);
     }
-    String credential = null;
-    boolean bound = false;
-    if (authorization.size() == 1) {
-      credential = match(BEARER_TOKEN, authorization.get(0));
-      if (credential == null && dpop != null) {
-        credential = match(DPOP_TOKEN, authorization.get(0));
-        bound = credential != null;
-      }
-    }
-    if (credential == null) {
-      credential = formToken(request);
-    }
+    String credential = accessToken(request);
+    boolean bound =
+        dpop != null
+            && authorization.size() == 1
+            && match(DPOP_TOKEN, authorization.get(0)) != null;
     if (credential == null) {
       throw refusal(ErrorCode.Standard.ACCESS_DENIED, required);
     }
