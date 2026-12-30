@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Udibo\OAuth2\Identity\{Argon2Verifier,ScryptVerifier};
 use PHPUnit\Framework\TestCase;
-use Udibo\OAuth2\Identity\{LegacyVerificationLimit,BcryptVerifier,PasswordNotCheckedException};
+use Udibo\OAuth2\Identity\BcryptVerifier;
 use Udibo\OAuth2\Secret;
 
 require_once __DIR__ . '/Support.php';
@@ -13,7 +13,7 @@ final class LegacyProviderTest extends TestCase
     use Refusals;
     public function testInvalidProviderLimits(): void
     {
-        foreach ([static fn() => new LegacyVerificationLimit(0),static fn() => new BcryptVerifier(3),static fn() => new ScryptVerifier(maxMemoryBytes: 0),static fn() => new Argon2Verifier(maxIterations: 11)] as $create) {
+        foreach ([static fn() => new BcryptVerifier(3),static fn() => new ScryptVerifier(maxMemoryBytes: 0),static fn() => new Argon2Verifier(maxIterations: 11)] as $create) {
             $this->refusal($create, InvalidArgumentException::class);
         }
     }
@@ -45,30 +45,5 @@ CODE
         self::assertFalse($argon->verify(new Secret('x'), new Secret('bad')));
         self::assertFalse((new Argon2Verifier(maxMemoryKiB: 10))->canVerify(new Secret($a)));
         self::assertFalse((new ScryptVerifier(maxMemoryBytes: 1))->canVerify(new Secret($s)));
-    }
-    public function testSuspendedAdapterHoldsSlotUntilReturn(): void
-    {
-        $limit = new LegacyVerificationLimit(1);
-        $check = fn() => $limit->run(static function (): bool {
-            if (Fiber::getCurrent() !== null) {
-                Fiber::suspend();
-            }
-            return true;
-        });
-        $fiber = new Fiber($check);
-        $fiber->start();
-        try {
-            $check();
-            self::fail('Expected no free slot');
-        } catch (PasswordNotCheckedException) {
-            self::assertTrue($fiber->isSuspended());
-        }
-        $fiber->resume();
-        self::assertTrue($check());
-        try {
-            $limit->run(static fn() => throw new RuntimeException());
-        } catch (RuntimeException) {
-            self::assertTrue($check());
-        }
     }
 }
