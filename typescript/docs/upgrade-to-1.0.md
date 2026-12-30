@@ -107,9 +107,9 @@ earlier, start with the [cross-language standard upgrade](upgrade-to-the-standar
 | 0.136.0 | [Use S256 for all public clients](../../docs/upgrades/authorization-code.md). The exception requires an authenticated confidential OpenID Connect client and a verified nonce. |
 | 0.137.0 | PBKDF2 remains the default. To adopt Argon2id on Node 24.7 or later, preserve `params.settings`. Deploy [mixed readers](guides/add-login.md#password-hashing) everywhere, including the rollback build, before switching writes. |
 | 0.137.1 | Mixed readers use a fixed PBKDF2 budget. Set `iterations` to cover the largest stored count. The default is 600,000 and the maximum is 10,000,000. Keep that budget through rollback. |
-| 0.138.0 | [Match the issuer and token type your provider sends](../upgrades/client-response-checks.md) if a client uses fixed `endpoints`. |
+| 0.138.0 | [Match the issuer and token type your provider sends](../upgrades/client-response-checks.md). Every client refuses a token response whose `token_type` is neither `Bearer` nor `DPoP`. A client with fixed `endpoints` also refuses a callback `iss` that differs from `expectedIssuer`. |
 | 0.138.0 | [Keep server error text private](../upgrades/server-error-text.md). Pass a sentence meant for the client as `detail`. |
-| 0.138.1 | An imported PBKDF2 hash with unusable parameters now declines the sign-in instead of throwing. |
+| 0.138.1 | `pbkdf2Verifier` declines an imported hash whose digest name it does not recognize. A few names made a direct `verify` call throw. `IdentityService` sign-in already declined them. |
 | 0.139.0 | [Tell an empty scope from an absent one](../upgrades/empty-scope.md) where your code reads a missing scope as "no permissions". |
 | 0.139.0 | [Construct encrypted cookie storage directly](../upgrades/encrypted-cookie-storage.md). |
 
