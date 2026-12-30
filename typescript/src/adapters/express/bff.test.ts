@@ -12,7 +12,7 @@ import {
 import {
   type AuthRequestStorageFactory,
   ExpressBff,
-  encryptedCookieAuthRequestStorage,
+  EncryptedCookieAuthRequestStorage,
   MemoryAuthRequestStorageFactory,
   MemorySessionStore,
   type ExpressBffOptions,
@@ -77,7 +77,7 @@ describe.each(EXPRESS_VERSIONS)("ExpressBff on %s", (_, express) => {
       secret: "a secret shared across the adapters",
       keyContext: "https://app.example",
     };
-    const storage = encryptedCookieAuthRequestStorage(config);
+    const storage = new EncryptedCookieAuthRequestStorage(config);
     const factory = vi.spyOn(storage, "forRequest");
     const bff = new ExpressBff({
       ...options(),

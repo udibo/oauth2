@@ -569,7 +569,6 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | `Bff\AuthRequestStorageFactoryInterface` |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | `Bff\EncryptedCookieAuthRequestStorage` |
-| `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Bff\BffProxy::DEFAULT_FORWARD_HEADERS` |
@@ -607,7 +606,6 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/log` | `requestLogger` | `RequestLogger` |
 | `@udibo/oauth2/express/bff` | `AuthRequestStorageFactory` | `Bff\AuthRequestStorageFactoryInterface` |
 | `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorage` | `Bff\EncryptedCookieAuthRequestStorage` |
-| `@udibo/oauth2/express/bff` | `encryptedCookieAuthRequestStorage` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/express/bff` | `MemoryAuthRequestStorageFactory` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | `Resource\ResourceServer` |
 | `@udibo/oauth2/express/bff` | `ExpressBffOptions` | `Bff\Bff::__construct` |

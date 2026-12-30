@@ -569,7 +569,6 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | BffCookieOptions |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | IAuthRequestStorage |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage |
-| `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage.ForRequest |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | EncryptedCookieAuthRequestStorage |
 | `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | MemoryAuthRequestStorage |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | BffProxyOptions.ForwardHeaders |
@@ -607,7 +606,6 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/hono/log` | `requestLogger` | AspNetCore.RequestLogging.UseUdiboOAuth2RequestLogging |
 | `@udibo/oauth2/express/bff` | `AuthRequestStorageFactory` | IAuthRequestStorage |
 | `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage |
-| `@udibo/oauth2/express/bff` | `encryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage.ForRequest |
 | `@udibo/oauth2/express/bff` | `MemoryAuthRequestStorageFactory` | MemoryAuthRequestStorage |
 | `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | Bff.ProtectAsync |
 | `@udibo/oauth2/express/bff` | `ExpressBffOptions` | BffOptions |

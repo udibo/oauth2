@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 887 public TypeScript exports, grouped by import path: 766 available in Python, 18 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 885 public TypeScript exports, grouped by import path: 766 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -633,7 +633,6 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `AuthRequestCookieOptions` | `udibo.oauth2.bff.CookieOptions` | Available |
 | `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
 | `EncryptedCookieAuthRequestStorage` | `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
-| `encryptedCookieAuthRequestStorage` | Construct EncryptedCookieAuthRequestStorage(...) directly. | Not ported |
 | `EncryptedCookieAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
 | `MemoryAuthRequestStorageFactory` | `udibo.oauth2.bff.MemoryAuthRequestStorageFactory` | Available |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo.oauth2.bff.DEFAULT_PROXY_FORWARD_HEADERS` (a tuple) | Available |
@@ -691,7 +690,6 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | --- | --- | --- |
 | `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
 | `EncryptedCookieAuthRequestStorage` | `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
-| `encryptedCookieAuthRequestStorage` | Construct EncryptedCookieAuthRequestStorage(...) directly. | Not ported |
 | `MemoryAuthRequestStorageFactory` | `udibo.oauth2.bff.MemoryAuthRequestStorageFactory` | Available |
 | `ExpressBffResourceServer` | `udibo.oauth2.server.ResourceServer` (the `resource_server` keyword of `udibo.oauth2.bff.Bff`; an own issuer passes `AuthorizationServer.resource_server`) | Available |
 | `ExpressBffOptions` | keyword arguments of `udibo.oauth2.bff.Bff` | Available |

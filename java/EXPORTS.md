@@ -1,6 +1,6 @@
 # TypeScript to Java export map
 
-This inventory covers 887 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
+This inventory covers 885 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
 
 Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -633,7 +633,6 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
 | `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
 | `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |
-| `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
 | `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock) | Available |
 | `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | bff.BffProxy.DEFAULT_FORWARD_HEADERS | Available |
@@ -691,7 +690,6 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | --- | --- | --- |
 | `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
 | `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |
-| `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
 | `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
 | `ExpressBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond); servlet.BffProtectFilter applies it in front of routes | Available |
 | `ExpressBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |

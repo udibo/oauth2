@@ -128,26 +128,6 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
 }
 
 /**
- * Convenience factory for {@link EncryptedCookieAuthRequestStorage} — the same
- * as `new EncryptedCookieAuthRequestStorage(options)`, for call sites that
- * prefer a function to a constructor.
- *
- * @example
- * ```ts
- * import { encryptedCookieAuthRequestStorage } from "@udibo/oauth2/hono/bff";
- *
- * const authRequestStorage = encryptedCookieAuthRequestStorage({
- *   secret: process.env.AUTH_REQUEST_SECRET!,
- * });
- * ```
- */
-export function encryptedCookieAuthRequestStorage(
-  options: EncryptedCookieAuthRequestStorageOptions,
-): EncryptedCookieAuthRequestStorage {
-  return new EncryptedCookieAuthRequestStorage(options);
-}
-
-/**
  * In-process {@link AuthRequestStorageFactory}: every request shares one
  * {@link MemoryAuthRequestStorage}, so a sign-in completes only on the process
  * that started it.

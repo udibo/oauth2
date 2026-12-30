@@ -1467,9 +1467,6 @@
       "name": "EncryptedCookieAuthRequestStorageBuilder",
       "note": "`EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use."
     },
-    "adapters/hono/bff/auth-request-store.ts#encryptedCookieAuthRequestStorage": {
-      "skip": "`EncryptedCookieAuthRequestStorage::builder(secret).build()`."
-    },
     "adapters/hono/identity.ts#HonoIdentityPaths": {
       "name": "IdentityPaths"
     },

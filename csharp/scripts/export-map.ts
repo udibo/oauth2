@@ -304,7 +304,6 @@ mapped.set("HonoBffBackchannelOptions", "BffBackchannelOptions");
 mapped.set("HonoBff","Bff");
 for (const type of ["HonoBffOptions","HonoBffCsrfOptions"]) mapped.set(type,"BffOptions");
 for (const type of ["AuthRequestCookieOptions","HonoBffCookieOptions"]) mapped.set(type,"BffCookieOptions");
-members.set("encryptedCookieAuthRequestStorage","EncryptedCookieAuthRequestStorage.ForRequest");
 for(const type of ["SessionData","StoredSessionData","EncryptedCookieSessionStore"]) mapped.set(type,type);
 for(const type of ["SessionStore","BoundedSessionStore"]) mapped.set(type,"I"+type);
 members.set("storedSessionData","SessionData.ToStored");

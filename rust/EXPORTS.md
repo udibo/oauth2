@@ -633,7 +633,6 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `AuthRequestCookieOptions` | `udibo_oauth2::bff::CookieOptions` | bff | One struct for every BFF cookie; `same_site` is the `SameSite` enum. |
 | `AuthRequestStorageFactory` | `udibo_oauth2::bff::AuthRequestStorageFactory` | bff |  |
 | `EncryptedCookieAuthRequestStorage` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorage` | bff |  |
-| `encryptedCookieAuthRequestStorage` |  |  | Not ported: `EncryptedCookieAuthRequestStorage::builder(secret).build()`. |
 | `EncryptedCookieAuthRequestStorageOptions` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorageBuilder` | bff | `EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use. |
 | `MemoryAuthRequestStorageFactory` | `udibo_oauth2::bff::MemoryAuthRequestStorageFactory` | bff |  |
 | `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo_oauth2::bff::DEFAULT_PROXY_FORWARD_HEADERS` | bff |  |
@@ -691,7 +690,6 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | --- | --- | --- | --- |
 | `AuthRequestStorageFactory` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `EncryptedCookieAuthRequestStorage` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `encryptedCookieAuthRequestStorage` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `MemoryAuthRequestStorageFactory` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressBffResourceServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressBffOptions` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |

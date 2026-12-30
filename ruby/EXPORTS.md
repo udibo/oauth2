@@ -569,7 +569,6 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests#call` (Per-request factory for browser-bound pending sign-ins) |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
-| `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests.new` (Bounded per BFF and browser) |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Udibo::OAuth2::Bff::DEFAULT_PROXY_FORWARD_HEADERS` (Default inbound header allowlist) |
@@ -607,7 +606,6 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/hono/log` | `requestLogger` | `Udibo::OAuth2::Rack::RequestLogger.new` (Rack middleware with Logger interface) |
 | `@udibo/oauth2/express/bff` | `AuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests#call` (Per-request factory for browser-bound pending sign-ins) |
 | `@udibo/oauth2/express/bff` | `EncryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
-| `@udibo/oauth2/express/bff` | `encryptedCookieAuthRequestStorage` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/express/bff` | `MemoryAuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests.new` (Bounded per BFF and browser) |
 | `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | `Udibo::OAuth2::Bff#protect` (Local ResourceServer or AuthorizationServer) |
 | `@udibo/oauth2/express/bff` | `ExpressBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |

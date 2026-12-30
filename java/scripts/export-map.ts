@@ -63,7 +63,6 @@ const implemented: Record<string, string> = {
   AuthRequestStorageFactory: "bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory())",
   MemoryAuthRequestStorageFactory: "bff.AuthRequestStorageFactory.memory()",
   EncryptedCookieAuthRequestStorage: "bff.EncryptedCookieAuthRequestStorage (builder(secret)...build())",
-  encryptedCookieAuthRequestStorage: "bff.EncryptedCookieAuthRequestStorage.builder(secret)",
   EncryptedCookieAuthRequestStorageOptions: "bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock)",
   AuthRequestCookieOptions: "bff.CookieOptions (record: name, path, secure, sameSite, domain)",
   HonoBff: "bff.Bff (framework-neutral handle* methods over oauth2.http; servlet.BffServlet, servlet.BffProxyServlet and servlet.BffProtectFilter serve it)",
