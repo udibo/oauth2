@@ -490,8 +490,8 @@ before updating dependencies or deploying new workers.
   to survive a full-page sign-in redirect.
 - [Vue 3 server rendering](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/vue.md): render two sessions in
   parallel and check that a 401 shows a signed-out page.
-- [Next.js App Router](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser) covers Node route
-  handlers, Edge Middleware, sign-in, refresh and a protected API.
+- [Next.js App Router](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser) reads who is
+  signed in from Server Components and Server Actions, and calls a protected API.
 - [React integration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md) covers session state, rendering guards and
   app-owned forms. [Run the React login example in JavaScript or TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md#run-a-react-login-example-in-javascript).
 - [Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md): route fixtures, persistent store
@@ -7833,6 +7833,9 @@ which page to render.
 
 # Sign in and protect an API with the Next.js App Router
 
+Read who is signed in from a [Server Component or a Server
+Action](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser), and keep every token on the server.
+
 For OpenID Connect (OIDC) login, put the session, login and callback
 endpoints in
 `app/auth/[...path]/route.js` for JavaScript or `route.ts` for TypeScript.
@@ -7847,8 +7850,9 @@ because the BFF owns multiple paths under `/auth`. The prefix in
 in `app/api/auth/` or stripping `/auth` before forwarding changes which
 requests reach the handlers.
 
-[Run the full app in a browser](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser) or use the
-quick in-memory check below to debug route mounting.
+[Run the full app in a browser](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser) for a sign-in
+that Server Components, a Server Action and a protected API all use. The quick
+in-memory check below debugs only the route mounting.
 
 ## Check the two routes locally
 
@@ -8076,13 +8080,13 @@ In terminal two start the API.
 node api/index.mjs
 ```
 
-Save as `app/handlers.js`. Use the same Node handler for the page, the
-auth routes and the protected API route. Each route checks access on the
-server even if a request bypasses middleware.
+Save as `app/bff.js`. Every route, page and action below imports this file.
+Next.js can load it more than once in one process, so keep sessions in the
+cookie, as here, or in a shared store such as a database. With
+`MemorySessionStore`, a page would not find a sign-in that a route just stored.
 
 ```js
 import process from "node:process";
-import { Hono } from "hono";
 import { DirectClient } from "@udibo/oauth2/client";
 import {
   EncryptedCookieAuthRequestStorage,
@@ -8100,30 +8104,24 @@ const client = new DirectClient({
 });
 const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
 const cookie = { secure: false, name: "orders_session" }; // Loopback HTTP only
-const bff = new HonoBff({
+export const bff = new HonoBff({
   client,
   scope: "openid profile orders:read",
   cookie,
   sessionStore: new EncryptedCookieSessionStore(keys),
   authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
 });
+```
+
+Save as `app/handlers.js`. It serves the auth routes and passes browser
+requests on to the API with the user's access token.
+
+```jsx
+import { Hono } from "hono";
+import { bff } from "./bff";
+
 const app = new Hono();
 app.route("/auth", bff.routes());
-app.get("/", (c) =>
-  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
-);
-app.get("/account", async (c) => {
-  c.header("Cache-Control", "no-store");
-  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
-  return c.html(`<button>Orders</button><pre></pre>
-    <a href="/auth/logout?return_to=/">Sign out</a>
-    <script>
-      document.querySelector("button").onclick = async () => {
-        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
-        document.querySelector("pre").textContent = await response.text();
-      };
-    </script>`);
-});
 app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
 /** @param {Request} request */
 export function GET(request) {
@@ -8132,12 +8130,122 @@ export function GET(request) {
 export const POST = GET;
 ```
 
-In terminal three create the route files and start the production build.
+Save as `app/session.js`. It tells a Server Component or a Server Action who
+is signed in. `readSession` takes a Hono context, so a one-route Hono app
+turns the request's cookies into one. React's `cache` reads the session once
+per request, however many components ask.
+
+```jsx
+import "server-only";
+import { Hono } from "hono";
+import { headers } from "next/headers";
+import { cache } from "react";
+import { bff } from "./bff";
+
+const reader = new Hono().get("/", async (c) => c.json(await bff.readSession(c)));
+
+export const getSession = cache(async () => {
+  const cookie = (await headers()).get("cookie") ?? "";
+  const response = await reader.request("/", { headers: { cookie } });
+  return response.json();
+});
+```
+
+Save as `app/layout.js`.
+
+```jsx
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+Save as `app/page.js`.
+
+```jsx
+import { getSession } from "./session";
+
+export default async function Home() {
+  const { isAuthenticated } = await getSession();
+  return isAuthenticated ? (
+    <a href="/account">Account</a>
+  ) : (
+    <a href="/auth/login?return_to=/account">Sign in</a>
+  );
+}
+```
+
+Save as `app/account/page.js`. The server sends a signed-out visitor away
+before it renders anything.
+
+```jsx
+import { redirect } from "next/navigation";
+import { getSession } from "../session";
+import { Controls } from "./controls";
+
+export default async function Account() {
+  const { isAuthenticated, user } = await getSession();
+  if (!isAuthenticated) redirect("/");
+  return (
+    <main>
+      <h1>{user.name}</h1>
+      <Controls />
+      <a href="/auth/logout?return_to=/">Sign out</a>
+    </main>
+  );
+}
+```
+
+Save as `app/account/actions.js`. A Server Action is a public endpoint that
+anyone can call without opening the page, so it checks the session itself.
+
+```jsx
+"use server";
+import { redirect } from "next/navigation";
+import { getSession } from "../session";
+
+export async function saveNote(_previous, form) {
+  const { isAuthenticated, user } = await getSession();
+  if (!isAuthenticated) redirect("/");
+  return `Saved for ${user.sub}: ${String(form.get("note")).slice(0, 100)}`;
+}
+```
+
+Save as `app/account/controls.js`. This Client Component never sees a token.
+
+```jsx
+"use client";
+import { useActionState, useState } from "react";
+import { saveNote } from "./actions";
+
+export function Controls() {
+  const [orders, setOrders] = useState("");
+  const [saved, save] = useActionState(saveNote, "");
+  async function load() {
+    const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
+    setOrders(await response.text());
+  }
+  return (
+    <>
+      <button onClick={load}>Orders</button>
+      <pre>{orders}</pre>
+      <form action={save}>
+        <input name="note" aria-label="Note" />
+        <button>Save</button>
+      </form>
+      <p role="status">{saved}</p>
+    </>
+  );
+}
+```
+
+In terminal three create the two route files and start the production build.
 
 ```sh
 echo 'export { GET, POST } from "../../handlers";' > 'app/auth/[...path]/route.js'
-echo 'export { GET } from "./handlers";' > app/route.js
-echo 'export { GET } from "../handlers";' > app/account/route.js
 echo 'export { GET } from "../../handlers";' > app/api/orders/route.js
 npx --no-install next build --webpack && npx --no-install next start -H 127.0.0.1 -p 3100
 ```
@@ -8146,8 +8254,35 @@ Visit <http://127.0.0.1:3100/>. Select **Sign in**, enter
 `alice@example.com` and `password`, then wait 16 seconds on `/account`.
 Select **Orders**. The BFF refreshes the token before proxying the
 request to port 3200. Expect `{"client":"web-app","user":"user-alice"}`.
+Enter a note and select **Save**. Expect `Saved for user-alice:` and your note.
 Select **Sign out**. Revisiting `/account` returns you to the start and
 the orders route with the same CSRF header returns 401.
+
+### What a Server Component can and can't do
+
+- **Read who is signed in, never refresh.** A Server Component can't set a
+  cookie while it renders. `getSession` reads the session and leaves the
+  tokens alone, so it is safe there.
+- **Know how long that answer lasts.** `getSession` asks your session store,
+  not the identity provider. A person disabled there stays signed in to pages
+  that call no API until the session ends, which is 14 days by default. To shorten
+  it, set `maxAgeMs` on the session store and `sessionMaxAgeMs` on the BFF to
+  the same value.
+- **Call another API through a Route Handler.** `bff.proxy` can store a
+  refreshed token in the response. With sessions sealed in the cookie, as
+  here, a refresh started by a Server Component would lose the new token, and
+  the next request would send a spent one.
+- **Read your own database directly.** Take the user from `getSession`, filter
+  every query by `user.sub`, and never take the user from a parameter.
+- **Check in the page or action, not in a layout.** Next.js keeps a layout
+  while a visitor moves between its pages, so a check there does not run again.
+- **Link to sign-in and sign-out with `<a>`.** `next/link` can fetch a page
+  before anyone selects it, which would start a sign-in or sign the visitor out.
+
+In TypeScript, name the files `.ts` or `.tsx`, annotate the parameters of
+`GET`, `RootLayout` and `saveNote`, and have `getSession` return
+`Promise<SessionState>` from `@udibo/oauth2/client`. The compiler then makes
+you handle a missing `user`.
 
 ### Add Edge Middleware
 
@@ -8691,7 +8826,8 @@ refresh tokens in the BFF.
 
 The [React Router template](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md#check-a-protected-loader)
 reads the session before a loader can return a protected page.
-A [Next.js Route Handler](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md) can serve the same BFF endpoints.
+In Next.js, a [Server Component reads the session](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser)
+from the same BFF.
 Send personalized HTML with `Cache-Control: private, no-store`.
 
 ## Forms for an app that hosts its own login

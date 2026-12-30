@@ -20,23 +20,19 @@ const markdown = await readFile(
 const section = next
   ? markdown.split("## Run the full app in a browser\n")[1]
   : markdown;
-const blocks = [...section.matchAll(/^```(\w+)\n([\s\S]*?)\n```$/gm)];
-assert.deepEqual(
-  blocks.map((b) => b[1]),
-  [
-    "sh",
-    "json",
-    "sh",
-    "js",
-    "sh",
-    ...(workers ? [] : ["js"]),
-    "sh",
-    ...(next ? ["sh"] : []),
-  ],
+const block = "^```\\w+\\n([\\s\\S]*?)\\n```$";
+const saved = [
+  ...section.matchAll(new RegExp("^Save as `(.+?)`[^]*?" + block, "gm")),
+].map(([, name, source]) => [name, source]);
+const commands = [...section.matchAll(/^```sh\n([\s\S]*?)\n```$/gm)];
+// Every block is either a saved file or a command, so none goes untested.
+assert.equal(
+  [...section.matchAll(new RegExp(block, "gm"))].length,
+  saved.length + commands.length,
 );
-const [setup, config, idp, api, serveApi, ...rest] = blocks.map((b) => b[2]);
-const app = workers ? undefined : rest.shift();
-const [serveApp, serveEdge] = rest;
+assert.equal(commands.length, next ? 5 : 4);
+const [setup, idp, serveApi, serveApp, serveEdge] = commands.map((b) => b[1]);
+const config = saved.find(([name]) => name === "idp.json")[1];
 if (workers) {
   assert(setup.split(/\s+/).includes("wrangler@" + versions.wrangler));
 }
@@ -68,14 +64,7 @@ await project(async (cwd, start) => {
     ),
   );
   console.log("Testing", guide, manifest.name, manifest.version);
-  for (const [name, source] of [
-    ["idp.json", config],
-    ["api/index.mjs", api],
-    ...(app ? [[next ? "app/handlers.js" : "app/index.mjs", app]] : []),
-  ]) {
-    assert(markdown.includes("Save as `" + name + "`"));
-    await writeFile(join(cwd, name), source);
-  }
+  for (const [name, source] of saved) await writeFile(join(cwd, name), source);
   if (workers) {
     for (const file of ["index.mjs", "sessions.mjs", "wrangler.json"]) {
       assert(markdown.includes("examples/cloudflare-workers/" + file));
@@ -147,6 +136,17 @@ await project(async (cwd, start) => {
     });
     assert.deepEqual(statuses, [200, 200]);
   }
+  if (next) {
+    assert.equal(await page.locator("h1").textContent(), "Alice Example");
+    await page.getByLabel("Note").fill("tea");
+    const posted = page.waitForRequest(
+      (request) => request.method() === "POST",
+    );
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved for user-alice: tea").waitFor();
+    // With the middleware, a signed-out visitor never reaches the action.
+    if (!edge) await callSignedOut(await posted);
+  }
   const orders = page.waitForResponse(base + "3100/api/orders");
   await page.getByText("Orders").click();
   const response = await orders;
@@ -174,6 +174,19 @@ await project(async (cwd, start) => {
   for (const server of servers) server.running();
   console.log("PASS", guide, edge ? "edge" : "");
 });
+
+async function callSignedOut(action) {
+  const headers = { ...action.headers(), origin: new URL(action.url()).origin };
+  delete headers.cookie;
+  const response = await fetch(action.url(), {
+    method: "POST",
+    headers,
+    body: action.postDataBuffer(),
+    redirect: "manual",
+  });
+  assert.match(response.headers.get("x-action-redirect") ?? "", /^\/;/);
+  assert(!(await response.text()).includes("Saved for"));
+}
 
 async function testObjects(cwd, start) {
   const dir = join(cwd, "contract");
