@@ -221,7 +221,7 @@ public final class SocketHttpTransport implements HttpTransport {
     return List.copyOf(addresses);
   }
 
-  private static Socket connect(List<InetAddress> addresses, int port, long deadline)
+  static Socket connect(List<InetAddress> addresses, int port, long deadline)
       throws HttpTransportException, InterruptedException {
     IOException last = null;
     for (InetAddress address : addresses) {
@@ -232,6 +232,7 @@ public final class SocketHttpTransport implements HttpTransport {
       }
       Socket socket = new Socket();
       try {
+        socket.setTcpNoDelay(true);
         socket.connect(new InetSocketAddress(address, port), remaining);
         return socket;
       } catch (IOException e) {
