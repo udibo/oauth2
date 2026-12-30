@@ -35,7 +35,6 @@ export {
   type AuthRequestCookieOptions,
   type AuthRequestStorageFactory,
   EncryptedCookieAuthRequestStorage,
-  encryptedCookieAuthRequestStorage,
   type EncryptedCookieAuthRequestStorageOptions,
   MemoryAuthRequestStorageFactory,
 } from "./auth-request-store.ts";

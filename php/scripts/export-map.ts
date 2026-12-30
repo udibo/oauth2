@@ -267,7 +267,7 @@ const mapping = new Map(Object.entries({
   EncryptedCookieSessionStore: "Bff\\EncryptedCookieSessionStore", EncryptedCookieSessionStoreOptions: "Bff\\EncryptedCookieSessionStore::__construct",
   SessionCookieTooLargeError: "Bff\\SessionCookieTooLarge", AuthRequestCookieOptions: "Bff\\EncryptedCookieAuthRequestStorage::__construct",
   AuthRequestStorageFactory: "Bff\\AuthRequestStorageFactoryInterface", MemoryAuthRequestStorageFactory: "Bff\\EncryptedCookieAuthRequestStorage::__construct",
-  EncryptedCookieAuthRequestStorage: "Bff\\EncryptedCookieAuthRequestStorage", encryptedCookieAuthRequestStorage: "Bff\\EncryptedCookieAuthRequestStorage::__construct",
+  EncryptedCookieAuthRequestStorage: "Bff\\EncryptedCookieAuthRequestStorage",
   EncryptedCookieAuthRequestStorageOptions: "Bff\\EncryptedCookieAuthRequestStorage::__construct",
   MemorySessionStore: "Bff\\MemorySessionStore", MemorySessionStoreOptions: "Bff\\MemorySessionStore::__construct",
   BoundedSessionStore: "Bff\\BoundedSessionStoreInterface", SessionStore: "Bff\\SessionStoreInterface",

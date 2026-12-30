@@ -98,13 +98,6 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
   }
 }
 
-/** Create encrypted cookie storage for pending sign-ins. */
-export function encryptedCookieAuthRequestStorage(
-  options: EncryptedCookieAuthRequestStorageOptions,
-): EncryptedCookieAuthRequestStorage {
-  return new EncryptedCookieAuthRequestStorage(options);
-}
-
 /** In-process pending sign-ins. Use only when callbacks reach the same instance. */
 export class MemoryAuthRequestStorageFactory implements AuthRequestStorageFactory {
   readonly #storage: MemoryAuthRequestStorage;

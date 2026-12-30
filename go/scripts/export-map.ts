@@ -56,7 +56,7 @@ const implemented: Record<string, string> = {
   sessionStoreMaxAgeMs: "bff.SessionStoreMaxAge", MemorySessionStoreOptions: "clock and maximum age passed to bff.NewMemorySessionStore",
   RefreshLease: "bff.SessionLease", RefreshLockStore: "bff.SessionStore.WithRefreshLock", EncryptedCookieSessionStoreOptions: "bff.EncryptedCookieOptions and Options.SessionCookieMaxAge",
 
-  encryptedCookieAuthRequestStorage: "bff.Options.EncryptedCookies", MemoryAuthRequestStorageFactory: "bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage",
+  MemoryAuthRequestStorageFactory: "bff.Options.AuthRequests with oauth2.NewMemoryAuthRequestStorage",
   DEFAULT_MAX_RETURN_TO_LENGTH: "bff.DefaultMaxReturnToLength", SafeReturnToOptions: "bff.ReturnToOptions",
   safeReturnTo: "bff.SafeReturnTo", LoginContinuationOptions: "bff.LoginContinuationOptions", loginContinuation: "bff.LoginContinuation",
   AuthorizationServerEndpoints: "endpoint fields of DirectClientOptions",

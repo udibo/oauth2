@@ -26,7 +26,6 @@ import { DirectClient } from "../../../client/mod.ts";
 
 import {
   EncryptedCookieAuthRequestStorage,
-  encryptedCookieAuthRequestStorage,
   type EncryptedCookieAuthRequestStorageOptions,
   MemoryAuthRequestStorageFactory,
 } from "./auth-request-store.ts";
@@ -143,13 +142,6 @@ async function readBack(
   const stored: StoredAuthRequestRecord | null = await response.json();
   return stored ? restoreAuthRequestRecord(stored) : null;
 }
-
-describe("encryptedCookieAuthRequestStorage", () => {
-  it("builds the same storage as the class constructor", () => {
-    const storage = encryptedCookieAuthRequestStorage({ secret: SECRET });
-    assert(storage instanceof EncryptedCookieAuthRequestStorage);
-  });
-});
 
 describe("EncryptedCookieAuthRequestStorage", () => {
   const app = storageApp({ secret: SECRET, cookie: { secure: false } });

@@ -286,7 +286,7 @@ describe("HonoBffPaths", "Bff#paths", "Full local paths mounted directly by Rack
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
 describe("EncryptedCookieSessionStore EncryptedCookieSessionStoreOptions", "BrowserCookies#create", "Stateless session cookies");
-describe("EncryptedCookieAuthRequestStorage encryptedCookieAuthRequestStorage EncryptedCookieAuthRequestStorageOptions AuthRequestCookieOptions", "BrowserCookies#seal_pending", "Pending requests use a separate derived key");
+describe("EncryptedCookieAuthRequestStorage EncryptedCookieAuthRequestStorageOptions AuthRequestCookieOptions", "BrowserCookies#seal_pending", "Pending requests use a separate derived key");
 describe("SessionCookieTooLargeError", "SessionCookieTooLargeError", "Browser storage limit");
 describe("sessionStoreMaxAgeMs", "BrowserCookies#max_age", "Lifetime in seconds on both stores");
 describe("DEFAULT_SESSION_MAX_AGE_MS", "DEFAULT_SESSION_MAX_AGE_MS", "Default browser session lifetime");

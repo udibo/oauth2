@@ -713,7 +713,6 @@ const notPorted: Record<string, string> = {
   IdentityErrorStatus: "identity_error_status returns an int; Python has no literal type for the six statuses.",
   isIdentityError: "Use isinstance(error, IdentityError).",
   isExternalAuthError: "Use isinstance(error, ExternalAuthError).",
-  encryptedCookieAuthRequestStorage: "Construct EncryptedCookieAuthRequestStorage(...) directly.",
   ResourceServerConstructor: "Call the Python class `udibo.oauth2.server.ResourceServer[ClientT, UserT]` directly.",
   OAuth2ErrorClass: "Python names an error class as type[OAuth2Error].",
   OAuth2Types:
