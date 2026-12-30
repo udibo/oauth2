@@ -33,8 +33,18 @@ export interface TokenExchangeInput {
   displayName: string;
   /** The provider's token endpoint. */
   endpoint: string;
-  /** The form body to POST; client authentication must already be in it. */
+  /**
+   * The form body to POST. Client authentication must already be in it, unless
+   * `authorization` carries it.
+   */
   body: URLSearchParams;
+  /** The `Authorization` header, for a client that authenticates with one. */
+  authorization?: string;
+  /**
+   * Called with the OAuth2 error code the provider reported and the response's
+   * status, before the error is thrown.
+   */
+  onReportedError?: (code: string, status: number) => void;
   /**
    * The token-response field the connector cannot proceed without — usually
    * `"access_token"`, or `"id_token"` for a connector that only reads claims.
@@ -63,7 +73,7 @@ export interface TokenExchangeResult {
 }
 
 /**
- * Posts the authorization code and returns a token response known to be a JSON
+ * Posts an authorization code or refresh token and returns a token response known to be a JSON
  * object carrying `requiredField`. Every failure throws
  * {@link ExternalAuthError} `provider_error`; a redirect is refused rather than
  * followed, so the client credentials are never replayed to another host.
@@ -82,6 +92,9 @@ export async function runTokenExchange(
       headers: {
         Accept: "application/json",
         "Content-Type": "application/x-www-form-urlencoded",
+        ...(input.authorization === undefined
+          ? {}
+          : { Authorization: input.authorization }),
       },
       body: input.body,
       redirect: "manual",
@@ -118,6 +131,7 @@ export async function runTokenExchange(
   if (!res.ok) {
     const reported = reportedOAuth2Error(safeParse(body.text));
     if (reported) {
+      input.onReportedError?.(reported.code, res.status);
       throw fail(
         `token endpoint responded with HTTP ${res.status}: ` +
           `"${reported.code}"${reported.description}${reported.uri}. ` +
@@ -165,6 +179,7 @@ export async function runTokenExchange(
   }
 
   const reported = reportedOAuth2Error(parsed);
+  if (reported) input.onReportedError?.(reported.code, res.status);
   const value = parsed[requiredField];
   if (reported || typeof value !== "string" || value.length === 0) {
     const code = reported?.code ?? `missing ${requiredField}`;

@@ -9,7 +9,7 @@ import type { DiscoveryCache } from "../../client/discovery-cache.ts";
 import type { Clock } from "../../utils/clock.ts";
 import type { AzpPolicy } from "./_shared.ts";
 import { oidcProvider } from "./oidc.ts";
-import type { ExternalProvider } from "./provider.ts";
+import type { ExternalConnectionProvider } from "./provider.ts";
 
 /** Options for {@link googleProvider}. */
 export interface GoogleProviderOptions {
@@ -19,6 +19,13 @@ export interface GoogleProviderOptions {
   clientSecret: SecretInput;
   /** Scopes requested by default. Defaults to `["openid", "email", "profile"]`. */
   scopes?: string[];
+  /**
+   * `"offline"` asks Google for a refresh token, for calling its API after the
+   * access token expires. Google sends one only the first time a person agrees,
+   * so start with `prompt: "consent"` when connecting an account. Leave it out
+   * for sign-in, which needs no refresh token.
+   */
+  accessType?: "online" | "offline";
   /**
    * How the id_token's `azp` claim is checked. Defaults to `"conditional"`.
    * Google's cross-client identity is the case for `"ignore"`: a token minted
@@ -71,7 +78,7 @@ export interface GoogleProviderOptions {
  */
 export function googleProvider(
   options: GoogleProviderOptions,
-): ExternalProvider {
+): ExternalConnectionProvider {
   return oidcProvider({
     id: "google",
     displayName: "Google",
@@ -79,6 +86,9 @@ export function googleProvider(
     clientId: options.clientId,
     clientSecret: options.clientSecret,
     scopes: options.scopes,
+    ...(options.accessType === undefined
+      ? {}
+      : { authorizationParams: { access_type: options.accessType } }),
     azp: options.azp,
     clockToleranceSeconds: options.clockToleranceSeconds,
     fetch: options.fetch,

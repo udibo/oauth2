@@ -21,8 +21,10 @@ import {
   defaultFetch,
   packageDeadlineSignal,
 } from "../../utils/_default-fetch.ts";
+import { encodeBasicAuth } from "../../utils/basic-auth.ts";
 import { generateCodeChallenge } from "../../utils/pkce.ts";
 import {
+  assertAuthorizationParams,
   assertAuthorizationResponseIssuer,
   assertIdTokenClaims,
   type AzpPolicy,
@@ -33,13 +35,20 @@ import {
   readProviderText,
   stripTrailingSlash,
 } from "./_shared.ts";
+import {
+  readExternalTokens,
+  refreshExternalTokens,
+  revokeOAuth2Token,
+} from "./_connection.ts";
 import { assertAccessTokenHash, providerKeySet } from "./_id-token-keys.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
+  ExternalConnection,
+  ExternalConnectionProvider,
   ExternalProfile,
   ExternalProfileInput,
-  ExternalProvider,
+  ExternalTokens,
 } from "./provider.ts";
 
 /** Options for {@link oidcProvider}. */
@@ -66,6 +75,11 @@ export interface OidcProviderOptions {
   clientSecret?: SecretInput;
   /** Scopes requested by default. Defaults to `["openid", "email", "profile"]`. */
   scopes?: string[];
+  /**
+   * Extra fixed query params for the authorization URL, such as Google's
+   * `access_type`. The params the connector sends itself always win.
+   */
+  authorizationParams?: Record<string, string>;
   /**
    * How the id_token's `azp` claim is checked. Defaults to `"conditional"`
    * (OpenID Connect Core §3.1.3.7). Set `"ignore"` only for a provider that
@@ -138,7 +152,8 @@ export interface OidcProviderOptions {
  *
  * @throws {ExternalAuthError} `configuration` when `issuer` is not an absolute
  *   `https` URL (see {@link OidcProviderOptions.issuer}), or
- *   `clockToleranceSeconds` is negative or not finite.
+ *   `clockToleranceSeconds` is negative or not finite, or
+ *   `authorizationParams` sets a credential or binding the connector owns.
  *
  * @example
  * ```ts
@@ -152,9 +167,14 @@ export interface OidcProviderOptions {
  * const flow = new ExternalAuthFlow({ provider });
  * ```
  */
-export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
+export function oidcProvider(
+  options: OidcProviderOptions,
+): ExternalConnectionProvider {
   const id = options.id ?? "oidc";
   assertSecureIssuer(id, options.issuer);
+  assertAuthorizationParams(id, [
+    Object.keys(options.authorizationParams ?? {}),
+  ]);
   const leewaySeconds = idTokenClockTolerance(
     id,
     options.clockToleranceSeconds,
@@ -216,6 +236,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       meta.token_endpoint,
       meta.userinfo_endpoint,
       meta.jwks_uri,
+      meta.revocation_endpoint,
     ]) {
       if (endpoint !== undefined) assertSecureIssuer(id, endpoint);
     }
@@ -339,6 +360,48 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     return userInfo;
   }
 
+  const clientSecret =
+    options.clientSecret === undefined
+      ? undefined
+      : Secret.from(options.clientSecret);
+  const clientAuthentication = (): {
+    clientParams: Record<string, string>;
+    authorization?: string;
+  } =>
+    clientSecret === undefined
+      ? { clientParams: { client_id: options.clientId } }
+      : {
+          clientParams: {},
+          authorization: encodeBasicAuth(
+            options.clientId,
+            clientSecret.expose(),
+          ),
+        };
+
+  async function connect(input: ExternalProfileInput): Promise<{
+    profile: ExternalProfile;
+    response: TokenResponse;
+    requestedAtMs: number;
+  }> {
+    const meta = await discover();
+    assertAuthorizationResponseIssuer({
+      provider: id,
+      iss: input.iss,
+      issuer: meta.issuer,
+      required: meta.authorization_response_iss_parameter_supported === true,
+    });
+    const requestedAtMs = clock.now();
+    const response = await exchangeCode(input);
+    const claims = await decodeAndValidateIdToken(response, meta, input.nonce);
+    const userInfo = await fetchUserInfoClaims(
+      meta,
+      response.access_token,
+      claims.sub,
+    );
+    const profile = profileFromOidcClaims(id, mergeUserInfo(claims, userInfo));
+    return { profile, response, requestedAtMs };
+  }
+
   return {
     id,
     displayName,
@@ -358,6 +421,11 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
         );
       }
       const url = new URL(meta.authorization_endpoint);
+      for (const [key, value] of Object.entries(
+        options.authorizationParams ?? {},
+      )) {
+        url.searchParams.set(key, value);
+      }
       url.searchParams.set("response_type", "code");
       url.searchParams.set("client_id", options.clientId);
       url.searchParams.set("redirect_uri", input.redirectUri);
@@ -375,25 +443,54 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       return url.toString();
     },
     async fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile> {
+      return (await connect(input)).profile;
+    },
+    async fetchConnection(
+      input: ExternalProfileInput,
+    ): Promise<ExternalConnection> {
+      const { profile, response, requestedAtMs } = await connect(input);
+      return {
+        profile,
+        tokens: readExternalTokens(
+          response as unknown as Record<string, unknown>,
+          { provider: id, requestedAtMs },
+        ),
+      };
+    },
+    async refreshTokens(refreshToken: Secret): Promise<ExternalTokens | null> {
       const meta = await discover();
-      assertAuthorizationResponseIssuer({
+      if (!meta.token_endpoint) {
+        throw new ExternalAuthError(
+          id,
+          "configuration",
+          `issuer "${options.issuer}" metadata does not advertise a ` +
+            `token_endpoint.`,
+        );
+      }
+      return await refreshExternalTokens({
         provider: id,
-        iss: input.iss,
-        issuer: meta.issuer,
-        required: meta.authorization_response_iss_parameter_supported === true,
+        displayName,
+        endpoint: meta.token_endpoint,
+        fetch: fetchImpl,
+        refreshToken,
+        requestedAtMs: clock.now(),
+        ...clientAuthentication(),
       });
-      const response = await exchangeCode(input);
-      const claims = await decodeAndValidateIdToken(
-        response,
-        meta,
-        input.nonce,
-      );
-      const userInfo = await fetchUserInfoClaims(
-        meta,
-        response.access_token,
-        claims.sub,
-      );
-      return profileFromOidcClaims(id, mergeUserInfo(claims, userInfo));
+    },
+    async revokeTokens(
+      tokens: Pick<ExternalTokens, "accessToken" | "refreshToken">,
+    ): Promise<boolean> {
+      const meta = await discover();
+      if (!meta.revocation_endpoint) return false;
+      await revokeOAuth2Token({
+        provider: id,
+        displayName,
+        endpoint: meta.revocation_endpoint,
+        fetch: fetchImpl,
+        tokens,
+        ...clientAuthentication(),
+      });
+      return true;
     },
   };
 }

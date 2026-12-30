@@ -1,6 +1,6 @@
 # TypeScript to Java export map
 
-This inventory covers 885 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
+This inventory covers 888 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
 
 Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -467,9 +467,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `isExternalAuthError` | instanceof identity.external.ExternalAuthException | Available |
 | `ExternalAuthorizationUrlInput` | identity.external.ExternalAuthorizationUrlInput (record; codeVerifier is a Secret) | Available |
 | `ExternalAuthTransient` | identity.external.ExternalAuthTransient (record; codeVerifier is a Secret) | Available |
+| `ExternalConnection` | Pending | [#1949](https://github.com/udibo/oauth2/issues/1949) |
+| `ExternalConnectionProvider` | Pending | [#1949](https://github.com/udibo/oauth2/issues/1949) |
 | `ExternalProfile` | identity.external.ExternalProfile (record; toString lists raw's names only) | Available |
 | `ExternalProfileInput` | identity.external.ExternalProfileInput (record; code and codeVerifier are Secrets) | Available |
 | `ExternalProvider` | identity.external.ExternalProvider (interface; methods throw Exception) | Available |
+| `ExternalTokens` | Pending | [#1949](https://github.com/udibo/oauth2/issues/1949) |
 | `restoreExternalAuthTransient` | identity.external.ExternalAuthTransient.fromJson(Secret) | Available |
 | `StoredExternalAuthTransient` | the JSON ExternalAuthTransient.toJson() writes (a Secret, since it holds the PKCE verifier) | Available |
 | `storedExternalAuthTransient` | identity.external.ExternalAuthTransient.toJson() | Available |

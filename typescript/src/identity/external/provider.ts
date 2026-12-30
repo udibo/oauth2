@@ -149,6 +149,40 @@ export function restoreExternalAuthTransient(
     : { ...rest, codeVerifier: new Secret(codeVerifier) };
 }
 
+/**
+ * A provider's tokens for one account, for calling its API with the access the
+ * person granted. Both tokens are credentials: store them encrypted, and never
+ * send either to a browser.
+ */
+export interface ExternalTokens {
+  /** The bearer token for the provider's API. */
+  accessToken: Secret;
+  /**
+   * The token that gets the next access token. Absent when the provider sent
+   * none. After {@link ExternalConnectionProvider.refreshTokens} that means the
+   * one already held still applies.
+   */
+  refreshToken?: Secret;
+  /** When the access token expires, in epoch milliseconds, if the provider said. */
+  accessTokenExpiresAtMs?: number;
+  /** When the refresh token expires, in epoch milliseconds, if the provider said. */
+  refreshTokenExpiresAtMs?: number;
+  /**
+   * The scopes the provider says it granted, which may be fewer than you asked
+   * for. Absent when it did not say: then they are the ones requested, or after
+   * a refresh the ones already held.
+   */
+  scopes?: string[];
+}
+
+/** A connected account: whose it is, and the tokens for it. */
+export interface ExternalConnection {
+  /** The account the person connected, verified as for a sign-in. */
+  profile: ExternalProfile;
+  /** The provider's tokens for that account. */
+  tokens: ExternalTokens;
+}
+
 /** Input to {@link ExternalProvider.buildAuthorizationUrl}. */
 export interface ExternalAuthorizationUrlInput {
   /** The callback URL registered with the provider for this app. */
@@ -224,4 +258,55 @@ export interface ExternalProvider {
    *   `invalid_callback` when `input.iss` is refused.
    */
   fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile>;
+}
+
+/**
+ * A connector that can also keep access to the person's account after the
+ * callback: hand over the provider's tokens, refresh them and revoke them.
+ * Drive it with {@link ExternalAuthFlow.finishConnection}.
+ *
+ * Every built-in connector but {@link appleProvider} is one. Ask for only the
+ * scopes the work needs, on a separate visit from sign-in, so nobody has to
+ * grant them just to sign in.
+ */
+export interface ExternalConnectionProvider extends ExternalProvider {
+  /**
+   * Does what {@link ExternalProvider.fetchProfile} does, with the same checks,
+   * and returns the provider's tokens along with the profile.
+   *
+   * @throws {ExternalAuthError} As {@link ExternalProvider.fetchProfile}, and
+   *   `provider_error` when the response has no bearer access token.
+   */
+  fetchConnection(input: ExternalProfileInput): Promise<ExternalConnection>;
+  /**
+   * Gets a new access token. Returns `null` when the provider says the refresh
+   * token no longer works, because it expired or was revoked or replaced, or
+   * that the person has to agree again: ask them to connect the account again.
+   * An id_token in the answer is ignored.
+   *
+   * Many providers replace the refresh token on every use. Run one refresh at a
+   * time for a connection, and store the new refresh token, when there is one,
+   * before using the new access token.
+   *
+   * @throws {ExternalAuthError} `provider_error` when the provider could not be
+   *   reached or answered anything else; the refresh token may still work, so
+   *   keep it. `configuration` when the provider refused your client
+   *   credentials.
+   */
+  refreshTokens(refreshToken: Secret): Promise<ExternalTokens | null>;
+  /**
+   * Asks the provider to end `tokens`. Resolves `true` when it did, or when
+   * they had already ended, and `false` when the provider has no way to do it:
+   * delete the tokens, and tell the person where to remove the app's access.
+   *
+   * What ends is up to the provider. Some end every token your client holds for
+   * the person, not only these.
+   *
+   * @throws {ExternalAuthError} `provider_error` when the provider could not be
+   *   reached or refused, and `configuration` when it refused your client
+   *   credentials; the tokens may still work.
+   */
+  revokeTokens(
+    tokens: Pick<ExternalTokens, "accessToken" | "refreshToken">,
+  ): Promise<boolean>;
 }

@@ -358,3 +358,35 @@ export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
     );
   }
 }
+
+const RESERVED_AUTHORIZATION_PARAMS = [
+  "client_secret",
+  "code_verifier",
+  "access_token",
+  "code_challenge",
+  "code_challenge_method",
+  "nonce",
+];
+
+/**
+ * Refuses configured authorization parameters that name a credential or a
+ * binding the connector owns. `names` lists each source's parameter names.
+ *
+ * @throws {ExternalAuthError} `configuration` naming the parameter.
+ */
+export function assertAuthorizationParams(
+  provider: string,
+  names: Iterable<string>[],
+): void {
+  const given = new Set(names.flatMap((source) => [...source]));
+  for (const name of RESERVED_AUTHORIZATION_PARAMS) {
+    if (given.has(name)) {
+      throw new ExternalAuthError(
+        provider,
+        "configuration",
+        `authorization parameters must not set "${name}": it is a credential ` +
+          `or a binding the connector owns.`,
+      );
+    }
+  }
+}
