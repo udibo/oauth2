@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.13.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.13.0) (2026-12-30)
+
+### Breaking changes
+
+- keep an empty granted scope apart from an absent one (#1937) (422c67cb)
+
 ## [0.12.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.12.0) (2026-12-29)
 
 ### Breaking changes
