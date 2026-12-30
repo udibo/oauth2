@@ -76,7 +76,7 @@ func (c *verificationKeyCache) now() time.Time {
 		c.fetchedAt = now
 	}
 	if c.nextFetchAt.Sub(now) > unknownKeyRefetchInterval {
-		c.nextFetchAt, c.failuresWithoutKeys = now, 0
+		c.nextFetchAt, c.failuresWithoutKeys = now.Add(unknownKeyRefetchInterval), 0
 	}
 	return now
 }

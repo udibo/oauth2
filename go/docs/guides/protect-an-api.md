@@ -125,11 +125,13 @@ when it grants the right scope.
 
 Construct one reader and reuse it, since the issuer's keys are cached on it.
 It refreshes them every 10 minutes, or sooner when a token names a key it does
-not hold, at most every 30 seconds. While the issuer's key endpoint is down it
-keeps verifying with the keys it has for up to 24 hours after it last fetched
-them. A key the issuer withdraws can therefore be accepted for up to 10
-minutes, or up to 24 hours while the key endpoint is unreachable. To drop a
-key at once, restart the API after the issuer has stopped publishing it.
+not hold, at most every 30 seconds. While refreshes fail it keeps verifying
+with the keys it has for up to 24 hours after it last fetched them. A key the
+issuer withdraws can therefore be accepted for up to 10 minutes, or up to 24
+hours while refreshes fail. If the issuer moves its key endpoint, the reader
+does not follow while the old one still serves keys or cannot be reached.
+Restart the API to discover the new one. To drop a key at once, restart the API
+after the issuer has stopped publishing it.
 
 The fake tenant signs three tokens and answers discovery and key requests
 in process. In the repository's `go/` directory, run

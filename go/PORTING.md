@@ -172,8 +172,9 @@ until 24 hours after they were last fetched. With no keys held, a failed fetch
 is `temporarily_unavailable` and is retried after up to 1 second, then 2, 4, 8
 and 16, then every 30. A fetch runs to completion within the HTTP client's
 timeout even when the request that started it is cancelled, as in Python.
-Three details differ from TypeScript. The discovered key endpoint is
-discovered again after it answers a fetch without a key set. A key set with no
+Three details differ from TypeScript. When the discovered key endpoint answers
+a fetch without a key set, the same fetch runs discovery again and tries the
+endpoint it names; the known one stays first until another serves keys. A key set with no
 keys is an operational error on its first read too. A token whose key was
 replaced under the same `kid` verifies in the request that fetched the
 replacement. The cache ages are fixed rather than options. RS256 signing accepts crypto.Signer for hardware-backed

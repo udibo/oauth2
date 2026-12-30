@@ -138,23 +138,28 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 	return r, nil
 }
 
-// The discovered endpoint is kept until it answers a fetch with anything but a
-// key set, so an issuer that moves its keys is followed without a restart. An
-// unreachable endpoint is kept, since discovery would time out too.
+// Every fetch tries the known endpoint first, so a failing discovery never hides
+// keys it serves. Discovery runs again only when that endpoint answers without a
+// key set, since it would time out too while the issuer is unreachable.
 func (r *JWKSTokenReader) issuerKeyFetcher() func(context.Context) ([]verificationKey, error) {
-	endpoint := r.options.JWKSURL
+	known := r.options.JWKSURL
 	return func(ctx context.Context) ([]verificationKey, error) {
-		if endpoint == "" {
-			discovered, err := r.discoverKeyEndpoint(ctx)
-			if err != nil {
-				return nil, err
+		var knownErr error
+		if known != "" {
+			_, keys, err := r.fetchKeys(ctx, known)
+			var unreachable *url.Error
+			if err == nil || r.options.JWKSURL != "" || errors.Is(err, errNoIssuerKeys) || errors.As(err, &unreachable) {
+				return keys, err
 			}
-			endpoint = discovered
+			knownErr = err
 		}
-		_, keys, err := r.fetchKeys(ctx, endpoint)
-		var unreachable *url.Error
-		if err != nil && !errors.As(err, &unreachable) {
-			endpoint = r.options.JWKSURL
+		discovered, err := r.discoverKeyEndpoint(ctx)
+		if err != nil || discovered == known {
+			return nil, errors.Join(knownErr, err)
+		}
+		_, keys, err := r.fetchKeys(ctx, discovered)
+		if err == nil || known == "" {
+			known = discovered
 		}
 		return keys, err
 	}
@@ -164,7 +169,8 @@ func (r *JWKSTokenReader) discoverKeyEndpoint(ctx context.Context) (string, erro
 	u, _ := url.Parse(r.options.Issuer)
 	origin := u.Scheme + "://" + u.Host
 	path := strings.TrimSuffix(u.EscapedPath(), "/")
-	for _, candidate := range []string{origin + "/.well-known/oauth-authorization-server" + path, origin + "/.well-known/openid-configuration" + path, origin + path + "/.well-known/openid-configuration"} {
+	candidates := []string{origin + "/.well-known/oauth-authorization-server" + path, origin + "/.well-known/openid-configuration" + path, origin + path + "/.well-known/openid-configuration"}
+	for _, candidate := range slices.Compact(candidates) {
 		doc, err := r.http.request(ctx, candidate, nil, 262144)
 		if err != nil || memberString(doc, "issuer") != r.options.Issuer {
 			continue

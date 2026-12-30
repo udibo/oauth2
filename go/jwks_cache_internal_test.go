@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,8 +39,9 @@ type remoteKeyFixture struct {
 	fetches atomic.Int32
 	offset  atomic.Int64
 
-	mu     sync.Mutex
-	answer func(*http.Request) (int, string, error)
+	mu        sync.Mutex
+	answer    func(*http.Request) (int, string, error)
+	requested []string
 }
 
 var remoteKeyPair = sync.OnceValues(func() ([]*rsa.PrivateKey, error) {
@@ -63,6 +65,7 @@ func newRemoteKeyFixture(t *testing.T, jwksURL string) *remoteKeyFixture {
 		f.fetches.Add(1)
 		f.mu.Lock()
 		answer := f.answer
+		f.requested = append(f.requested, r.URL.String())
 		f.mu.Unlock()
 		status, body, err := answer(r)
 		if err != nil {
@@ -106,6 +109,28 @@ func (f *remoteKeyFixture) keySet(kids ...string) string {
 func (f *remoteKeyFixture) publish(kids ...string) {
 	body := f.keySet(kids...)
 	f.serve(func(*http.Request) (int, string, error) { return 200, body, nil })
+}
+
+func (f *remoteKeyFixture) serveDiscovered(keyURL string, kids ...string) {
+	body := f.keySet(kids...)
+	f.serve(func(r *http.Request) (int, string, error) {
+		switch r.URL.String() {
+		case "https://issuer.example/.well-known/oauth-authorization-server":
+			return 200, `{"issuer":"https://issuer.example","jwks_uri":"` + keyURL + `"}`, nil
+		case keyURL:
+			return 200, body, nil
+		}
+		return 404, "{}", nil
+	})
+}
+
+func (f *remoteKeyFixture) wantNoRequestTo(target string) {
+	f.t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if slices.Contains(f.requested, target) {
+		f.t.Fatalf("requested %s", target)
+	}
 }
 
 func (f *remoteKeyFixture) fail() {
@@ -437,7 +462,9 @@ func TestJWKSReaderRecoversWhenTheClockIsSetBack(t *testing.T) {
 		f.want(token, "unavailable", "no keys")
 		f.publish("old")
 		f.offset.Store(0)
-		f.want(token, "accepted", "the first request after the correction")
+		f.want(token, "unavailable", "the first request after the correction")
+		time.Sleep(30 * time.Second)
+		f.want(token, "accepted", "30 seconds after the correction")
 
 		f.offset.Store(int64(48 * time.Hour))
 		f.want(token, "accepted", "ahead again")
@@ -486,5 +513,63 @@ func TestJWKSReaderDiscoversTheKeyEndpointAgainOnlyWhenItStopsServingKeys(t *tes
 		time.Sleep(30 * time.Second)
 		f.want(f.token("new", "new"), "accepted", "the endpoint moved")
 		f.want(token, "refused", "a key the new endpoint does not publish")
+	})
+}
+
+func TestJWKSReaderReturnsToAKnownKeyEndpointWhileDiscoveryIsDown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newRemoteKeyFixture(t, "")
+		f.serveDiscovered(testKeyURL, "old")
+		token := f.token("old", "old")
+		f.want(token, "accepted", "discovered")
+		f.fail()
+		time.Sleep(jwksMaxAge + time.Second)
+		f.want(token, "accepted", "one failed refresh")
+
+		withdrawn := f.keySet("new")
+		f.serve(func(r *http.Request) (int, string, error) {
+			if r.URL.String() == testKeyURL {
+				return 200, withdrawn, nil
+			}
+			return 503, "{}", nil
+		})
+		time.Sleep(30 * time.Second)
+		f.want(token, "refused", "a withdrawn key once the endpoint recovers")
+	})
+}
+
+func TestJWKSReaderNeverRequestsAnUnsafeDiscoveredKeyEndpoint(t *testing.T) {
+	for _, target := range []string{"http://issuer.example/keys", "http://169.254.169.254/keys", "https://user@issuer.example/keys", "file:///keys"} {
+		t.Run(target, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newRemoteKeyFixture(t, "")
+				token := f.token("old", "old")
+				f.serveDiscovered(target, "old")
+				f.want(token, "unavailable", "first discovery")
+				f.wantNoRequestTo(target)
+
+				f = newRemoteKeyFixture(t, "")
+				f.serveDiscovered(testKeyURL, "old")
+				f.want(token, "accepted", "a safe endpoint")
+				f.serveDiscovered(target, "new")
+				time.Sleep(jwksMaxAge + time.Second)
+				f.want(token, "accepted", "an unsafe rediscovery")
+				f.wantNoRequestTo(target)
+			})
+		})
+	}
+}
+
+func TestJWKSReaderKeepsTheFetchLimitWhenTheClockStepsBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newRemoteKeyFixture(t, testKeyURL)
+		f.publish("old")
+		unknown := f.token("new", "new")
+		f.want(unknown, "refused", "unknown kid")
+		for step := range 10 {
+			f.offset.Store(-int64(time.Duration(step+1) * 100 * time.Millisecond))
+			f.want(unknown, "refused", "after a step back")
+		}
+		f.wantFetches(1, "ten small steps back")
 	})
 }
