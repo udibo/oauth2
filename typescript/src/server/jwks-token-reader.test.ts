@@ -889,7 +889,10 @@ describe("JwksTokenReader", () => {
           },
         );
       };
-      return { state, calls, readAt };
+      const advance = (ms: number) => {
+        elapsed += ms;
+      };
+      return { state, calls, readAt, advance };
     }
 
     it("accepts valid tokens 1 second after a first fetch that failed", async () => {
@@ -913,7 +916,7 @@ describe("JwksTokenReader", () => {
       }
 
       expect(fetchedAt).toStrictEqual([
-        0, 1_000, 3_000, 7_000, 15_000, 31_000, 61_000, 91_000, 121_000,
+        0, 1_000, 3_000, 7_000, 15_000, 30_000, 60_000, 90_000, 120_000,
       ]);
     });
 
@@ -943,6 +946,30 @@ describe("JwksTokenReader", () => {
       for (let ms = 0; ms < 60_000; ms += 250) await readAt(ms);
 
       expect(calls.length).toBe(7);
+    });
+
+    it("retries no later than minFetchIntervalMs after the first failure", async () => {
+      const { state, readAt } = await outage({}, 255);
+      for (let ms = 0; ms < 29_000; ms += 250) {
+        expect(await readAt(ms)).toBe("unavailable");
+      }
+      state.fail = undefined;
+
+      expect(await readAt(29_999)).toBe("unavailable");
+      expect(await readAt(30_000)).toBe("valid");
+    });
+
+    it("retries at once when a failed retry outlasts minFetchIntervalMs", async () => {
+      const { state, readAt, advance } = await outage();
+      for (const ms of [0, 1_000, 3_000, 7_000]) await readAt(ms);
+      state.fail = () => {
+        advance(5_000);
+        return new Response("down", { status: 503 });
+      };
+      expect(await readAt(29_000)).toBe("unavailable");
+      state.fail = undefined;
+
+      expect(await readAt(34_000)).toBe("valid");
     });
 
     it("shares one retry between concurrent callers", async () => {

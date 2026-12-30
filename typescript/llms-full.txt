@@ -6198,6 +6198,11 @@ verify: that's a forgery, not a rotation, and it provokes no fetch at all.
 Refetches are throttled to one per `minFetchIntervalMs` (default 30 seconds) so
 a flood of junk tokens can't turn your API into a DoS amplifier against the JWKS
 endpoint; the cost is that a rotation is picked up at most one interval late.
+While a failed fetch leaves the reader with no keys, every token is refused, so
+it retries sooner: after at most 1 second, then with growing waits that never
+pass one interval after the first failure. With the default interval, that is at
+most 7 fetch attempts in the first minute and about 2 a minute after that,
+however many tokens arrive.
 
 The first stale read waits for the shared refresh. Concurrent reads may still
 use the cached keys within `maxStaleMs` (24 hours by default). After a failed

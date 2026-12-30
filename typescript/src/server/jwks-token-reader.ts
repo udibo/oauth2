@@ -205,8 +205,10 @@ export interface JwksTokenReaderOptions<App extends OAuth2Types> {
    * from turning this reader into a JWKS-endpoint DoS amplifier; the cost is
    * that a key rotation is picked up at most one interval late. While a
    * failed fetch leaves the reader with no keys, every token is refused, so
-   * it tries again sooner: after at most 1 second, doubling with each failure
-   * up to this interval, which also caps the first wait. Zero or
+   * it tries again sooner: after at most 1 second, then up to twice as long
+   * after each failure, and never later than one interval after the first
+   * failure. Keys dropped at {@link JwksTokenReaderOptions.maxStaleMs} still
+   * wait out the interval since the last fetch before the first retry. Zero or
    * negative removes the throttle entirely — a test-only setting, never
    * appropriate against a real endpoint.
    */
@@ -487,9 +489,9 @@ export class JwksTokenReader<
   #jwksUri?: string;
   #entries: JwksEntry[] = [];
   #fetchedAt = 0;
-  #lastAttemptAt = 0;
   #failuresWithoutKeys = 0;
-  #nextFetchDelayMs: number;
+  #nextFetchAt: number;
+  #fullIntervalEndsAt = 0;
   #inFlight?: Promise<void>;
 
   /**
@@ -533,7 +535,7 @@ export class JwksTokenReader<
     this.#cacheMaxAgeMs = options.cacheMaxAgeMs ?? 600_000;
     this.#maxStaleMs = options.maxStaleMs ?? 86_400_000;
     this.#minFetchIntervalMs = options.minFetchIntervalMs ?? 30_000;
-    this.#nextFetchDelayMs = this.#minFetchIntervalMs;
+    this.#nextFetchAt = this.#minFetchIntervalMs;
     if (
       !(this.#maxStaleMs >= 0) ||
       this.#maxStaleMs < this.#minFetchIntervalMs
@@ -774,7 +776,8 @@ export class JwksTokenReader<
 
   async #refresh(): Promise<void> {
     if (this.#inFlight) return await this.#inFlight;
-    if (this.#clock.now() - this.#lastAttemptAt < this.#nextFetchDelayMs) {
+    const startedAt = this.#clock.now();
+    if (startedAt < this.#nextFetchAt) {
       if (this.#entries.length === 0) {
         throw new TemporarilyUnavailableError("jwks is unavailable");
       }
@@ -785,28 +788,34 @@ export class JwksTokenReader<
     try {
       await promise;
       this.#failuresWithoutKeys = 0;
-      this.#nextFetchDelayMs = this.#minFetchIntervalMs;
+      this.#nextFetchAt = this.#clock.now() + this.#minFetchIntervalMs;
     } catch (error) {
-      this.#delayFetchAfterFailure();
+      this.#scheduleRetry(startedAt);
       throw error;
     } finally {
       this.#inFlight = undefined;
-      this.#lastAttemptAt = this.#clock.now();
     }
   }
 
-  #delayFetchAfterFailure(): void {
-    if (this.#entries.length > 0) {
-      this.#nextFetchDelayMs = this.#minFetchIntervalMs;
-      return;
+  #scheduleRetry(startedAt: number): void {
+    const now = this.#clock.now();
+    if (
+      this.#failuresWithoutKeys === 0 ||
+      startedAt >= this.#fullIntervalEndsAt
+    ) {
+      this.#fullIntervalEndsAt = now + this.#minFetchIntervalMs;
     }
+    this.#nextFetchAt = this.#fullIntervalEndsAt;
+    if (this.#entries.length > 0) return;
+
     const backoffMs = FIRST_RETRY_MS * 2 ** this.#failuresWithoutKeys;
     this.#failuresWithoutKeys += 1;
+    if (backoffMs >= this.#minFetchIntervalMs) return;
     const [random] = crypto.getRandomValues(new Uint8Array(1));
-    this.#nextFetchDelayMs =
-      backoffMs < this.#minFetchIntervalMs
-        ? backoffMs * (1 - RETRY_JITTER * (random / 256))
-        : this.#minFetchIntervalMs;
+    this.#nextFetchAt = Math.min(
+      this.#fullIntervalEndsAt,
+      now + backoffMs * (1 - RETRY_JITTER * (random / 256)),
+    );
   }
 
   async #load(): Promise<void> {
