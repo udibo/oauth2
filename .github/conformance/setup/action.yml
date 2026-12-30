@@ -1,0 +1,30 @@
+name: Set up the conformance runner
+description: Installs pnpm, Node.js and the runner's dependencies, plus the TypeScript package's when a job needs them.
+inputs:
+  package-json-file:
+    description: The package.json that pins pnpm. typescript/package.json also installs that package's dependencies.
+    default: conformance/runner/package.json
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      with:
+        package_json_file: ${{ inputs.package-json-file }}
+    - name: Setup Node.js
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: |
+          ${{ inputs.package-json-file == 'typescript/package.json' && 'typescript/pnpm-lock.yaml' || '' }}
+          conformance/runner/pnpm-lock.yaml
+    - name: Install the package's dependencies
+      if: inputs.package-json-file == 'typescript/package.json'
+      shell: bash
+      working-directory: typescript
+      run: pnpm install --frozen-lockfile
+    - name: Install the runner's dependencies
+      shell: bash
+      working-directory: conformance/runner
+      run: pnpm install --frozen-lockfile

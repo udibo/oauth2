@@ -400,6 +400,11 @@ describe("conformance workflow", () => {
       expected: LANGUAGES,
     },
     {
+      what: "the steps its jobs share",
+      paths: [".github/conformance/setup/action.yml"],
+      expected: LANGUAGES,
+    },
+    {
       what: "an export map the runner's tests read",
       paths: ["java/EXPORTS.md"],
       expected: ["java"],
@@ -469,6 +474,21 @@ describe("conformance workflow", () => {
           .map((name) => `needs.changes.outputs.${name} == 'true'`)
           .join(" || "),
       );
+    },
+  );
+
+  it.each(Object.keys(suites))(
+    "reads only the harness URLs %s waits for",
+    (id) => {
+      const steps = suites[id]?.steps ?? [];
+      const start = steps.find((step) => step.id === "harness")?.run ?? "";
+      const waited = [...start.matchAll(/ (\w+)=[\w-]+\.log\b/g)].map(
+        ([, output]) => output,
+      );
+      const read = [
+        ...JSON.stringify(steps).matchAll(/steps\.harness\.outputs\.(\w+)/g),
+      ].map(([, output]) => output);
+      expect(new Set(read)).toEqual(new Set(waited));
     },
   );
 
