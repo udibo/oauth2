@@ -1875,17 +1875,14 @@ export class BffCore<C extends BffContext> {
         let sub: string | undefined;
         let iss: string | undefined;
         const idToken = (raw as { id_token?: string }).id_token;
+        const claims = idToken
+          ? this.#client.decodeIdToken(idToken)
+          : undefined;
         const { maxAge, scopeForwarded } =
           exchanged.maxAgeSeconds === undefined
             ? this.#extraAuthorizeParams
             : recordedAuthenticationControls(exchanged);
         if (maxAge !== undefined && (idToken || scopeForwarded)) {
-          let claims: unknown;
-          try {
-            claims = idToken ? this.#client.decodeIdToken(idToken) : undefined;
-          } catch {
-            claims = undefined;
-          }
           const shortfall = authTimeShortfall(
             claims,
             maxAge,
@@ -1898,17 +1895,12 @@ export class BffCore<C extends BffContext> {
             });
           }
         }
-        if (idToken) {
-          try {
-            const claims = this.#client.decodeIdToken(idToken);
-            user = claims;
-            const claimSid = (claims as { sid?: unknown }).sid;
-            if (typeof claimSid === "string") sid = new Secret(claimSid);
-            if (typeof claims.sub === "string") sub = claims.sub;
-            if (typeof claims.iss === "string") iss = claims.iss;
-          } catch {
-            user = null;
-          }
+        if (claims) {
+          user = claims;
+          const claimSid = (claims as { sid?: unknown }).sid;
+          if (typeof claimSid === "string") sid = new Secret(claimSid);
+          if (typeof claims.sub === "string") sub = claims.sub;
+          if (typeof claims.iss === "string") iss = claims.iss;
         }
         if (this.#options.resolveUser) {
           user = await this.#options.resolveUser(tokens, user);

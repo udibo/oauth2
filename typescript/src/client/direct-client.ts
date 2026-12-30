@@ -1049,6 +1049,17 @@ export class DirectClient implements OAuth2Client {
     return (await this.#verifyIdToken(idToken, {})) as UserInfoClaims;
   }
 
+  async #hasAllowedAlg(jws: string): Promise<boolean> {
+    await this.#endpoint("token").catch(() => undefined);
+    const offered = this.#metadata?.id_token_signing_alg_values_supported;
+    const alg = jwsHeaderAlg(jws);
+    return (
+      alg !== undefined &&
+      this.#idTokenAlgorithms.includes(alg) &&
+      (!Array.isArray(offered) || offered.includes(alg))
+    );
+  }
+
   async #verifyIdToken(
     idToken: unknown,
     { origin, original }: { origin?: string; original?: Secret },
@@ -1061,13 +1072,7 @@ export class DirectClient implements OAuth2Client {
     if (typeof idToken !== "string") {
       throw idTokenRefused("the id_token is not a string");
     }
-    await this.#endpoint("token").catch(() => undefined);
-    const offered = this.#metadata?.id_token_signing_alg_values_supported;
-    const allowed = Array.isArray(offered)
-      ? this.#idTokenAlgorithms.filter((alg) => offered.includes(alg))
-      : this.#idTokenAlgorithms;
-    const header = jwsHeaderAlg(idToken);
-    if (header === undefined || !allowed.includes(header)) {
+    if (!(await this.#hasAllowedAlg(idToken))) {
       throw idTokenRefused("the id_token's alg is not allowed");
     }
     const { claims } = await this.#idTokenKeys.verify(idToken);
@@ -1135,13 +1140,7 @@ export class DirectClient implements OAuth2Client {
     if (typeof logoutToken !== "string") {
       throw logoutTokenRefused("the logout_token is not a string");
     }
-    await this.#endpoint("token").catch(() => undefined);
-    const offered = this.#metadata?.id_token_signing_alg_values_supported;
-    const allowed = Array.isArray(offered)
-      ? this.#idTokenAlgorithms.filter((alg) => offered.includes(alg))
-      : this.#idTokenAlgorithms;
-    const header = jwsHeaderAlg(logoutToken);
-    if (header === undefined || !allowed.includes(header)) {
+    if (!(await this.#hasAllowedAlg(logoutToken))) {
       throw logoutTokenRefused("the logout_token's alg is not allowed");
     }
     let claims: Record<string, unknown>;
