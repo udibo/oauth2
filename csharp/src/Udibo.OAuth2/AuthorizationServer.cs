@@ -109,7 +109,6 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         if (options.RefreshToken != null && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
         if (options.AuthorizationCode != null && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
-        if (Endpoints.UserInfo is { Query.Length: not 0 }) throw new ArgumentException("Invalid UserInfo endpoint.");
         if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
         if (options.ProofVerifier != null && (ProofTokenEndpoint == null || !EndpointHttp.Safe(ProofTokenEndpoint, false) || ProofTokenEndpoint.Query.Length != 0)) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }

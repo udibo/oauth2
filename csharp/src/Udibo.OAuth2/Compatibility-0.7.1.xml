@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Udibo.OAuth2.AuthorizationServices`2.get_TokenEndpoint</Target>
+    <Left>lib/net10.0/Udibo.OAuth2.dll</Left>
+    <Right>lib/net10.0/Udibo.OAuth2.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Udibo.OAuth2.AuthorizationServices`2.get_UserInfoEndpoint</Target>
+    <Left>lib/net10.0/Udibo.OAuth2.dll</Left>
+    <Right>lib/net10.0/Udibo.OAuth2.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Udibo.OAuth2.AuthorizationServices`2.set_TokenEndpoint(System.Uri)</Target>
+    <Left>lib/net10.0/Udibo.OAuth2.dll</Left>
+    <Right>lib/net10.0/Udibo.OAuth2.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Udibo.OAuth2.AuthorizationServices`2.set_UserInfoEndpoint(System.Uri)</Target>
+    <Left>lib/net10.0/Udibo.OAuth2.dll</Left>
+    <Right>lib/net10.0/Udibo.OAuth2.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>
