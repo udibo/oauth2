@@ -163,10 +163,20 @@ Applications can verify the ID token from a code exchange with `DirectClient.Ver
 The JWKS reader uses go-jose v4 for asymmetric signature verification and
 accepts ES256 and RS256 by default. It requires the RFC 9068 access-token
 profile, the issuer and the resource audience. A valid signature is checked
-before any model lookup. The reader refetches the key set after 30 seconds
-using the injected clock. Unknown key IDs share that cache, bounding issuer
-requests during rotation. A failed refresh reaches the caller as an
-operational error. RS256 signing accepts crypto.Signer for hardware-backed
+before any model lookup. The reader caches keys as TypeScript's
+`JwksTokenReader` does by default, using the injected clock. It holds the key
+set for 10 minutes. The request that finds it older waits for the refresh while
+the others use the keys held. A token no held key matches refetches the set, at
+most once per 30 seconds. While refreshes fail, the keys held keep verifying
+until 24 hours after they were last fetched. With no keys held, a failed fetch
+is `temporarily_unavailable` and is retried after up to 1 second, then 2, 4, 8
+and 16, then every 30. A fetch runs to completion within the HTTP client's
+timeout even when the request that started it is cancelled, as in Python.
+Three details differ from TypeScript. The discovered key endpoint is
+discovered again after it answers a fetch without a key set. A key set with no
+keys is an operational error on its first read too. A token whose key was
+replaced under the same `kid` verifies in the request that fetched the
+replacement. The cache ages are fixed rather than options. RS256 signing accepts crypto.Signer for hardware-backed
 keys and uses the reference member ordering for deterministic shared vectors.
 
 `DPoPVerifier.VerifyProof` returns the verified public key and thumbprint.

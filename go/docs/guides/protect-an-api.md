@@ -123,6 +123,14 @@ required scope. The resulting `http.Handler` checks the token before
 calling your application. A token meant for another API must fail even
 when it grants the right scope.
 
+Construct one reader and reuse it, since the issuer's keys are cached on it.
+It refreshes them every 10 minutes, or sooner when a token names a key it does
+not hold, at most every 30 seconds. While the issuer's key endpoint is down it
+keeps verifying with the keys it has for up to 24 hours after it last fetched
+them. A key the issuer withdraws can therefore be accepted for up to 10
+minutes, or up to 24 hours while the key endpoint is unreachable. To drop a
+key at once, restart the API after the issuer has stopped publishing it.
+
 The fake tenant signs three tokens and answers discovery and key requests
 in process. In the repository's `go/` directory, run
 `go test ./docs -run '^Example_verifyJWTAccessTokens$' -v`.
