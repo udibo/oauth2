@@ -234,10 +234,10 @@ has these limits:
   serve metadata either, so configure `issuer` in `resolve`.
 - **A `DirectClient` configured with `endpoints` compares `iss` only with an
   expected issuer.** It refuses an `iss` that is not exactly that issuer, and
-  accepts any response when it has none. It reads no metadata: TypeScript, Python
-  and Rust accept a missing `iss`, and Go and Java refuse one by default. A
-  client that signs in with more than one authorization server needs an `issuer`
-  for each.
+  accepts any response when it has none. It reads no metadata: TypeScript, Python,
+  Rust, C#, PHP and Ruby accept a missing `iss`, and Go and Java refuse one by
+  default. A client that signs in with more than one authorization server needs
+  an `issuer` for each.
 - **A missing `iss` is accepted from a server that does not advertise it.**
   Such a client is protected against a server that names the wrong issuer, but
   not against one that leaves `iss` out.

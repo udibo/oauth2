@@ -16067,10 +16067,10 @@ has these limits:
   serve metadata either, so configure `issuer` in `resolve`.
 - **A `DirectClient` configured with `endpoints` compares `iss` only with an
   expected issuer.** It refuses an `iss` that is not exactly that issuer, and
-  accepts any response when it has none. It reads no metadata: TypeScript, Python
-  and Rust accept a missing `iss`, and Go and Java refuse one by default. A
-  client that signs in with more than one authorization server needs an `issuer`
-  for each.
+  accepts any response when it has none. It reads no metadata: TypeScript, Python,
+  Rust, C#, PHP and Ruby accept a missing `iss`, and Go and Java refuse one by
+  default. A client that signs in with more than one authorization server needs
+  an `issuer` for each.
 - **A missing `iss` is accepted from a server that does not advertise it.**
   Such a client is protected against a server that names the wrong issuer, but
   not against one that leaves `iss` out.
@@ -17315,7 +17315,7 @@ structurally.
 # Changes on the way to 1.0
 
 Use this guide to upgrade from 0.104 or later. It covers changes to
-the application API, storage and protocol through 0.137.1. From 0.103 or
+the application API, storage and protocol through 0.139.0. From 0.103 or
 earlier, start with the [cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
 
 **Upgrade in order**
@@ -17421,6 +17421,11 @@ earlier, start with the [cross-language standard upgrade](https://github.com/udi
 | 0.136.0 | [Use S256 for all public clients](https://github.com/udibo/oauth2/blob/main/docs/upgrades/authorization-code.md). The exception requires an authenticated confidential OpenID Connect client and a verified nonce. |
 | 0.137.0 | PBKDF2 remains the default. To adopt Argon2id on Node 24.7 or later, preserve `params.settings`. Deploy [mixed readers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#password-hashing) everywhere, including the rollback build, before switching writes. |
 | 0.137.1 | Mixed readers use a fixed PBKDF2 budget. Set `iterations` to cover the largest stored count. The default is 600,000 and the maximum is 10,000,000. Keep that budget through rollback. |
+| 0.138.0 | [Match the issuer and token type your provider sends](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/client-response-checks.md) if a client uses fixed `endpoints`. |
+| 0.138.0 | [Keep server error text private](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/server-error-text.md). Pass a sentence meant for the client as `detail`. |
+| 0.138.1 | An imported PBKDF2 hash with unusable parameters now declines the sign-in instead of throwing. |
+| 0.139.0 | [Tell an empty scope from an absent one](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/empty-scope.md) where your code reads a missing scope as "no permissions". |
+| 0.139.0 | [Construct encrypted cookie storage directly](https://github.com/udibo/oauth2/blob/main/typescript/upgrades/encrypted-cookie-storage.md). |
 
 ## Error responses carry only the headers the spec allows
 

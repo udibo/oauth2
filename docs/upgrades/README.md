@@ -30,67 +30,75 @@ together, then rebuild callers and custom implementations.
 
 ### TypeScript
 
-0.133.0 → 0.137.1
+0.133.0 → 0.139.0
 
 1. [Numeric units](../../typescript/upgrades/numeric-units.md), [passkey dependency](../../typescript/upgrades/passkey-dependency.md).
 2. [Express types](../../typescript/upgrades/express-types.md), [key refresh](../../typescript/upgrades/reader-refresh.md), [release guide](../../typescript/docs/upgrade-to-1.0.md).
 3. [Held secrets](../../typescript/upgrades/held-secrets.md), [refresh scope](../../typescript/upgrades/refresh-scope.md).
+4. [Callback issuer and token type](../../typescript/upgrades/client-response-checks.md), [server error text](../../typescript/upgrades/server-error-text.md), [empty scope](../../typescript/upgrades/empty-scope.md), [encrypted cookie storage](../../typescript/upgrades/encrypted-cookie-storage.md).
 
 ### Rust
 
-0.10.0 → 0.13.0
+0.10.0 → 0.15.0
 
 1. [BFF options](../../rust/upgrades/bff-options.md).
 2. Update struct patterns and run `cargo test`.
 3. [Held secrets](../../rust/upgrades/held-secrets.md), [refresh scope](../../rust/upgrades/refresh-scope.md).
+4. [Callback issuer and token type](../../rust/upgrades/client-response-checks.md), [device link](../../rust/upgrades/device-link.md), [server error text](../../rust/upgrades/server-error-text.md), [empty scope](../../rust/upgrades/empty-scope.md).
 
 ### Go
 
-0.23.0 → 0.29.0
+0.23.0 → 0.31.0
 
 1. [Identity names, parameter fields and test helpers](../../go/upgrades/identity-names.md), [named code fields](../../go/docs/guides/host-an-authorization-server.md#migrating-positional-code-literals).
 2. [Device lifetime](../../go/upgrades/device-lifetime.md), [store errors](../../go/upgrades/store-refusals.md).
 3. [Browser times](../../go/upgrades/browser-times.md), [held values](../../go/upgrades/held-values.md), [refresh scope](../../go/upgrades/refresh-scope.md).
+4. [Empty scope](../../go/upgrades/empty-scope.md).
 
 ### Python
 
-0.7.0 → 0.11.1
+0.7.0 → 0.13.0
 
 1. [Durations](../../python/upgrades/durations.md).
 2. Check polling and transport adapters.
 3. [Held values](../../python/upgrades/held-values.md), [refresh scope](../../python/upgrades/refresh-scope.md).
+4. [Callback issuer and token type](../../python/upgrades/client-response-checks.md), [server error text](../../python/upgrades/server-error-text.md), [empty scope](../../python/upgrades/empty-scope.md).
 
 ### Java
 
-0.5.0 → 0.11.1
+0.5.0 → 0.13.0
 
 1. [Code record patterns](../../java/CHANGELOG.md#migrating-authorization-code-record-patterns-from-050).
 2. [Device lifetime and subscriptions](../../java/upgrades/device-subscriptions.md).
 3. [Held values](../../java/upgrades/held-values.md), [refresh scope](../../java/upgrades/refresh-scope.md).
+4. [Server error text](../../java/upgrades/server-error-text.md), [empty scope](../../java/upgrades/empty-scope.md).
 
 ### C# and .NET
 
-0.3.0 → 0.7.0
+0.3.0 → 0.8.0
 
 1. Pin matching NuGet versions.
 2. Rebuild every caller of the changed session properties.
 3. [Held secrets](../../csharp/upgrades/held-secrets.md), [refresh scope](../../csharp/upgrades/refresh-scope.md).
+4. [Endpoint options](../../csharp/upgrades/endpoint-options.md), [empty scope](../../csharp/upgrades/empty-scope.md).
 
 ### PHP
 
-0.3.0 → 0.9.0
+0.3.0 → 0.10.0
 
 1. Check long-running workers.
 2. [Client cache](../../php/upgrades/client-cache.md).
 3. [Held secrets](../../php/upgrades/held-secrets.md), [refresh scope and PDO deployment](../../php/upgrades/refresh-scope.md).
+4. [Password verifier limit](../../php/upgrades/password-verifier-limit.md), [empty scope](../../php/upgrades/empty-scope.md).
 
 ### Ruby
 
-0.5.0 → 0.10.1
+0.5.0 → 0.12.0
 
 1. [Seconds](../../ruby/upgrades/seconds.md).
 2. [Listeners and fixtures](../../ruby/upgrades/listeners.md), [pending requests](../../ruby/upgrades/pending-requests.md).
 3. [Held secrets](../../ruby/upgrades/held-secrets.md), [refresh scope](../../ruby/upgrades/refresh-scope.md).
+4. [Device link](../../ruby/upgrades/device-link.md), [empty scope](../../ruby/upgrades/empty-scope.md).
 
 ### Applications that store passwords
 
