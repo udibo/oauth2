@@ -122,7 +122,8 @@ reader fetches the signing keys on each request, which adds that round
 trip to every API call and refuses every token while the key endpoint is
 down. Pass a [PSR-16](https://www.php-fig.org/psr/psr-16/) cache that all
 workers share. In place of `ArrayAdapter`, use `ApcuAdapter` on one server
-or `RedisAdapter` across several. In Laravel, pass `Cache::store('redis')`.
+or `RedisAdapter` across several. In Laravel, pass a
+`Cache::store()` configured for these keys alone.
 
 | Case | With the cache |
 | --- | --- |
@@ -130,16 +131,20 @@ or `RedisAdapter` across several. In Laravel, pass `Cache::store('redis')`.
 | Key endpoint down | Stored keys work for up to 24 hours after the last successful fetch. |
 | Unknown key ID, such as after a rotation | One fetch per 30 seconds across all requests |
 | No keys yet and the fetch fails | Retried after 1, 2, 4, 8 and 16 seconds, then every 30 seconds |
-| Cache unavailable, or its entry missing or malformed | The reader fetches the keys, as it does without a cache |
+| Cache unavailable, or its keys missing or malformed | The reader fetches the keys, as it does without a cache |
 
 A key the issuer removes stays accepted until the next refresh, as in a
 long-running worker: up to 10 minutes, or 24 hours while refreshes fail.
-To drop it at once, delete the cache entries, then restart any long-running
-workers.
+To drop it at once, clear the cache pool, then restart any long-running
+workers. Give the keys a pool of their own, such as a Redis database or
+an adapter namespace used for nothing else, so clearing it affects nothing
+else.
 
-The entry holds public keys and fetch times, never tokens. Each issuer and
-key URL has its own entry. Whoever can write to the cache can add a key and
-sign tokens your API accepts, so keep it private to the application. Give
+The pool holds public keys and fetch times, never tokens. Each issuer and
+key URL has its own entries. Anyone who can write to the pool can add a key
+and sign tokens your API accepts. They may also be able to run code in your
+application, because PSR-16 libraries commonly unserialize what they read
+before the reader sees it. Keep the pool private to the application. Give
 Redis a password. Keep file caches out of shared temporary directories.
 Avoid APCu where other applications share the same PHP-FPM service. Set a
 short connection timeout, since the reader waits for the cache.

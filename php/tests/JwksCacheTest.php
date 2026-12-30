@@ -20,6 +20,7 @@ final class JwksCacheTest extends TestCase
     /** @var array<string,string> */
     private array $items = [];
     private bool $readable = true;
+    private ?Closure $interrupt = null;
     private bool $writable = true;
     private int $ttl = 0;
     /** @var list<string> */
@@ -64,7 +65,12 @@ final class JwksCacheTest extends TestCase
     private function cache(): CacheInterface
     {
         $cache = $this->createStub(CacheInterface::class);
-        $cache->method('get')->willReturnCallback(fn($key) => $this->readable ? $this->items[$key] ?? null : throw new RuntimeException('cache down'));
+        $cache->method('get')->willReturnCallback(function ($key) {
+            $value = $this->readable ? $this->items[$key] ?? null : throw new RuntimeException('cache down');
+            [$interrupt, $this->interrupt] = [$this->interrupt, null];
+            $interrupt?->__invoke();
+            return $value;
+        });
         $cache->method('set')->willReturnCallback(function ($key, $value, $ttl) {
             if (!$this->writable) {
                 throw new RuntimeException('cache down');
@@ -97,15 +103,22 @@ final class JwksCacheTest extends TestCase
         }
     }
 
-    private function record(): stdClass
+    private function slot(string $field): string
     {
-        self::assertCount(1, $this->items);
-        return json_decode($this->items[array_key_first($this->items)], flags: JSON_THROW_ON_ERROR);
+        $slots = array_keys(array_filter($this->items, static fn(string $item): bool => property_exists(json_decode($item, flags: JSON_THROW_ON_ERROR), $field)));
+        self::assertCount(1, $slots);
+        return $slots[0];
+    }
+
+    private function entry(string $field): stdClass
+    {
+        return json_decode($this->items[$this->slot($field)], flags: JSON_THROW_ON_ERROR);
     }
 
     private function change(array $fields): void
     {
-        $this->items[array_key_first($this->items)] = json_encode([...(array) $this->record(), ...$fields]);
+        $slot = $this->slot(array_key_first($fields));
+        $this->items[$slot] = json_encode([...(array) json_decode($this->items[$slot]), ...$fields]);
     }
 
     public function testRequestsShareOneFetchForTenMinutes(): void
@@ -142,9 +155,8 @@ final class JwksCacheTest extends TestCase
         self::assertSame('accepted', $this->request());
         self::assertSame('accepted', $this->request());
         self::assertCount(2, $this->fetched);
-        $this->clock->advance(29);
+        $this->clock->advance(1);
         self::assertSame('temporarily_unavailable', $this->request());
-        self::assertCount(2, $this->fetched);
         self::assertSame(86400, $this->ttl);
     }
 
@@ -198,7 +210,7 @@ final class JwksCacheTest extends TestCase
         $this->publish('es256-a');
         $this->clock->advance(30);
         self::assertSame('accepted', $this->request());
-        self::assertSame(0, $this->record()->failures);
+        self::assertSame(0, $this->entry('failures')->failures);
     }
 
     public function testOneWorkerProbesAFailingEndpointWhileOthersFailFast(): void
@@ -215,6 +227,24 @@ final class JwksCacheTest extends TestCase
         self::assertSame('temporarily_unavailable', $this->request());
         self::assertSame(['temporarily_unavailable'], $during);
         self::assertCount(2, $this->fetched);
+    }
+
+    public function testOverlappingFirstFetchesThatFailCountAsOneFailure(): void
+    {
+        $workers = 0;
+        $this->endpoint = function () use (&$workers) {
+            if (++$workers < 8) {
+                $this->request();
+            }
+            return new Response(503, [], '{}');
+        };
+        $this->request();
+        self::assertCount(8, $this->fetched);
+        self::assertSame(1, $this->entry('failures')->failures);
+        self::assertSame(1, $this->entry('wait')->wait);
+        $this->publish('es256-a');
+        $this->clock->advance(1);
+        self::assertSame('accepted', $this->request());
     }
 
     public function testAFirstFetchInProgressRefusesNobody(): void
@@ -243,7 +273,7 @@ final class JwksCacheTest extends TestCase
         };
         self::assertSame('accepted', $this->request());
         self::assertSame('refused', $this->request());
-        self::assertSame($this->suite->now + 3, $this->record()->loaded);
+        self::assertSame($this->suite->now + 3, $this->entry('loaded')->loaded);
     }
 
     public function testKeyAgeCountsFromTheStartOfTheFetch(): void
@@ -254,7 +284,7 @@ final class JwksCacheTest extends TestCase
             return $answer();
         };
         $this->request();
-        self::assertSame($this->suite->now, $this->record()->loaded);
+        self::assertSame($this->suite->now, $this->entry('loaded')->loaded);
     }
 
     public function testIssuersAndKeyUrlsNeverShareKeys(): void
@@ -263,35 +293,89 @@ final class JwksCacheTest extends TestCase
         $this->publish('rs256-a');
         self::assertNull($this->reader(issuer: 'https://other.test')->getToken($this->token(issuer: 'https://other.test')));
         self::assertNull($this->reader(url: 'https://as.test/other')->getToken($this->token()));
-        self::assertCount(3, $this->items);
+        self::assertCount(6, $this->items);
         self::assertSame('accepted', $this->request());
         self::assertSame(['https://as.test/keys','https://as.test/keys','https://as.test/other'], $this->fetched);
     }
 
-    #[DataProvider('unusableRecords')]
-    public function testAnUnusableRecordIsFetchedAgain(string|array $record): void
+    #[DataProvider('unusableKeys')]
+    public function testUnusableStoredKeysAreFetchedAgain(string|array $entry): void
     {
         $this->request();
-        if (is_array($record)) {
-            $this->change(array_map(fn($value) => $value === 'future' ? $this->suite->now + 31 : $value, $record));
+        if (is_array($entry)) {
+            $this->change(array_map(fn($value) => $value === 'future' ? $this->suite->now + 31 : $value, $entry));
         } else {
-            $this->items[array_key_first($this->items)] = $record;
+            $this->items[$this->slot('keys')] = $entry;
         }
         self::assertSame('accepted', $this->request());
         self::assertSame('accepted', $this->request());
         self::assertCount(2, $this->fetched);
     }
 
-    public static function unusableRecords(): array
+    public static function unusableKeys(): array
     {
         return [
             'not JSON' => ['{"keys":['], 'a list' => ['[]'], 'no fields' => ['{}'],
             'keys not a list' => [['keys' => 'x']], 'too many keys' => [['keys' => array_fill(0, 129, new stdClass())]],
+            'over the size limit' => [['keys' => [], 'padding' => str_repeat('x', 524288)]],
             'keys without a time' => [['loaded' => null]], 'time as text' => [['loaded' => '1']], 'negative time' => [['loaded' => -1]],
-            'loaded in the future' => [['loaded' => 'future']], 'attempt in the future' => [['attempt' => 'future']],
-            'no attempt' => [['attempt' => null]], 'no wait' => [['wait' => null]], 'negative wait' => [['wait' => -1]],
+            'loaded in the future' => [['loaded' => 'future']],
+        ];
+    }
+
+    #[DataProvider('unusableAttempts')]
+    public function testAnUnusableStoredAttemptIsIgnored(array $entry): void
+    {
+        $this->down();
+        $this->request();
+        $this->change(array_map(fn($value) => $value === 'future' ? $this->suite->now + 31 : $value, $entry));
+        $this->publish('es256-a');
+        self::assertSame('accepted', $this->request());
+        self::assertSame('accepted', $this->request());
+        self::assertCount(2, $this->fetched);
+    }
+
+    public static function unusableAttempts(): array
+    {
+        return [
+            'attempt in the future' => [['attempt' => 'future']], 'no attempt' => [['attempt' => null]],
+            'no wait' => [['wait' => null]], 'negative wait' => [['wait' => -1]],
             'negative failures' => [['failures' => -1]], 'fraction of a failure' => [['failures' => 0.5]],
         ];
+    }
+
+    public function testEvictedKeysAreFetchedAtOnce(): void
+    {
+        $this->request();
+        unset($this->items[$this->slot('keys')]);
+        self::assertSame('accepted', $this->request());
+        self::assertCount(2, $this->fetched);
+    }
+
+    public function testAWorkerHoldingOlderKeysNeverRestoresThem(): void
+    {
+        $this->request();
+        $this->clock->advance(601);
+        $this->interrupt = function (): void {
+            $this->publish('rs256-a');
+            $this->request($this->token('rs256-a'));
+            $this->down();
+        };
+        self::assertSame('accepted', $this->request());
+        self::assertSame($this->suite->now + 601, $this->entry('loaded')->loaded);
+        self::assertSame('accepted', $this->request($this->token('rs256-a')));
+        self::assertSame('refused', $this->request());
+    }
+
+    public function testStoredKeysWithPrivateMembersAreNotUsed(): void
+    {
+        $this->request();
+        $this->down();
+        $keys = $this->entry('keys')->keys;
+        $keys[0]->k = 'secret';
+        $this->change(['keys' => $keys]);
+        self::assertSame('refused', $this->request());
+        self::assertCount(1, $this->fetched);
     }
 
     public function testAHugeStoredWaitCannotStopRefreshes(): void
@@ -362,10 +446,10 @@ final class JwksCacheTest extends TestCase
         $this->endpoint = static fn() => new Response(200, [], json_encode(['keys' => [...$published,$leaked,$extra,'text']]));
         $token = $this->token();
         self::assertSame('accepted', $this->request($token));
-        $record = $this->record();
+        $record = $this->entry('keys');
         self::assertEquals([...$published,$published[0]], $record->keys);
-        self::assertSame(['keys','loaded','attempt','wait','failures'], array_keys((array) $record));
-        self::assertStringNotContainsString(explode('.', $token)[2], json_encode($record));
+        self::assertSame(['keys','loaded'], array_keys((array) $record));
+        self::assertStringNotContainsString(explode('.', $token)[2], implode($this->items));
         foreach ($names as $name) {
             self::assertSame('accepted', $this->request($this->token($name)));
         }

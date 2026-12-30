@@ -267,9 +267,11 @@ of the runtime used in CI. A milestone closes only after its checks run.
   limits unknown-key requests, and failed fetches never reset the stale
   deadline. An optional trusted PSR-16 jwksCache applies both limits across
   requests, because PHP-FPM discards the instance after each one. PSR-16 has
-  no atomic add, so a refresh is claimed by writing its attempt time first.
+  no atomic add, so a refresh is claimed by writing its attempt time first,
+  in an entry apart from the keys so that a claim cannot restore older keys.
   Workers reading in that instant can also fetch. Until any fetch has
   answered, each worker makes its own so that a cold start refuses nobody.
+  First fetches that fail together count as one failure for the retry wait.
   Age counts from the start of a fetch and an older answer never replaces a
   newer one. Token bodies need a seekable PSR stream for form authentication
   so downstream code sees the original cursor. Use an Authorization header

@@ -25,6 +25,7 @@ final class JwksTokenReader implements TokenReaderInterface
     /** @internal Default deadline of one key set fetch. */
     public const FETCH_TIMEOUT_MS = 5000;
     private const MAX_KEYS = 128;
+    private const MAX_ENTRY_BYTES = 2 * ClientHttp::MAX_KEY_SET_BYTES;
     private const MAX_DOUBLINGS = 30;
 
     /** @var list<\stdClass> */
@@ -33,7 +34,8 @@ final class JwksTokenReader implements TokenReaderInterface
     private ?int $loaded = null;
     private int $wait;
     private int $failures = 0;
-    private readonly string $slot;
+    private readonly string $keySlot;
+    private readonly string $attemptSlot;
     /** @var list<string> */
     private readonly array $algorithms;
 
@@ -47,7 +49,7 @@ final class JwksTokenReader implements TokenReaderInterface
      *     ages and the fetch interval then hold across requests. While no worker has usable keys, a failed fetch is
      *     retried after 1, 2, 4 and more seconds, up to $minFetchIntervalSeconds. Anyone who can write to this cache
      *     can sign tokens the reader accepts, so use one only your application can write. The reader fetches as it
-     *     does without a cache when an entry is missing or malformed or the cache throws.
+     *     does without a cache when its keys are missing or malformed or the cache throws.
      */
     public function __construct(
         private readonly ClientHttp $http,
@@ -81,7 +83,9 @@ final class JwksTokenReader implements TokenReaderInterface
         }
         $this->algorithms = $allowed;
         $this->wait = $minFetchIntervalSeconds;
-        $this->slot = $jwksCache === null ? '' : hash('sha256', json_encode(['access-token-keys-v1',$issuer,$jwksUri], JSON_THROW_ON_ERROR));
+        $source = $jwksCache === null ? '' : json_encode([$issuer,$jwksUri], JSON_THROW_ON_ERROR);
+        $this->keySlot = hash('sha256', 'access-token-keys-v1' . $source);
+        $this->attemptSlot = hash('sha256', 'access-token-attempt-v1' . $source);
     }
 
     /** @return Token<TClient,TUser>|null Authenticated access claims for the configured resource. */
@@ -101,7 +105,7 @@ final class JwksTokenReader implements TokenReaderInterface
             || (property_exists($header, 'kid') && !is_string($header->kid))) {
             return null;
         }
-        $this->restore();
+        $this->restoreKeys();
         $now = $this->clock->now()->getTimestamp();
         if ($this->loaded === null || $now - $this->loaded > $this->cacheAgeSeconds || $now - $this->loaded > $this->maxStaleSeconds) {
             $this->refresh();
@@ -133,8 +137,11 @@ final class JwksTokenReader implements TokenReaderInterface
 
     private function refresh(): bool
     {
+        $this->restoreAttempt();
         $now = $this->clock->now()->getTimestamp();
-        if ($this->attempt === null || $now - $this->attempt >= $this->wait) {
+        // The two cache entries can be evicted separately, so missing keys end a wait that no failure caused.
+        $evicted = $this->jwksCache !== null && $this->failures === 0 && !$this->usable($now);
+        if ($this->attempt === null || $evicted || $now - $this->attempt >= $this->wait) {
             $this->attempt = $now;
             $this->claim($now);
             try {
@@ -170,7 +177,7 @@ final class JwksTokenReader implements TokenReaderInterface
         }
         $this->wait = $this->usable($now) ? $this->minFetchIntervalSeconds
             : min($this->minFetchIntervalSeconds, intdiv($this->fetchTimeoutMs - 1, 1000) + 1);
-        $this->save();
+        $this->saveAttempt();
     }
 
     /** @param array<array-key,mixed> $keys */
@@ -185,8 +192,9 @@ final class JwksTokenReader implements TokenReaderInterface
         }
         $this->keys = VerificationKeys::publicOnly($keys, 'pub');
         $this->loaded = $started;
-        if (($this->shared()['loaded'] ?? 0) <= $started) {
-            $this->save();
+        if (($this->sharedKeys()['loaded'] ?? 0) <= $started) {
+            $this->write($this->keySlot, ['keys' => $this->keys,'loaded' => $started]);
+            $this->saveAttempt();
         }
     }
 
@@ -196,67 +204,87 @@ final class JwksTokenReader implements TokenReaderInterface
         if ($this->jwksCache === null) {
             return false;
         }
-        $before = $this->loaded;
-        $this->restore();
+        $loaded = $this->loaded;
+        $failures = $this->failures;
+        $this->restoreKeys();
+        $this->restoreAttempt();
         $now = $this->clock->now()->getTimestamp();
         if ($this->usable($now)) {
-            return $this->loaded !== $before;
+            return $this->loaded !== $loaded;
+        }
+        // Overlapping fetches that fail together are one failure.
+        if ($this->failures > $failures) {
+            return false;
         }
         $this->attempt = $now;
         $this->wait = min($this->minFetchIntervalSeconds, 1 << $this->failures);
         $this->failures = min($this->failures + 1, self::MAX_DOUBLINGS);
-        $this->save();
+        $this->saveAttempt();
         return false;
     }
 
-    private function restore(): void
+    private function restoreKeys(): void
     {
-        $saved = $this->shared();
-        if ($saved === null || [$saved['loaded'] ?? -1,$saved['attempt']] < [$this->loaded ?? -1,$this->attempt ?? -1]) {
-            return;
+        $saved = $this->sharedKeys();
+        if ($saved !== null && $saved['loaded'] >= ($this->loaded ?? 0)) {
+            $this->keys = $saved['keys'];
+            $this->loaded = $saved['loaded'];
         }
-        $this->keys = $saved['keys'];
-        $this->loaded = $saved['loaded'];
-        $this->attempt = $saved['attempt'];
-        $this->wait = min($saved['wait'], $this->minFetchIntervalSeconds);
-        $this->failures = min($saved['failures'], self::MAX_DOUBLINGS);
     }
 
-    /** @return array{keys:list<\stdClass>,loaded:int|null,attempt:int,wait:int,failures:int}|null */
-    private function shared(): ?array
+    private function restoreAttempt(): void
     {
-        try {
-            $saved = $this->jwksCache?->get($this->slot);
-            $doc = is_string($saved) ? json_decode($saved, depth: 64, flags: JSON_THROW_ON_ERROR) : null;
-        } catch (\Throwable) {
-            return null;
-        }
-        if (!$doc instanceof \stdClass) {
-            return null;
-        }
-        $keys = $doc->keys ?? null;
-        $loaded = $doc->loaded ?? null;
+        $doc = $this->read($this->attemptSlot);
         $attempt = $doc->attempt ?? null;
         $wait = $doc->wait ?? null;
         $failures = $doc->failures ?? null;
-        if (!is_array($keys) || count($keys) > self::MAX_KEYS || ($loaded === null && $keys !== [])
-            || ($loaded !== null && !is_int($loaded)) || !is_int($attempt) || !is_int($wait) || !is_int($failures)
-            || min($loaded ?? 0, $attempt, $wait, $failures) < 0
-            || max($loaded ?? 0, $attempt) - $this->clock->now()->getTimestamp() > $this->clockSkewSeconds) {
-            return null;
+        if (!$this->isPast($attempt) || !is_int($wait) || !is_int($failures) || min($wait, $failures) < 0 || $attempt < ($this->attempt ?? 0)) {
+            return;
         }
-        return ['keys' => VerificationKeys::publicOnly($keys, 'pub'),'loaded' => $loaded,'attempt' => $attempt,'wait' => $wait,'failures' => $failures];
+        $this->attempt = $attempt;
+        $this->wait = min($wait, $this->minFetchIntervalSeconds);
+        $this->failures = min($failures, self::MAX_DOUBLINGS);
     }
 
-    private function save(): void
+    /** @return array{keys:list<\stdClass>,loaded:int}|null */
+    private function sharedKeys(): ?array
+    {
+        $doc = $this->read($this->keySlot);
+        $keys = $doc->keys ?? null;
+        $loaded = $doc->loaded ?? null;
+        return is_array($keys) && count($keys) <= self::MAX_KEYS && $this->isPast($loaded)
+            ? ['keys' => VerificationKeys::publicOnly($keys, 'pub'),'loaded' => $loaded] : null;
+    }
+
+    /** @phpstan-assert-if-true int $time */
+    private function isPast(mixed $time): bool
+    {
+        return is_int($time) && $time >= 0 && $time - $this->clock->now()->getTimestamp() <= $this->clockSkewSeconds;
+    }
+
+    private function saveAttempt(): void
+    {
+        $this->write($this->attemptSlot, ['attempt' => $this->attempt,'wait' => $this->wait,'failures' => $this->failures]);
+    }
+
+    private function read(string $slot): ?\stdClass
     {
         try {
-            $this->jwksCache?->set($this->slot, json_encode([
-                'keys' => $this->keys, 'loaded' => $this->loaded, 'attempt' => $this->attempt,
-                'wait' => $this->wait, 'failures' => $this->failures,
-            ], JSON_THROW_ON_ERROR), max(1, $this->maxStaleSeconds));
+            $saved = $this->jwksCache?->get($slot);
+            $doc = is_string($saved) && strlen($saved) <= self::MAX_ENTRY_BYTES ? json_decode($saved, depth: 64, flags: JSON_THROW_ON_ERROR) : null;
+            return $doc instanceof \stdClass ? $doc : null;
         } catch (\Throwable) {
-            // The object still holds the keys when the cache cannot.
+            return null;
+        }
+    }
+
+    /** @param array<string,mixed> $entry */
+    private function write(string $slot, array $entry): void
+    {
+        try {
+            $this->jwksCache?->set($slot, json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), max(1, $this->maxStaleSeconds));
+        } catch (\Throwable) {
+            // The object still holds the entry when the cache cannot.
         }
     }
 }
