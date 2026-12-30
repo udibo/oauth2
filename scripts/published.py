@@ -85,6 +85,7 @@ class Consumer:
             "AUTH_CLIENT_SECRET",
             "AUTH_CALLBACK_URL",
             "PORT",
+            "RUN_BROWSER",
             "IDP_SIGNING_KEY",
         ):
             self.env.pop(name, None)
@@ -251,18 +252,6 @@ def php(c):
                 expect=result,
             )
 
-    browser = c.block(LOGIN, "php", "new BffProxy(")
-    c.run(
-        "composer",
-        "require",
-        "--no-interaction",
-        f"udibo/oauth2-laravel:^{series}",
-        "illuminate/events:^13.0",
-        "guzzlehttp/guzzle",
-    )
-    c.save("sample.php", browser)
-    c.run("php", "-d", "zend.assertions=1", "-d", "assert.exception=1", "sample.php")
-
     for page in sorted((c.docs / "docs/guides").glob("*.md")):
         if page.stem in ("protect-an-api", "add-sign-in"):
             continue
@@ -286,6 +275,18 @@ def php(c):
                 "assert.exception=1",
                 "sample.php",
             )
+
+    browser = c.block(LOGIN, "php", "new BffProxy(")
+    c.run(
+        "composer",
+        "require",
+        "--no-interaction",
+        f"udibo/oauth2-laravel:^{series}",
+        "illuminate/events:^13.0",
+        "guzzlehttp/guzzle",
+    )
+    c.save("sample.php", browser)
+    c.run("php", "-d", "zend.assertions=1", "-d", "assert.exception=1", "sample.php")
 
 
 def ruby(c):
