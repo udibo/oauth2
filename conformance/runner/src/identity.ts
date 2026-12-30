@@ -34,12 +34,6 @@ export interface OpSpec {
    */
   outcomes?: Record<string, string[]>;
   exports: Record<string, string[]>;
-  /**
-   * Languages whose library does not have this op yet, each with the reason.
-   * Their harness does not serve it, and scenarios that call it are skipped
-   * for them, not run.
-   */
-  pending?: Record<string, string>;
 }
 
 /** One event type's entry in `identity-ops.yaml`. */
@@ -51,10 +45,6 @@ export interface EventSpec {
 /** The parsed `identity-ops.yaml`. */
 export interface OpsFile {
   version: number;
-  /** Languages in which no op may be pending. */
-  complete_languages?: string[];
-  /** The exact count of pending ops and of the scenarios they skip, per language. */
-  pending_ceiling?: Record<string, { ops: number; scenarios: number }>;
   ops: Record<string, OpSpec>;
   fault_points: string[];
   /** Every identity error code a library may answer; `error:` faults must use one. */
@@ -249,32 +239,6 @@ function unknownKeys(value: unknown, allowed: string[], where: string): string[]
 /** Loads `identity-ops.yaml`. */
 export function loadOps(root = SUITE_ROOT): OpsFile {
   return parse(readFileSync(join(root, "identity-ops.yaml"), "utf8")) as OpsFile;
-}
-
-/** The ops `language` has not built yet, by name, with each reason. */
-export function pendingOps(ops: OpsFile, language: string): Map<string, string> {
-  return new Map(
-    Object.entries(ops.ops).flatMap(([op, spec]) => {
-      const reason = spec.pending?.[language];
-      return reason === undefined ? [] : [[op, reason] as const];
-    }),
-  );
-}
-
-/** Every op a scenario's steps call, nested and `before` steps included. */
-export function scenarioOps(scenario: IdentityScenario): Set<string> {
-  const found = new Set<string>();
-  const walk = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      value.forEach(walk);
-    } else if (typeof value === "object" && value !== null) {
-      const { call } = value as { call?: unknown };
-      if (typeof call === "string") found.add(call);
-      Object.values(value).forEach(walk);
-    }
-  };
-  walk(scenario.steps);
-  return found;
 }
 
 /** The identity defaults by name: `spec/identity.yaml`, plus `pbkdf2_iterations` and `max_key_set_bytes` from `spec/defaults.yaml`. */

@@ -12,13 +12,6 @@
 # `exact_events: true` marks a service-level op: every single-call step of it
 # must list its events as an array, so an extra or duplicated event fails.
 version: 1
-# Languages whose harness serves every op; no op may be pending in them.
-complete_languages: [typescript, rust, go, python, java, ruby, php, csharp]
-# The exact number of ops pending in each language, and of scenarios that
-# skip because they call one. Change the numbers in the same change as the
-# pending entries; they only ever go down. A port's tracking issue carries
-# its numbers, and a port is not at parity while either is above zero.
-pending_ceiling: {}
 ops:
   users.get:
     summary: >-

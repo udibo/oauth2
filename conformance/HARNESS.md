@@ -629,12 +629,6 @@ default), `client_data` (members to set, `null` removes one),
 or null). The positive ceremonies it builds are held to the independent
 cases in `vectors/passkey-ceremonies.json` by each language's vector test.
 
-An op whose library a language has not built yet lists that language under
-`pending` in `identity-ops.yaml`, with the reason. That harness does not serve
-the op, and every scenario that calls it is skipped for that language (and
-counted in the job summary) rather than run. An op cannot be both pending and
-list exports for a language, and a pending scenario cannot also be excluded.
-
 A scenario a language cannot run goes in
 `conformance/identity-exclusions/<language>.yaml` as `{ id, reason,
 fails_with }`, where `fails_with` is `unsupported` (a missing op or a refused
