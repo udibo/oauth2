@@ -62,6 +62,7 @@ from udibo.oauth2.server.dpop import (
     DPOP_SIGNING_ALGORITHMS,
     DpopOptions,
     DpopProofTarget,
+    requires_nonce,
     verify_dpop_proof,
 )
 from udibo.oauth2.text import decode_form, utf8_decode
@@ -603,13 +604,6 @@ class ResourceServer(Generic[ClientT, UserT]):
             raise TypeError("dpop_url must be a plain function, not a coroutine one")
         if not url:
             raise ServerError("DPoP needs the resource's origin")
-        nonce_required = False
-        if dpop.nonce is not None:
-            nonce_required = (
-                True
-                if dpop.nonce.required is None
-                else await resolve(dpop.nonce.required(None)) is not False
-            )
         options = dpop if dpop.clock is not None else replace(dpop, clock=self._clock)
         try:
             proof = await verify_dpop_proof(
@@ -618,7 +612,7 @@ class ResourceServer(Generic[ClientT, UserT]):
                     method=request.method,
                     url=url,
                     access_token=presented.access_token,
-                    nonce_required=nonce_required,
+                    nonce_required=await requires_nonce(dpop, None),
                 ),
                 options,
             )
