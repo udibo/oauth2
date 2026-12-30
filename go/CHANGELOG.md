@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.30.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.30.0) (2026-12-30)
+
+### Features
+
+- let a permission check reach a loopback tenant over HTTP (#1933) (f4f9abe0)
+
 ## [v0.29.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.29.0) (2026-12-27)
 
 ### Features
