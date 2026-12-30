@@ -465,11 +465,18 @@ describe("every workflow", () => {
 
   it("pins each action to a full commit SHA", () => {
     const unpinned: string[] = [];
-    for (const file of files) {
-      const text = readFileSync(join(dir, file), "utf8");
+    const pending = files.map((file) => `.github/workflows/${file}`);
+    const scanned = new Set(pending);
+    for (const file of pending) {
+      const text = readFileSync(join(dir, "../..", file), "utf8");
       for (const match of text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
-        if (!/@[0-9a-f]{40}$/.test(match[1]!))
-          unpinned.push(`${file}: ${match[1]}`);
+        const action = match[1]!;
+        if (action.startsWith("./")) {
+          const shared = `${action.slice(2)}/action.yml`;
+          if (!scanned.has(shared)) pending.push(shared);
+          scanned.add(shared);
+        } else if (!/@[0-9a-f]{40}$/.test(action))
+          unpinned.push(`${file}: ${action}`);
       }
     }
     expect(unpinned).toEqual([]);

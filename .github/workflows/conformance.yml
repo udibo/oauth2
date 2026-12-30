@@ -47,7 +47,7 @@ jobs:
             changed=conformance/
           fi
           for language in typescript rust go java python php ruby csharp; do
-            if grep -qE "^($language/|conformance/|spec/|\.github/workflows/conformance\.yml$)" <<< "$changed"; then
+            if grep -qE "^($language/|conformance/|spec/|\.github/(conformance/|workflows/conformance\.yml$))" <<< "$changed"; then
               echo "$language=true" >> "$GITHUB_OUTPUT"
             else
               echo "$language=false" >> "$GITHUB_OUTPUT"
@@ -74,18 +74,8 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Type-check
         run: pnpm check
       - name: Run the runner's own tests
@@ -100,57 +90,26 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Start the TypeScript harness
         id: harness
         working-directory: typescript
         run: |
           node conformance/harness.ts > "$RUNNER_TEMP/harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=harness.log
       - name: Run the conformance suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
         run: pnpm conformance --target "$TARGET" --lang typescript --junit "$RUNNER_TEMP/conformance-typescript.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-typescript.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-typescript.xml" typescript >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript
-          path: |
-            ${{ runner.temp }}/conformance-typescript.xml
-            ${{ runner.temp }}/harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript
 
   typescript-client:
     name: Run the client suite against TypeScript
@@ -161,58 +120,26 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Start the TypeScript client harness
         id: harness
         working-directory: typescript
         run: |
           node conformance/client-harness.ts > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=client-harness.log
       - name: Run the client suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
         run: pnpm conformance --client-target "$TARGET" --lang typescript --junit "$RUNNER_TEMP/conformance-typescript-client.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-typescript-client.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-typescript-client.xml" typescript-client >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-client
-          path: |
-            ${{ runner.temp }}/conformance-typescript-client.xml
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
-
+          suite: typescript-client
 
   typescript-bff:
     name: Run the BFF suite against TypeScript (${{ matrix.adapter }})
@@ -231,36 +158,16 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Start the TypeScript BFF harness
         id: harness
         working-directory: typescript
         run: |
           node conformance/${{ matrix.harness }} > "$RUNNER_TEMP/bff-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/bff-harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/bff-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=bff-harness.log
       - name: Run the BFF suite
         working-directory: conformance/runner
         env:
@@ -274,22 +181,12 @@ jobs:
         run: |
           pnpm vitest run --project scripts conformance/bff-client.test.ts --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/bff-client.json"
           node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (r.numPassedTests === 0 || r.numPendingTests > 0 || r.numTodoTests > 0) { console.error(`BffClient: ${r.numPassedTests} passed, ${r.numPendingTests} skipped`); process.exit(1); }' "$RUNNER_TEMP/bff-client.json"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-typescript-bff.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-typescript-bff.xml" typescript-bff-${{ matrix.adapter }} >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-bff-${{ matrix.adapter }}
-          path: |
-            ${{ runner.temp }}/conformance-typescript-bff.xml
-            ${{ runner.temp }}/bff-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript-bff-${{ matrix.adapter }}
+          report: conformance-typescript-bff.xml
   typescript-identity:
     name: Run the identity suite against TypeScript
     needs: changes
@@ -299,58 +196,27 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Start the identity harness
         id: harness
         working-directory: typescript
         run: |
           node conformance/identity-harness.ts > "$RUNNER_TEMP/identity-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/identity-harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/identity-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=identity-harness.log
       - name: Run the identity suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
           CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang typescript --junit "$RUNNER_TEMP/conformance-typescript-identity.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-typescript-identity.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-typescript-identity.xml" typescript-identity >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-identity
-          path: |
-            ${{ runner.temp }}/conformance-typescript-identity.xml
-            ${{ runner.temp }}/identity-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript-identity
 
   typescript-cross:
     name: Run the TypeScript client against the TypeScript server
@@ -361,65 +227,28 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Start the TypeScript server and client harnesses
         id: harness
         working-directory: typescript
         run: |
           node conformance/harness.ts > "$RUNNER_TEMP/harness.log" 2>&1 &
           node conformance/client-harness.ts > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang typescript --junit "$RUNNER_TEMP/conformance-typescript-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-typescript-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-typescript-cross.xml" typescript-cross >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-cross
-          path: |
-            ${{ runner.temp }}/conformance-typescript-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript-cross
 
   rust:
     name: Run the suite against Rust
@@ -439,19 +268,8 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Rust harness
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bin harness
@@ -460,34 +278,17 @@ jobs:
         working-directory: rust
         run: |
           target/debug/harness > "$RUNNER_TEMP/harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=harness.log
       - name: Run the conformance suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
         run: pnpm conformance --target "$TARGET" --lang rust --junit "$RUNNER_TEMP/conformance-rust.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust.xml" rust >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust
-          path: |
-            ${{ runner.temp }}/conformance-rust.xml
-            ${{ runner.temp }}/harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust
 
   typescript-client-rust-server:
     name: Run the TypeScript client against the Rust server
@@ -509,24 +310,10 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Rust harness
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bin harness
@@ -535,41 +322,19 @@ jobs:
         run: |
           rust/target/debug/harness > "$RUNNER_TEMP/harness.log" 2>&1 &
           (cd typescript && node conformance/client-harness.ts > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 100); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang rust --junit "$RUNNER_TEMP/conformance-rust-server-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-server-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-server-cross.xml" typescript-client-rust-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-client-rust-server
-          path: |
-            ${{ runner.temp }}/conformance-rust-server-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript-client-rust-server
+          report: conformance-rust-server-cross.xml
 
   rust-client:
     name: Run the client suite against Rust
@@ -589,19 +354,8 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Rust client harness
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bin client-harness
@@ -609,38 +363,17 @@ jobs:
         id: harness
         run: |
           rust/target/debug/client-harness > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$client" ]; then
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" client=client-harness.log
       - name: Run the client suite
         working-directory: conformance/runner
         env:
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --client-target "$CLIENT" --lang rust --junit "$RUNNER_TEMP/conformance-rust-client.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-client.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-client.xml" rust-client >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust-client
-          path: |
-            ${{ runner.temp }}/conformance-rust-client.xml
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust-client
 
 
   java-client:
@@ -661,19 +394,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Java client harness
         working-directory: java
         run: |
@@ -682,38 +404,17 @@ jobs:
         id: harness
         run: |
           java/conformance/build/install/conformance/bin/conformance > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$client" ]; then
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" client=client-harness.log
       - name: Run the client suite
         working-directory: conformance/runner
         env:
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --client-target "$CLIENT" --lang java --junit "$RUNNER_TEMP/conformance-java-client.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java-client.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java-client.xml" java-client >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-java-client
-          path: |
-            ${{ runner.temp }}/conformance-java-client.xml
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: java-client
 
   java:
     name: Run the suite against Java
@@ -733,19 +434,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Java harnesses
         working-directory: java
         run: |
@@ -754,37 +444,17 @@ jobs:
         id: harness
         run: |
           java/conformance/build/install/conformance/bin/server-harness > "$RUNNER_TEMP/harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            if [ -n "$server" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log
       - name: Run the conformance suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
         run: pnpm conformance --target "$SERVER" --lang java --junit "$RUNNER_TEMP/conformance-java.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java.xml" java >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-java
-          path: |
-            ${{ runner.temp }}/conformance-java.xml
-            ${{ runner.temp }}/harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: java
 
   java-identity:
     name: Run the identity suite against Java
@@ -804,19 +474,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Java identity harness
         working-directory: java
         run: |
@@ -825,35 +484,18 @@ jobs:
         id: harness
         run: |
           java/conformance/build/install/conformance/bin/identity-harness > "$RUNNER_TEMP/identity-harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/identity-harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/identity-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=identity-harness.log
       - name: Run the identity suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
           CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang java --junit "$RUNNER_TEMP/conformance-java-identity.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java-identity.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java-identity.xml" java-identity >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-java-identity
-          path: |
-            ${{ runner.temp }}/conformance-java-identity.xml
-            ${{ runner.temp }}/identity-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: java-identity
 
   java-bff:
     name: Run the BFF suite against Java
@@ -875,24 +517,10 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Java BFF harness
         working-directory: java
         run: |
@@ -901,17 +529,7 @@ jobs:
         id: harness
         run: |
           java/conformance/build/install/conformance/bin/bff-harness > "$RUNNER_TEMP/bff-harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            bff="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/bff-harness.log")"
-            if [ -n "$bff" ]; then
-              echo "bff=$bff" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/bff-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" bff=bff-harness.log
       - name: Run the BFF suite
         working-directory: conformance/runner
         env:
@@ -924,22 +542,11 @@ jobs:
         run: |
           pnpm vitest run --project scripts conformance/bff-client.test.ts --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/bff-client.json"
           node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (r.numPassedTests === 0 || r.numPendingTests > 0 || r.numTodoTests > 0) { console.error(`BffClient: ${r.numPassedTests} passed, ${r.numPendingTests} skipped`); process.exit(1); }' "$RUNNER_TEMP/bff-client.json"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java-bff.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java-bff.xml" java-bff >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-java-bff
-          path: |
-            ${{ runner.temp }}/conformance-java-bff.xml
-            ${{ runner.temp }}/bff-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: java-bff
 
   java-cross:
     name: Run the Java client against the Java server
@@ -959,19 +566,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Java harnesses
         working-directory: java
         run: |
@@ -981,41 +577,18 @@ jobs:
         run: |
           java/conformance/build/install/conformance/bin/server-harness > "$RUNNER_TEMP/harness.log" 2>&1 &
           java/conformance/build/install/conformance/bin/conformance > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang java --junit "$RUNNER_TEMP/conformance-java-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java-cross.xml" java-cross >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-java-cross
-          path: |
-            ${{ runner.temp }}/conformance-java-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: java-cross
   typescript-client-java-server:
     name: Run the TypeScript client against the Java server
     needs: changes
@@ -1036,24 +609,10 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Java harnesses
         working-directory: java
         run: |
@@ -1063,41 +622,19 @@ jobs:
         run: |
           java/conformance/build/install/conformance/bin/server-harness > "$RUNNER_TEMP/harness.log" 2>&1 &
           (cd typescript && node conformance/client-harness.ts > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang java --junit "$RUNNER_TEMP/conformance-java-server-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java-server-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java-server-cross.xml" typescript-client-java-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-client-java-server
-          path: |
-            ${{ runner.temp }}/conformance-java-server-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript-client-java-server
+          report: conformance-java-server-cross.xml
   java-client-typescript-server:
     name: Run the Java client against the TypeScript server
     needs: changes
@@ -1118,24 +655,10 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Java harnesses
         working-directory: java
         run: |
@@ -1145,41 +668,19 @@ jobs:
         run: |
           (cd typescript && node conformance/harness.ts > "$RUNNER_TEMP/harness.log" 2>&1 &)
           java/conformance/build/install/conformance/bin/conformance > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang java --junit "$RUNNER_TEMP/conformance-java-client-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-java-client-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-java-client-cross.xml" java-client-typescript-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-java-client-typescript-server
-          path: |
-            ${{ runner.temp }}/conformance-java-client-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: java-client-typescript-server
+          report: conformance-java-client-cross.xml
   rust-identity:
     name: Run the identity suite against Rust
     needs: changes
@@ -1200,24 +701,10 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Rust identity harness
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bin identity-harness
@@ -1225,35 +712,18 @@ jobs:
         id: harness
         run: |
           rust/target/debug/identity-harness > "$RUNNER_TEMP/identity-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/identity-harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/identity-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=identity-harness.log
       - name: Run the identity suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
           CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang rust --junit "$RUNNER_TEMP/conformance-rust-identity.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-identity.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-identity.xml" rust-identity >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust-identity
-          path: |
-            ${{ runner.temp }}/conformance-rust-identity.xml
-            ${{ runner.temp }}/identity-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust-identity
 
   rust-bff:
     name: Run the BFF suite against Rust
@@ -1275,24 +745,10 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Rust BFF harness
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bin bff-harness
@@ -1300,17 +756,7 @@ jobs:
         id: harness
         run: |
           rust/target/debug/bff-harness > "$RUNNER_TEMP/bff-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            bff="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/bff-harness.log")"
-            if [ -n "$bff" ]; then
-              echo "bff=$bff" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/bff-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" bff=bff-harness.log
       - name: Run the BFF suite
         working-directory: conformance/runner
         env:
@@ -1323,22 +769,11 @@ jobs:
         run: |
           pnpm vitest run --project scripts conformance/bff-client.test.ts --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/bff-client.json"
           node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (r.numPassedTests === 0 || r.numPendingTests > 0 || r.numTodoTests > 0) { console.error(`BffClient: ${r.numPassedTests} passed, ${r.numPendingTests} skipped`); process.exit(1); }' "$RUNNER_TEMP/bff-client.json"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-bff.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-bff.xml" rust-bff >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust-bff
-          path: |
-            ${{ runner.temp }}/conformance-rust-bff.xml
-            ${{ runner.temp }}/bff-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust-bff
   rust-client-typescript-server:
     name: Run the Rust client against the TypeScript server
     needs: changes
@@ -1359,24 +794,10 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Build the Rust client harness
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bin client-harness
@@ -1385,49 +806,26 @@ jobs:
         run: |
           (cd typescript && node conformance/harness.ts > "$RUNNER_TEMP/harness.log" 2>&1 &)
           rust/target/debug/client-harness > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang rust --junit "$RUNNER_TEMP/conformance-rust-client-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-client-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-client-cross.xml" rust-client-typescript-server >> "$GITHUB_STEP_SUMMARY"
       # Runs after the cross suite, since its tests reset the same server.
       - name: Read TypeScript-issued tokens with the Rust resource server
-        if: always() && steps.harness.outputs.ok == 'true'
+        if: always() && steps.harness.outputs.server != ''
         working-directory: rust
         env:
           UDIBO_OAUTH2_TYPESCRIPT_SERVER: ${{ steps.harness.outputs.server }}
         run: cargo test --locked -p udibo-oauth2-conformance --test typescript_server -- --ignored
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust-client-typescript-server
-          path: |
-            ${{ runner.temp }}/conformance-rust-client-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust-client-typescript-server
+          report: conformance-rust-client-cross.xml
 
   rust-cross:
     name: Run the Rust client against the Rust server
@@ -1447,19 +845,8 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Build the Rust harnesses
         working-directory: rust
         run: cargo build --locked -p udibo-oauth2-conformance --bins
@@ -1468,42 +855,18 @@ jobs:
         run: |
           rust/target/debug/harness > "$RUNNER_TEMP/harness.log" 2>&1 &
           rust/target/debug/client-harness > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 100); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang rust --junit "$RUNNER_TEMP/conformance-rust-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-cross.xml" rust-cross >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust-cross
-          path: |
-            ${{ runner.temp }}/conformance-rust-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust-cross
 
   python-client:
     name: Run the client suite against Python
@@ -1523,19 +886,8 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -1543,38 +895,17 @@ jobs:
         id: harness
         run: |
           (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$client" ]; then
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" client=client-harness.log
       - name: Run the client suite
         working-directory: conformance/runner
         env:
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-client.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-client.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-client.xml" python-client >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-client
-          path: |
-            ${{ runner.temp }}/conformance-python-client.xml
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-client
 
   python-identity:
     name: Run the identity suite against Python
@@ -1594,19 +925,8 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -1614,35 +934,18 @@ jobs:
         id: harness
         run: |
           (cd python && uv run python conformance/identity_harness.py > "$RUNNER_TEMP/identity-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/identity-harness.log")"
-            if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/identity-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" url=identity-harness.log
       - name: Run the identity suite
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
           CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang python --junit "$RUNNER_TEMP/conformance-python-identity.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.url != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-identity.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-identity.xml" python-identity >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-identity
-          path: |
-            ${{ runner.temp }}/conformance-python-identity.xml
-            ${{ runner.temp }}/identity-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-identity
 
   python-bff:
     name: Run the BFF suite against Python
@@ -1664,24 +967,10 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -1689,17 +978,7 @@ jobs:
         id: harness
         run: |
           (cd python && uv run python conformance/bff_harness.py > "$RUNNER_TEMP/bff-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            bff="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/bff-harness.log")"
-            if [ -n "$bff" ]; then
-              echo "bff=$bff" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/bff-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" bff=bff-harness.log
       - name: Run the BFF suite
         working-directory: conformance/runner
         env:
@@ -1712,22 +991,11 @@ jobs:
         run: |
           pnpm vitest run --project scripts conformance/bff-client.test.ts --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/bff-client.json"
           node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); if (r.numPassedTests === 0 || r.numPendingTests > 0 || r.numTodoTests > 0) { console.error(`BffClient: ${r.numPassedTests} passed, ${r.numPendingTests} skipped`); process.exit(1); }' "$RUNNER_TEMP/bff-client.json"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-bff.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-bff.xml" python-bff >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-bff
-          path: |
-            ${{ runner.temp }}/conformance-python-bff.xml
-            ${{ runner.temp }}/bff-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-bff
 
   python-client-typescript-server:
     name: Run the Python client against the TypeScript server
@@ -1749,24 +1017,10 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -1775,42 +1029,19 @@ jobs:
         run: |
           (cd typescript && node conformance/harness.ts > "$RUNNER_TEMP/harness.log" 2>&1 &)
           (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-client-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-client-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-client-cross.xml" python-client-typescript-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-client-typescript-server
-          path: |
-            ${{ runner.temp }}/conformance-python-client-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-client-typescript-server
+          report: conformance-python-client-cross.xml
 
   python:
     name: Run the suite against Python
@@ -1830,19 +1061,8 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -1850,37 +1070,17 @@ jobs:
         id: harness
         run: |
           (cd python && uv run python conformance/server_harness.py > "$RUNNER_TEMP/harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            if [ -n "$server" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log
       - name: Run the conformance suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
         run: pnpm conformance --target "$SERVER" --lang python --junit "$RUNNER_TEMP/conformance-python.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python.xml" python >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness log
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python
-          path: |
-            ${{ runner.temp }}/conformance-python.xml
-            ${{ runner.temp }}/harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python
 
   python-frameworks:
     name: Run the server and BFF suites against Python through ${{ matrix.framework }}
@@ -1904,19 +1104,8 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -1927,18 +1116,7 @@ jobs:
         run: |
           (cd python && uv run python conformance/server_harness.py --framework "$FRAMEWORK" > "$RUNNER_TEMP/harness.log" 2>&1 &)
           (cd python && uv run python conformance/bff_harness.py --framework "$FRAMEWORK" > "$RUNNER_TEMP/bff-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            bff="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/bff-harness.log")"
-            if [ -n "$server" ] && [ -n "$bff" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "bff=$bff" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/bff-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log bff=bff-harness.log
       - name: Run the conformance suite
         working-directory: conformance/runner
         env:
@@ -1993,19 +1171,8 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -2014,41 +1181,18 @@ jobs:
         run: |
           (cd python && uv run python conformance/server_harness.py > "$RUNNER_TEMP/harness.log" 2>&1 &)
           (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-cross.xml" python-cross >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-cross
-          path: |
-            ${{ runner.temp }}/conformance-python-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-cross
 
   typescript-client-python-server:
     name: Run the TypeScript client against the Python server
@@ -2070,24 +1214,10 @@ jobs:
           version: '0.13.12'
           python-version: '3.11'
           enable-cache: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -2096,41 +1226,19 @@ jobs:
         run: |
           (cd python && uv run python conformance/server_harness.py > "$RUNNER_TEMP/harness.log" 2>&1 &)
           (cd typescript && node conformance/client-harness.ts > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-server-cross.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.server != ''
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-server-cross.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-server-cross.xml" typescript-client-python-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-typescript-client-python-server
-          path: |
-            ${{ runner.temp }}/conformance-python-server-cross.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: typescript-client-python-server
+          report: conformance-python-server-cross.xml
 
   python-client-rust-server:
     name: Run the Python client against the Rust server
@@ -2161,19 +1269,8 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -2185,42 +1282,18 @@ jobs:
         run: |
           rust/target/debug/harness > "$RUNNER_TEMP/harness.log" 2>&1 &
           (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-client-rust-server.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-client-rust-server.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-client-rust-server.xml" python-client-rust-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-client-rust-server
-          path: |
-            ${{ runner.temp }}/conformance-python-client-rust-server.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-client-rust-server
 
   rust-client-python-server:
     name: Run the Rust client against the Python server
@@ -2251,19 +1324,8 @@ jobs:
         with:
           workspaces: rust
           key: conformance
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -2275,42 +1337,18 @@ jobs:
         run: |
           (cd python && uv run python conformance/server_harness.py --port 0 > "$RUNNER_TEMP/harness.log" 2>&1 &)
           rust/target/debug/client-harness > "$RUNNER_TEMP/client-harness.log" 2>&1 &
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-rust-client-python-server.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-rust-client-python-server.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-rust-client-python-server.xml" rust-client-python-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-rust-client-python-server
-          path: |
-            ${{ runner.temp }}/conformance-rust-client-python-server.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: rust-client-python-server
 
   python-client-go-server:
     name: Run the Python client against the Go server
@@ -2337,19 +1375,8 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: go/go.sum
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          package_json_file: conformance/runner/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: conformance/runner/pnpm-lock.yaml
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
       - name: Install the Python package
         working-directory: python
         run: uv sync
@@ -2361,42 +1388,18 @@ jobs:
         run: |
           "$RUNNER_TEMP/go-harness" > "$RUNNER_TEMP/harness.log" 2>&1 &
           (cd python && uv run python conformance/client_harness.py > "$RUNNER_TEMP/client-harness.log" 2>&1 &)
-          for _ in $(seq 1 150); do
-            server="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/harness.log")"
-            client="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/client-harness.log")"
-            if [ -n "$server" ] && [ -n "$client" ]; then
-              echo "server=$server" >> "$GITHUB_OUTPUT"
-              echo "client=$client" >> "$GITHUB_OUTPUT"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 0.2
-          done
-          cat "$RUNNER_TEMP/harness.log" "$RUNNER_TEMP/client-harness.log"
-          exit 1
+          "$GITHUB_WORKSPACE/.github/conformance/wait-for-harness.sh" server=harness.log client=client-harness.log
       - name: Run the cross suite
         working-directory: conformance/runner
         env:
           SERVER: ${{ steps.harness.outputs.server }}
           CLIENT: ${{ steps.harness.outputs.client }}
         run: pnpm conformance --target "$SERVER" --client-target "$CLIENT" --lang python --junit "$RUNNER_TEMP/conformance-python-client-go-server.xml"
-      - name: Summarize the results
-        if: always() && steps.harness.outputs.ok == 'true'
-        working-directory: conformance/runner
-        run: |
-          test -f "$RUNNER_TEMP/conformance-python-client-go-server.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-python-client-go-server.xml" python-client-go-server >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the JUnit report and harness logs
+      - name: Report the results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/conformance/report
         with:
-          name: conformance-python-client-go-server
-          path: |
-            ${{ runner.temp }}/conformance-python-client-go-server.xml
-            ${{ runner.temp }}/harness.log
-            ${{ runner.temp }}/client-harness.log
-          if-no-files-found: warn
-          retention-days: 30
+          suite: python-client-go-server
 
   php:
     name: PHP harness (${{ matrix.mode }})
@@ -2462,24 +1465,10 @@ jobs:
           working-directory: ruby
           ruby-version: '3.4'
           bundler-cache: true
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up the runner
+        uses: ./.github/conformance/setup
         with:
-          package_json_file: typescript/package.json
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: |
-            typescript/pnpm-lock.yaml
-            conformance/runner/pnpm-lock.yaml
-      - name: Install the package's dependencies
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
-      - name: Install the runner's dependencies
-        working-directory: conformance/runner
-        run: pnpm install --frozen-lockfile
+          package-json-file: typescript/package.json
       - name: Run the shared server and client scenarios
         working-directory: ruby
         run: |
