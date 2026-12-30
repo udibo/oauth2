@@ -21,12 +21,15 @@ type CheckResource struct {
 // token's subject holds Permissions, optionally on Resource.
 type PermissionCheck struct {
 	// Endpoint is trusted application configuration. The bearer credential is
-	// sent only to this HTTPS endpoint, and redirects are refused.
+	// sent only to this endpoint, which must use HTTPS unless AllowLoopbackHTTP
+	// is set, and redirects are refused.
 	Endpoint    string
 	AccessToken Secret
 	Permissions []string
 	Resource    *CheckResource
 	HTTPClient  *http.Client
+	// AllowLoopbackHTTP permits HTTP for a literal loopback Endpoint.
+	AllowLoopbackHTTP bool
 }
 
 // PermissionCheckResult is the answer: each requested permission maps to
@@ -41,7 +44,7 @@ type PermissionCheckResult struct {
 // decision concerning the token's subject and the requested resource.
 func CheckPermissions(ctx context.Context, o PermissionCheck) (result *PermissionCheckResult, failure error) {
 	defer finishClientExchange(ctx, &failure)
-	if err := safeEndpoint(o.Endpoint, false); err != nil {
+	if err := safeEndpoint(o.Endpoint, o.AllowLoopbackHTTP); err != nil {
 		return nil, err
 	}
 	if o.AccessToken.IsEmpty() || len(o.Permissions) == 0 || o.Resource != nil && (o.Resource.Type == "" || o.Resource.ID == "") {
