@@ -244,10 +244,12 @@ export async function sendRevocation(
       { cause: error },
     );
   }
-  const body = safeParse(redactSent(await bodyText(res), request.credentials));
+  const body = safeParse(await bodyText(res));
   const [code = "", description = ""] = isJsonObject(body)
     ? [body.error, body.error_description ?? body.message].map((value) =>
-        typeof value === "string" ? sanitizeProviderText(value) : "",
+        typeof value === "string"
+          ? sanitizeProviderText(redactSent(value, request.credentials))
+          : "",
       )
     : [];
   if (res.ok && !code) return;

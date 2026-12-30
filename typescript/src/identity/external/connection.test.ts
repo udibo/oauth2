@@ -376,24 +376,6 @@ describe.each(cases)("a connection through $name", (connector) => {
 
     expect(error.code).toBe("provider_error");
   });
-
-  it("keeps an echoed refresh token and client secret out of the error", async () => {
-    const { provider } = harness(connector, {
-      token: {
-        error: "invalid_request",
-        error_description: `bad ${LONG_TOKEN}`,
-      },
-      tokenStatus: 400,
-    });
-
-    const error = await rejection(
-      () => provider.refreshTokens(new Secret(LONG_TOKEN)),
-      ExternalAuthError,
-    );
-
-    expect(error.message).toContain("[REDACTED]");
-    expect(error.message).not.toContain(LONG_TOKEN);
-  });
 });
 
 describe("reading a connection's tokens", () => {
@@ -440,6 +422,52 @@ describe("reading a connection's tokens", () => {
     expect(await scopesOf("repo,user:email")).toEqual(["repo", "user:email"]);
     expect(await scopesOf("")).toEqual([]);
   });
+});
+
+describe("a provider that echoes the request", () => {
+  const LONG_SECRET = "s3cret~with/marks!";
+  const withLongSecret: ConnectorCase = {
+    ...oauth2Case,
+    create: (fetchImpl) =>
+      oauth2Provider({
+        id: "acme",
+        displayName: "Acme",
+        authorizationEndpoint: "https://acme.example/authorize",
+        tokenEndpoint: oauth2Case.tokenUrl,
+        clientId: "client",
+        clientSecret: LONG_SECRET,
+        defaultScopes: [],
+        mapProfile: () => ({ subject: "acme-1" }),
+        fetch: fetchImpl,
+      }),
+  };
+  const echoed = new URLSearchParams({
+    refresh_token: LONG_TOKEN,
+    client_secret: LONG_SECRET,
+  }).toString();
+
+  it.each([
+    [400, `${LONG_TOKEN} ${LONG_SECRET}`],
+    [200, `${LONG_TOKEN} ${LONG_SECRET}`],
+    [400, echoed],
+  ])(
+    "gets neither credential into the refresh error of an HTTP %i (%s)",
+    async (tokenStatus, description) => {
+      const { provider } = harness(withLongSecret, {
+        token: { error: "invalid_request", error_description: description },
+        tokenStatus,
+      });
+
+      const error = await rejection(
+        () => provider.refreshTokens(new Secret(LONG_TOKEN)),
+        ExternalAuthError,
+      );
+
+      expect(error.message.match(/\[REDACTED\]/g)).toHaveLength(2);
+      expect(error.message).not.toContain("s3cret");
+      expect(error.message).not.toContain("0123456789");
+    },
+  );
 });
 
 describe("refreshing", () => {
@@ -567,6 +595,8 @@ describe("revoking", () => {
 
   it.each([
     [401, {}, "configuration"],
+    [401, { error: "invalid_token" }, "configuration"],
+    [404, {}, "provider_error"],
     [400, { error: "invalid_client" }, "configuration"],
     [400, { error: "unsupported_token_type" }, "provider_error"],
     [503, { error: "invalid_token" }, "provider_error"],

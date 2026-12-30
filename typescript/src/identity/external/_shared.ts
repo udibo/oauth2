@@ -411,7 +411,12 @@ export function redactSent(
     }
     redacted = redacted
       .replaceAll(credential, "[REDACTED]")
+      .replaceAll(formEncoded(credential), "[REDACTED]")
       .replaceAll(encodeURIComponent(credential), "[REDACTED]");
   }
   return redacted;
+}
+
+function formEncoded(value: string): string {
+  return new URLSearchParams({ v: value }).toString().slice("v=".length);
 }

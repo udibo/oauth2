@@ -646,7 +646,7 @@ if (tokens) {
 | --------- | ---------------------------------------------- | ----------------------------------------------------------------- |
 | Google    | `accessType: "offline"`, `prompt: "consent"`   | Google may end every token your app holds for the person |
 | GitHub    | Use a GitHub App with expiring user tokens     | Ends that one access token, so refresh first if it has expired    |
-| Discord | Nothing: Discord always sends one | Calls Discord's revocation endpoint |
+| Discord | Nothing: Discord always sends one | Discord ends every token of that authorization |
 | Microsoft | Add the `offline_access` scope                 | Nothing: `revokeTokens` answers `false`                           |
 | OpenID    | Usually the `offline_access` scope             | Calls the discovered `revocation_endpoint`; `false` without one   |
 | OAuth 2.0 | Up to the provider                             | Calls the `revocationEndpoint` you set; `false` without one       |

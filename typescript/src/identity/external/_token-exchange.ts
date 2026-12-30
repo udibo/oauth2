@@ -136,8 +136,10 @@ export async function runTokenExchange(
   }
 
   if (!res.ok) {
-    const text = withoutCredentials(body.text);
-    const reported = reportedOAuth2Error(safeParse(text));
+    const reported = reportedOAuth2Error(
+      safeParse(body.text),
+      withoutCredentials,
+    );
     if (reported) {
       input.onReportedError?.(reported.code, res.status);
       throw fail(
@@ -148,7 +150,7 @@ export async function runTokenExchange(
     }
     throw fail(
       `token endpoint responded with HTTP ${res.status}` +
-        `${errorBodySuffix(text)}${body.oversized ? " (truncated)" : ""}` +
+        `${errorBodySuffix(withoutCredentials(body.text))}${body.oversized ? " (truncated)" : ""}` +
         `. ${input.httpErrorHint}`,
     );
   }
@@ -186,9 +188,7 @@ export async function runTokenExchange(
     );
   }
 
-  const reported =
-    reportedOAuth2Error(parsed) &&
-    reportedOAuth2Error(safeParse(withoutCredentials(body.text)));
+  const reported = reportedOAuth2Error(parsed, withoutCredentials);
   if (reported) input.onReportedError?.(reported.code, res.status);
   const value = parsed[requiredField];
   if (reported || typeof value !== "string" || value.length === 0) {
@@ -248,14 +248,21 @@ interface ReportedOAuth2Error {
   uri: string;
 }
 
-function reportedOAuth2Error(value: unknown): ReportedOAuth2Error | null {
+function reportedOAuth2Error(
+  value: unknown,
+  withoutCredentials: (text: string) => string,
+): ReportedOAuth2Error | null {
   if (!isJsonObject(value)) return null;
-  const code = sanitizeProviderText(asString(value.error) ?? "");
+  const code = sanitizeProviderText(
+    withoutCredentials(asString(value.error) ?? ""),
+  );
   if (!code) return null;
   const description = sanitizeProviderText(
-    asString(value.error_description) ?? "",
+    withoutCredentials(asString(value.error_description) ?? ""),
   );
-  const uri = sanitizeProviderText(asString(value.error_uri) ?? "");
+  const uri = sanitizeProviderText(
+    withoutCredentials(asString(value.error_uri) ?? ""),
+  );
   return {
     code,
     description: description ? ` (${description})` : "",
