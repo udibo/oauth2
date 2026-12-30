@@ -203,7 +203,10 @@ export interface JwksTokenReaderOptions<App extends OAuth2Types> {
    * Minimum interval between JWKS fetches. Defaults to 30000 (30 seconds).
    * This is the guard that stops a flood of tokens bearing unknown `kid`s
    * from turning this reader into a JWKS-endpoint DoS amplifier; the cost is
-   * that a key rotation is picked up at most one interval late. Zero or
+   * that a key rotation is picked up at most one interval late. While a
+   * failed fetch leaves the reader with no keys, every token is refused, so
+   * it tries again sooner: after at most 1 second, doubling with each failure
+   * up to this interval, which also caps the first wait. Zero or
    * negative removes the throttle entirely — a test-only setting, never
    * appropriate against a real endpoint.
    */
@@ -301,6 +304,9 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
   },
   ...ML_DSA,
 };
+
+const FIRST_RETRY_MS = 1_000;
+const RETRY_JITTER = 0.25;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -482,6 +488,8 @@ export class JwksTokenReader<
   #entries: JwksEntry[] = [];
   #fetchedAt = 0;
   #lastAttemptAt = 0;
+  #failuresWithoutKeys = 0;
+  #nextFetchDelayMs: number;
   #inFlight?: Promise<void>;
 
   /**
@@ -525,6 +533,7 @@ export class JwksTokenReader<
     this.#cacheMaxAgeMs = options.cacheMaxAgeMs ?? 600_000;
     this.#maxStaleMs = options.maxStaleMs ?? 86_400_000;
     this.#minFetchIntervalMs = options.minFetchIntervalMs ?? 30_000;
+    this.#nextFetchDelayMs = this.#minFetchIntervalMs;
     if (
       !(this.#maxStaleMs >= 0) ||
       this.#maxStaleMs < this.#minFetchIntervalMs
@@ -548,11 +557,12 @@ export class JwksTokenReader<
    *
    * Refreshes the keys when no published key verifies the signature — at
    * most one fetch per {@linkcode
-   * JwksTokenReaderOptions.minFetchIntervalMs}, shared by concurrent
-   * callers. A token whose `kid` matched a cached key and still failed
-   * verification is a forgery, not a rotation, and provokes no fetch. A
-   * stale read awaits its refresh. Concurrent reads can use cached keys
-   * within the stale limit while the refresh is in progress.
+   * JwksTokenReaderOptions.minFetchIntervalMs}, or sooner while failed
+   * fetches leave it with no keys, shared by concurrent callers. A token
+   * whose `kid` matched a cached key and still failed verification is a
+   * forgery, not a rotation, and provokes no fetch. A stale read awaits its
+   * refresh. Concurrent reads can use cached keys within the stale limit
+   * while the refresh is in progress.
    *
    * @returns The token with client/user/scope info, or `undefined` when the
    *   token is malformed, signed by an unknown or unaccepted key, or fails
@@ -764,7 +774,7 @@ export class JwksTokenReader<
 
   async #refresh(): Promise<void> {
     if (this.#inFlight) return await this.#inFlight;
-    if (this.#clock.now() - this.#lastAttemptAt < this.#minFetchIntervalMs) {
+    if (this.#clock.now() - this.#lastAttemptAt < this.#nextFetchDelayMs) {
       if (this.#entries.length === 0) {
         throw new TemporarilyUnavailableError("jwks is unavailable");
       }
@@ -774,10 +784,29 @@ export class JwksTokenReader<
     this.#inFlight = promise;
     try {
       await promise;
+      this.#failuresWithoutKeys = 0;
+      this.#nextFetchDelayMs = this.#minFetchIntervalMs;
+    } catch (error) {
+      this.#delayFetchAfterFailure();
+      throw error;
     } finally {
       this.#inFlight = undefined;
       this.#lastAttemptAt = this.#clock.now();
     }
+  }
+
+  #delayFetchAfterFailure(): void {
+    if (this.#entries.length > 0) {
+      this.#nextFetchDelayMs = this.#minFetchIntervalMs;
+      return;
+    }
+    const backoffMs = FIRST_RETRY_MS * 2 ** this.#failuresWithoutKeys;
+    this.#failuresWithoutKeys += 1;
+    const [random] = crypto.getRandomValues(new Uint8Array(1));
+    this.#nextFetchDelayMs =
+      backoffMs < this.#minFetchIntervalMs
+        ? backoffMs * (1 - RETRY_JITTER * (random / 256))
+        : this.#minFetchIntervalMs;
   }
 
   async #load(): Promise<void> {
