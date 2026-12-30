@@ -4,6 +4,7 @@ import { Secret } from "../../models/secret.ts";
 import { signTestIdToken, testJwks } from "./_test_id_token.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
+import { discordProvider } from "./discord.ts";
 import { githubProvider } from "./github.ts";
 import { googleProvider } from "./google.ts";
 import { microsoftProvider } from "./microsoft.ts";
@@ -14,6 +15,7 @@ import type { ExternalConnectionProvider } from "./provider.ts";
 
 const NOW = 1_800_000_000_000;
 const clock = { now: () => NOW };
+const LONG_TOKEN = "refresh/token+0123456789";
 const redirectUri = "https://app.example/connections/callback";
 const TENANT = "11111111-2222-3333-4444-555555555555";
 const OBJECT = "99999999-8888-7777-6666-555555555555";
@@ -32,6 +34,7 @@ interface ConnectorCase {
   refreshed: string[];
   create(fetchImpl: typeof fetch): ExternalConnectionProvider;
   claims?: Record<string, unknown>;
+  callbackIss?: string;
   profile: Record<string, unknown>;
 }
 
@@ -119,7 +122,29 @@ const oauth2Case: ConnectorCase = {
   profile: { subject: "acme-1" },
 };
 
-const cases = [oidcCase, googleCase, microsoftCase, githubCase, oauth2Case];
+const discordCase: ConnectorCase = {
+  ...oauth2Case,
+  name: "discordProvider",
+  tokenUrl: "https://discord.com/api/oauth2/token",
+  create: (fetchImpl) =>
+    discordProvider({
+      clientId: "client",
+      clientSecret: "hush",
+      fetch: fetchImpl,
+      clock,
+    }),
+  callbackIss: "https://discord.com",
+  profile: { subject: "7" },
+};
+
+const cases = [
+  discordCase,
+  oidcCase,
+  googleCase,
+  microsoftCase,
+  githubCase,
+  oauth2Case,
+];
 
 function harness(
   connector: ConnectorCase,
@@ -128,12 +153,15 @@ function harness(
     tokenStatus?: number;
     revocation?: () => Response | Promise<Response>;
     revocationEndpoint?: string | null;
+    advertisesNull?: boolean;
   } = {},
 ) {
   const sent: Sent[] = [];
+  const redirects: (RequestRedirect | undefined)[] = [];
   let nonce: string | undefined;
   const fetchImpl: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
+    redirects.push(init?.redirect);
     const { url } = request;
     if (url.includes("/.well-known/")) {
       return Response.json({
@@ -142,7 +170,9 @@ function harness(
         token_endpoint: connector.tokenUrl,
         jwks_uri: `${connector.issuer}/jwks`,
         ...(answers.revocationEndpoint === null
-          ? {}
+          ? answers.advertisesNull
+            ? { revocation_endpoint: null }
+            : {}
           : {
               revocation_endpoint:
                 answers.revocationEndpoint ?? `${connector.issuer}/revoke`,
@@ -154,6 +184,9 @@ function harness(
       return Response.json({
         keys: keys.map((key: object) => ({ ...key, issuer: connector.issuer })),
       });
+    }
+    if (url === "https://discord.com/api/users/@me") {
+      return Response.json({ id: "7", username: "ada" });
     }
     if (url === "https://api.github.com/user") {
       return Response.json({ id: 42, login: "octocat" });
@@ -195,11 +228,16 @@ function harness(
     provider,
     flow,
     sent,
+    redirects,
     async callback() {
       const { transient } = await flow.start({ redirectUri });
       nonce = transient.nonce;
       return {
-        params: new URLSearchParams({ code: "code-1", state: transient.state }),
+        params: new URLSearchParams({
+          code: "code-1",
+          state: transient.state,
+          ...(connector.callbackIss ? { iss: connector.callbackIss } : {}),
+        }),
         transient,
       };
     },
@@ -249,6 +287,7 @@ describe.each(cases)("a connection through $name", (connector) => {
 
     const profile = await flow.finish(await callback());
 
+    expect(profile).not.toHaveProperty("tokens");
     expect(JSON.stringify(profile)).not.toContain("at-hidden");
     expect(JSON.stringify(profile)).not.toContain("rt-1");
   });
@@ -322,7 +361,38 @@ describe.each(cases)("a connection through $name", (connector) => {
     );
 
     expect(error.code).toBe("configuration");
-    expect(error.message).not.toContain("rt-1");
+  });
+
+  it("keeps a connection whose provider refuses for another reason", async () => {
+    const { provider } = harness(connector, {
+      token: { error: "temporarily_unavailable" },
+      tokenStatus: 400,
+    });
+
+    const error = await rejection(
+      () => provider.refreshTokens(new Secret("rt-1")),
+      ExternalAuthError,
+    );
+
+    expect(error.code).toBe("provider_error");
+  });
+
+  it("keeps an echoed refresh token and client secret out of the error", async () => {
+    const { provider } = harness(connector, {
+      token: {
+        error: "invalid_request",
+        error_description: `bad ${LONG_TOKEN}`,
+      },
+      tokenStatus: 400,
+    });
+
+    const error = await rejection(
+      () => provider.refreshTokens(new Secret(LONG_TOKEN)),
+      ExternalAuthError,
+    );
+
+    expect(error.message).toContain("[REDACTED]");
+    expect(error.message).not.toContain(LONG_TOKEN);
   });
 });
 
@@ -387,6 +457,25 @@ describe("refreshing", () => {
     },
   );
 
+  it.each([
+    [oidcCase, "interaction_required", "provider_error"],
+    [oauth2Case, "bad_refresh_token", "provider_error"],
+    [githubCase, "incorrect_client_credentials", "configuration"],
+    [googleCase, "deleted_client", "configuration"],
+  ])(
+    "$0.name reports $1 as $2 and does not end the connection",
+    async (connector, reported, code) => {
+      const { provider } = harness(connector, { token: { error: reported } });
+
+      const error = await rejection(
+        () => provider.refreshTokens(new Secret("rt-1")),
+        ExternalAuthError,
+      );
+
+      expect(error.code).toBe(code);
+    },
+  );
+
   it("identifies a public OpenID client by its client_id", async () => {
     const { provider, sent } = harness({
       ...oidcCase,
@@ -415,6 +504,7 @@ describe("revoking", () => {
   it.each([
     [oidcCase, "https://sso.example/revoke"],
     [oauth2Case, "https://acme.example/revoke"],
+    [discordCase, "https://discord.com/api/oauth2/token/revoke"],
   ])(
     "$0.name sends the refresh token to the revocation endpoint",
     async (connector, endpoint) => {
@@ -480,6 +570,8 @@ describe("revoking", () => {
     [400, { error: "invalid_client" }, "configuration"],
     [400, { error: "unsupported_token_type" }, "provider_error"],
     [503, { error: "invalid_token" }, "provider_error"],
+    [200, { ok: false, error: "invalid_auth" }, "provider_error"],
+    [400, { error: "bad", error_description: LONG_TOKEN }, "provider_error"],
   ])(
     "reports HTTP %i %j as %s, without the token",
     async (status, body, code) => {
@@ -488,14 +580,55 @@ describe("revoking", () => {
       });
 
       const error = await rejection(
-        () => provider.revokeTokens(tokens),
+        () =>
+          provider.revokeTokens({
+            ...tokens,
+            refreshToken: new Secret(LONG_TOKEN),
+          }),
         ExternalAuthError,
       );
 
       expect(error.code).toBe(code);
-      expect(error.message).not.toContain("rt-1");
+      expect(error.message).not.toContain(LONG_TOKEN);
     },
   );
+
+  it.each([oidcCase, oauth2Case, githubCase])(
+    "$name never follows a redirect with the tokens",
+    async (connector) => {
+      const { provider, redirects } = harness(connector);
+
+      await provider.revokeTokens(tokens);
+
+      expect(redirects.at(-1)).toBe("error");
+    },
+  );
+
+  it("takes a GitHub token it no longer knows as ended only when no refresh token goes with it", async () => {
+    const { provider } = harness(githubCase, {
+      revocation: () =>
+        Response.json({ message: "Not Found" }, { status: 404 }),
+    });
+
+    expect(
+      await provider.revokeTokens({ accessToken: tokens.accessToken }),
+    ).toBe(true);
+    const error = await rejection(
+      () => provider.revokeTokens(tokens),
+      ExternalAuthError,
+    );
+    expect(error.code).toBe("provider_error");
+  });
+
+  it("still signs people in when discovery says there is no revocation endpoint", async () => {
+    const { flow, provider, callback } = harness(oidcCase, {
+      revocationEndpoint: null,
+      advertisesNull: true,
+    });
+
+    expect((await flow.finish(await callback())).subject).toBe("user-1");
+    expect(await provider.revokeTokens(tokens)).toBe(false);
+  });
 
   it("refuses to send tokens to a revocation endpoint without TLS", async () => {
     const { provider, sent } = harness(oidcCase, {
@@ -555,10 +688,16 @@ describe("starting a connection", () => {
     expect(new URL(url).searchParams.get("redirect_uri")).toBe(redirectUri);
   });
 
-  it("refuses an OpenID connector configured to send a fixed nonce", () => {
-    const error = thrown(() => withParams({ nonce: "n" }), ExternalAuthError);
-    expect(error.code).toBe("configuration");
-  });
+  it.each(["nonce", "code_challenge", "request", "request_uri"])(
+    "refuses an OpenID connector configured to send a fixed %s",
+    (name) => {
+      const error = thrown(
+        () => withParams({ [name]: "fixed" }),
+        ExternalAuthError,
+      );
+      expect(error.code).toBe("configuration");
+    },
+  );
 
   it("refuses to connect through a connector that only signs people in", async () => {
     const flow = new ExternalAuthFlow({

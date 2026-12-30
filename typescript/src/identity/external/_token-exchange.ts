@@ -21,6 +21,7 @@ import {
   describeError,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
+  redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
 import { ExternalAuthError } from "./errors.ts";
@@ -120,6 +121,12 @@ export async function runTokenExchange(
     );
   }
 
+  const withoutCredentials = (text: string) =>
+    redactSent(text, [
+      ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
+      input.authorization?.replace(/^Basic /, ""),
+    ]);
+
   let body: BoundedBody = { text: "", oversized: false };
   let readError: unknown;
   try {
@@ -129,7 +136,8 @@ export async function runTokenExchange(
   }
 
   if (!res.ok) {
-    const reported = reportedOAuth2Error(safeParse(body.text));
+    const text = withoutCredentials(body.text);
+    const reported = reportedOAuth2Error(safeParse(text));
     if (reported) {
       input.onReportedError?.(reported.code, res.status);
       throw fail(
@@ -140,7 +148,7 @@ export async function runTokenExchange(
     }
     throw fail(
       `token endpoint responded with HTTP ${res.status}` +
-        `${errorBodySuffix(body.text)}${body.oversized ? " (truncated)" : ""}` +
+        `${errorBodySuffix(text)}${body.oversized ? " (truncated)" : ""}` +
         `. ${input.httpErrorHint}`,
     );
   }
@@ -178,7 +186,9 @@ export async function runTokenExchange(
     );
   }
 
-  const reported = reportedOAuth2Error(parsed);
+  const reported =
+    reportedOAuth2Error(parsed) &&
+    reportedOAuth2Error(safeParse(withoutCredentials(body.text)));
   if (reported) input.onReportedError?.(reported.code, res.status);
   const value = parsed[requiredField];
   if (reported || typeof value !== "string" || value.length === 0) {
@@ -190,6 +200,13 @@ export async function runTokenExchange(
   }
   return { value, raw: parsed };
 }
+
+const CREDENTIAL_PARAMS = [
+  "client_secret",
+  "code",
+  "code_verifier",
+  "refresh_token",
+];
 
 interface BoundedBody {
   text: string;

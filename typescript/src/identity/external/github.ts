@@ -81,12 +81,14 @@ interface GithubEmailEntry {
  * To keep a connection to someone's account, register a GitHub App with
  * expiring user tokens. Its permissions are set on the app, so its tokens name
  * no scopes, and each refresh ends the previous refresh token. An OAuth app's
- * token has no refresh token and works until it is revoked.
+ * token has no refresh token and does not expire on a schedule.
  * {@link ExternalConnectionProvider.revokeTokens} ends the one access token it
  * is given and leaves the person's other tokens for your app alone. GitHub
  * finds the token by its access token, so if that has expired, refresh first
- * and store the result before revoking. GitHub does not say whether the refresh
- * token ends too, so delete it as well.
+ * and store the result before revoking; revoking an access token GitHub no
+ * longer knows is a `provider_error` while a refresh token goes with it, since
+ * that one may still work. GitHub does not say whether ending the access token
+ * ends its refresh token, so delete both either way.
  *
  * @example
  * ```ts
@@ -284,6 +286,8 @@ export function githubProvider(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ access_token: tokens.accessToken.expose() }),
+        credentials: [tokens.accessToken.expose(), clientSecret.expose()],
+        notFoundMeansEnded: tokens.refreshToken === undefined,
         fetch: fetchImpl,
       });
       return true;

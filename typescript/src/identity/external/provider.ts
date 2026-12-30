@@ -289,9 +289,9 @@ export interface ExternalConnectionProvider extends ExternalProvider {
    * before using the new access token.
    *
    * @throws {ExternalAuthError} `provider_error` when the provider could not be
-   *   reached or answered anything else; the refresh token may still work, so
-   *   keep it. `configuration` when the provider refused your client
-   *   credentials.
+   *   reached or answered anything else, and `configuration` when it refused
+   *   your client credentials or its discovery document could not be read. The
+   *   refresh token may still work after either, so keep it.
    */
   refreshTokens(refreshToken: Secret): Promise<ExternalTokens | null>;
   /**
@@ -300,11 +300,14 @@ export interface ExternalConnectionProvider extends ExternalProvider {
    * delete the tokens, and tell the person where to remove the app's access.
    *
    * What ends is up to the provider. Some end every token your client holds for
-   * the person, not only these.
+   * the person, not only these. Others end only the refresh token at once, and
+   * the access token works until it expires.
    *
    * @throws {ExternalAuthError} `provider_error` when the provider could not be
    *   reached or refused, and `configuration` when it refused your client
-   *   credentials; the tokens may still work.
+   *   credentials or its discovery document could not be read. The tokens may
+   *   still work. Do not let this keep your copy of them: delete it after a few
+   *   tries.
    */
   revokeTokens(
     tokens: Pick<ExternalTokens, "accessToken" | "refreshToken">,

@@ -370,16 +370,18 @@ const RESERVED_AUTHORIZATION_PARAMS = [
 
 /**
  * Refuses configured authorization parameters that name a credential or a
- * binding the connector owns. `names` lists each source's parameter names.
+ * binding the connector owns. `names` lists each source's parameter names, and
+ * `alsoReserved` the names only this connector refuses.
  *
  * @throws {ExternalAuthError} `configuration` naming the parameter.
  */
 export function assertAuthorizationParams(
   provider: string,
   names: Iterable<string>[],
+  alsoReserved: readonly string[] = [],
 ): void {
   const given = new Set(names.flatMap((source) => [...source]));
-  for (const name of RESERVED_AUTHORIZATION_PARAMS) {
+  for (const name of [...RESERVED_AUTHORIZATION_PARAMS, ...alsoReserved]) {
     if (given.has(name)) {
       throw new ExternalAuthError(
         provider,
@@ -389,4 +391,27 @@ export function assertAuthorizationParams(
       );
     }
   }
+}
+
+/** Shorter values are left alone: replacing them would garble the message. */
+const MIN_REDACTED_LENGTH = 8;
+
+/**
+ * Replaces each credential we sent in text a provider answered with, plain or
+ * form-encoded, so an error message never carries one back.
+ */
+export function redactSent(
+  text: string,
+  credentials: Iterable<string | undefined>,
+): string {
+  let redacted = text;
+  for (const credential of credentials) {
+    if (credential === undefined || credential.length < MIN_REDACTED_LENGTH) {
+      continue;
+    }
+    redacted = redacted
+      .replaceAll(credential, "[REDACTED]")
+      .replaceAll(encodeURIComponent(credential), "[REDACTED]");
+  }
+  return redacted;
 }

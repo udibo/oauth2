@@ -172,9 +172,11 @@ export function oidcProvider(
 ): ExternalConnectionProvider {
   const id = options.id ?? "oidc";
   assertSecureIssuer(id, options.issuer);
-  assertAuthorizationParams(id, [
-    Object.keys(options.authorizationParams ?? {}),
-  ]);
+  assertAuthorizationParams(
+    id,
+    [Object.keys(options.authorizationParams ?? {})],
+    ["request", "request_uri"],
+  );
   const leewaySeconds = idTokenClockTolerance(
     id,
     options.clockToleranceSeconds,
@@ -236,7 +238,6 @@ export function oidcProvider(
       meta.token_endpoint,
       meta.userinfo_endpoint,
       meta.jwks_uri,
-      meta.revocation_endpoint,
     ]) {
       if (endpoint !== undefined) assertSecureIssuer(id, endpoint);
     }

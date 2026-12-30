@@ -608,6 +608,7 @@ declare const connection: { refreshToken: string };
 declare function saveConnection(change: {
   accessToken: string;
   refreshToken: string;
+  expiresAtMs?: number;
 }): Promise<void>;
 declare function markDisconnected(): Promise<void>;
 
@@ -623,6 +624,7 @@ if (tokens) {
   await saveConnection({
     accessToken: tokens.accessToken.expose(),
     refreshToken: tokens.refreshToken?.expose() ?? connection.refreshToken,
+    expiresAtMs: tokens.accessTokenExpiresAtMs,
   });
 } else {
   await markDisconnected();
@@ -634,14 +636,17 @@ if (tokens) {
   may still work: keep it and try later.
 - Some providers replace the refresh token each time. Run one refresh at a time
   for a connection, and save the new token before you use the new access token.
-- When the person disconnects, call `provider.revokeTokens(tokens)` and delete
-  your copy. It answers `false` when the provider has no way to revoke, and then
-  only the person can remove your app's access, in their account there.
+- When the person disconnects, call `provider.revokeTokens(tokens)`, then delete
+  your copy. If it throws, try a few more times and delete your copy anyway. It
+  answers `false` when the provider has no way to revoke. In both cases, tell the
+  person to remove your app in their account at the provider.
+- Revoking may leave the access token working until it expires.
 
 | Provider  | To get a refresh token                         | What revoking does                                                |
 | --------- | ---------------------------------------------- | ----------------------------------------------------------------- |
 | Google    | `accessType: "offline"`, `prompt: "consent"`   | Google may end every token your app holds for the person |
 | GitHub    | Use a GitHub App with expiring user tokens     | Ends that one access token, so refresh first if it has expired    |
+| Discord | Nothing: Discord always sends one | Calls Discord's revocation endpoint |
 | Microsoft | Add the `offline_access` scope                 | Nothing: `revokeTokens` answers `false`                           |
 | OpenID    | Usually the `offline_access` scope             | Calls the discovered `revocation_endpoint`; `false` without one   |
 | OAuth 2.0 | Up to the provider                             | Calls the `revocationEndpoint` you set; `false` without one       |

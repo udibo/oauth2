@@ -14,6 +14,7 @@ import {
   describeError,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
+  redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
 import {
@@ -125,6 +126,7 @@ const CLIENT_REFUSED_CODES = [
   "invalid_client",
   "unauthorized_client",
   "incorrect_client_credentials",
+  "deleted_client",
 ];
 
 /**
@@ -202,6 +204,10 @@ export interface RevocationRequest {
   headers: Record<string, string>;
   /** The request body. */
   body: string;
+  /** Credentials the request carries, kept out of error messages. */
+  credentials: (string | undefined)[];
+  /** Whether HTTP 404 means the token had already ended. */
+  notFoundMeansEnded?: boolean;
   /** Fetch implementation. */
   fetch: typeof fetch;
 }
@@ -218,13 +224,7 @@ export async function sendRevocation(
   request: RevocationRequest,
 ): Promise<void> {
   const { provider, displayName } = request;
-  const fail = (
-    code: "configuration" | "provider_error",
-    message: string,
-    options?: ErrorOptions,
-  ) => new ExternalAuthError(provider, code, message, options);
   let res: Response;
-  let text = "";
   try {
     res = await request.fetch(request.endpoint, {
       method: request.method,
@@ -235,32 +235,32 @@ export async function sendRevocation(
         AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
       ),
     });
-    if (res.ok) {
-      await res.body?.cancel();
-      return;
-    }
-    const bytes = await readBoundedBody(res, MAX_PROVIDER_RESPONSE_BYTES);
-    text = bytes ? new TextDecoder().decode(bytes) : "";
   } catch (error) {
-    throw fail(
+    throw new ExternalAuthError(
+      provider,
       "provider_error",
       `could not reach the ${displayName} revocation endpoint ` +
         `(${describeError(error)}). The token may still work. Try again.`,
       { cause: error },
     );
   }
-  const body = safeParse(text);
-  const [code, description] = isJsonObject(body)
+  const body = safeParse(redactSent(await bodyText(res), request.credentials));
+  const [code = "", description = ""] = isJsonObject(body)
     ? [body.error, body.error_description ?? body.message].map((value) =>
         typeof value === "string" ? sanitizeProviderText(value) : "",
       )
     : [];
-  if (res.status === 400 && code === "invalid_token") return;
+  if (res.ok && !code) return;
+  if (res.status < 500 && code === "invalid_token" && res.status !== 401) {
+    return;
+  }
+  if (res.status === 404 && request.notFoundMeansEnded) return;
   const refusedClient =
     res.status === 401 ||
-    (res.status < 500 && CLIENT_REFUSED_CODES.includes(code ?? ""));
+    (res.status < 500 && CLIENT_REFUSED_CODES.includes(code));
   const detail = [code, description].filter(Boolean).join(": ");
-  throw fail(
+  throw new ExternalAuthError(
+    provider,
     refusedClient ? "configuration" : "provider_error",
     `revocation endpoint responded with HTTP ${res.status}` +
       `${detail ? `: ${detail}` : ""}. The token may still work. ` +
@@ -269,6 +269,15 @@ export async function sendRevocation(
           `registration.`
         : `Try again.`),
   );
+}
+
+async function bodyText(res: Response): Promise<string> {
+  try {
+    const bytes = await readBoundedBody(res, MAX_PROVIDER_RESPONSE_BYTES);
+    return bytes ? new TextDecoder().decode(bytes) : "";
+  } catch {
+    return "";
+  }
 }
 
 /** The client and endpoint {@link revokeOAuth2Token} calls. */
@@ -289,9 +298,15 @@ export async function revokeOAuth2Token(
   input: RevokeOAuth2TokenInput,
 ): Promise<void> {
   const { refreshToken, accessToken } = input.tokens;
+  const token = (refreshToken ?? accessToken).expose();
   await sendRevocation({
     ...input,
     method: "POST",
+    credentials: [
+      token,
+      input.clientParams.client_secret,
+      input.authorization?.replace(/^Basic /, ""),
+    ],
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       ...(input.authorization === undefined
@@ -299,7 +314,7 @@ export async function revokeOAuth2Token(
         : { Authorization: input.authorization }),
     },
     body: new URLSearchParams({
-      token: (refreshToken ?? accessToken).expose(),
+      token,
       token_type_hint: refreshToken ? "refresh_token" : "access_token",
       ...input.clientParams,
     }).toString(),
