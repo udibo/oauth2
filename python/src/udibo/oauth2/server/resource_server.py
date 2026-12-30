@@ -604,6 +604,7 @@ class ResourceServer(Generic[ClientT, UserT]):
             raise TypeError("dpop_url must be a plain function, not a coroutine one")
         if not url:
             raise ServerError("DPoP needs the resource's origin")
+        nonce_required = await requires_nonce(dpop, None)
         options = dpop if dpop.clock is not None else replace(dpop, clock=self._clock)
         try:
             proof = await verify_dpop_proof(
@@ -612,7 +613,7 @@ class ResourceServer(Generic[ClientT, UserT]):
                     method=request.method,
                     url=url,
                     access_token=presented.access_token,
-                    nonce_required=await requires_nonce(dpop, None),
+                    nonce_required=nonce_required,
                 ),
                 options,
             )

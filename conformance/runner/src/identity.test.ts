@@ -100,10 +100,10 @@ describe("each harness calls the exports identity-ops.yaml lists", () => {
       const missing = Object.entries(ops.ops)
         .flatMap(([op, spec]) =>
           (spec.exports[language] ?? [`(no ${language} export)`])
-          .map((name) => name.split(/[.:]+/).at(-1)!)
-          .filter((member) => !new RegExp(`${access}${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
-          .map((member) => `${op}: ${member}`),
-      );
+            .map((name) => name.split(/[.:]+/).at(-1)!)
+            .filter((member) => !new RegExp(`${access}${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
+            .map((member) => `${op}: ${member}`),
+        );
       expect(missing).toEqual([]);
     });
   }
