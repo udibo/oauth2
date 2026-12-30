@@ -1,5 +1,12 @@
 # Changes
 
+## [0.10.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.10.0) (2026-12-30)
+
+### Breaking changes
+
+- keep an empty granted scope apart from an absent one (#1937) (422c67cb)
+- remove the password verifier concurrency option (#1940) (28af2e0b)
+
 ## [0.9.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.9.1) (2026-12-29)
 
 ### Bug fixes
