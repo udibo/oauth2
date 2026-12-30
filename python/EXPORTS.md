@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 885 public TypeScript exports, grouped by import path: 766 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 888 public TypeScript exports, grouped by import path: 766 available in Python, 16 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -467,9 +467,12 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `isExternalAuthError` | Use isinstance(error, ExternalAuthError). | Not ported |
 | `ExternalAuthorizationUrlInput` | `udibo.oauth2.identity.external.ExternalAuthorizationUrlInput` | Available |
 | `ExternalAuthTransient` | `udibo.oauth2.identity.external.ExternalAuthTransient` (`created_at` is a datetime) | Available |
+| `ExternalConnection` | Planned | [#1949](https://github.com/udibo/oauth2/issues/1949) |
+| `ExternalConnectionProvider` | Planned | [#1949](https://github.com/udibo/oauth2/issues/1949) |
 | `ExternalProfile` | `udibo.oauth2.identity.external.ExternalProfile` | Available |
 | `ExternalProfileInput` | `udibo.oauth2.identity.external.ExternalProfileInput` | Available |
 | `ExternalProvider` | `udibo.oauth2.identity.external.ExternalProvider` | Available |
+| `ExternalTokens` | Planned | [#1949](https://github.com/udibo/oauth2/issues/1949) |
 | `restoreExternalAuthTransient` | `udibo.oauth2.identity.external.restore_external_auth_transient` | Available |
 | `StoredExternalAuthTransient` | `udibo.oauth2.identity.external.StoredExternalAuthTransient` | Available |
 | `storedExternalAuthTransient` | `udibo.oauth2.identity.external.stored_external_auth_transient` | Available |
