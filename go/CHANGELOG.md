@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.30.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.30.1) (2026-12-30)
+
+### Bug fixes
+
+- use the shared Public Suffix List snapshot (#1936) (e361e7e1)
+
 ## [v0.30.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.30.0) (2026-12-30)
 
 ### Features
