@@ -63,9 +63,12 @@ export {
 export {
   type ExternalAuthorizationUrlInput,
   type ExternalAuthTransient,
+  type ExternalConnection,
+  type ExternalConnectionProvider,
   type ExternalProfile,
   type ExternalProfileInput,
   type ExternalProvider,
+  type ExternalTokens,
   restoreExternalAuthTransient,
   type StoredExternalAuthTransient,
   storedExternalAuthTransient,

@@ -28,13 +28,16 @@ import {
   sanitizeProviderText,
 } from "./_shared.ts";
 import { assertAccessTokenHash, providerKeySet } from "./_id-token-keys.ts";
+import { readExternalTokens, refreshExternalTokens } from "./_connection.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
+  ExternalConnection,
+  ExternalConnectionProvider,
   ExternalProfile,
   ExternalProfileInput,
-  ExternalProvider,
+  ExternalTokens,
 } from "./provider.ts";
 
 const PROVIDER_ID = "microsoft";
@@ -117,6 +120,13 @@ export interface MicrosoftProviderOptions {
  * The signature, `aud`, `azp`, `nonce`, time and `at_hash` checks are those of
  * {@link oidcProvider}.
  *
+ * To keep a connection to someone's account, add the `offline_access` scope to
+ * the start call; Microsoft sends no refresh token without it. Microsoft has no
+ * endpoint that ends one app's tokens, so
+ * {@link ExternalConnectionProvider.revokeTokens} always resolves `false`: the
+ * person removes the app at https://myapps.microsoft.com or
+ * https://account.live.com/consent/Manage.
+ *
  * Only Microsoft's global cloud (`login.microsoftonline.com`) is supported.
  *
  * @throws {ExternalAuthError} `configuration` when `audience` is none of the
@@ -135,7 +145,7 @@ export interface MicrosoftProviderOptions {
  */
 export function microsoftProvider(
   options: MicrosoftProviderOptions,
-): ExternalProvider {
+): ExternalConnectionProvider {
   const { clientId } = options;
   const clientSecret = Secret.from(options.clientSecret);
   const audience = parseAudience(options.audience);
@@ -310,6 +320,56 @@ export function microsoftProvider(
     return { claims, subject: `${tid}:${oid}`.toLowerCase() };
   }
 
+  async function connect(input: ExternalProfileInput): Promise<{
+    profile: ExternalProfile;
+    raw: Record<string, unknown>;
+    requestedAtMs: number;
+  }> {
+    const metadata = await discover();
+    assertCallbackIssuer(
+      input.iss,
+      metadata.authorization_response_iss_parameter_supported === true,
+    );
+    const requestedAtMs = clock.now();
+    const { value: idToken, raw } = await runTokenExchange({
+      provider: PROVIDER_ID,
+      displayName: "Microsoft",
+      endpoint: metadata.token_endpoint,
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: input.code,
+        redirect_uri: input.redirectUri,
+        client_id: clientId,
+        client_secret: clientSecret.expose(),
+        ...(input.codeVerifier === undefined
+          ? {}
+          : { code_verifier: input.codeVerifier }),
+      }),
+      requiredField: "id_token",
+      fetch: fetchImpl,
+      httpErrorHint:
+        `Check the client ID, the client secret's value and expiry, and the ` +
+        `redirect URI in the Microsoft Entra app registration.`,
+      tokenErrorHint: tokenErrorHint,
+    });
+    const { claims, subject } = await verifyIdToken(
+      idToken,
+      raw.access_token,
+      input,
+    );
+    const profile: ExternalProfile = {
+      provider: PROVIDER_ID,
+      subject,
+      email: asString(claims.email),
+      emailVerified: false,
+      name: asString(claims.name),
+      givenName: asString(claims.given_name),
+      familyName: asString(claims.family_name),
+      raw: claims,
+    };
+    return { profile, raw, requestedAtMs };
+  }
+
   return {
     id: PROVIDER_ID,
     displayName: "Microsoft",
@@ -337,47 +397,38 @@ export function microsoftProvider(
       return url.toString();
     },
     async fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile> {
-      const metadata = await discover();
-      assertCallbackIssuer(
-        input.iss,
-        metadata.authorization_response_iss_parameter_supported === true,
-      );
-      const { value: idToken, raw } = await runTokenExchange({
+      return (await connect(input)).profile;
+    },
+    async fetchConnection(
+      input: ExternalProfileInput,
+    ): Promise<ExternalConnection> {
+      const { profile, raw, requestedAtMs } = await connect(input);
+      return {
+        profile,
+        tokens: readExternalTokens(raw, {
+          provider: PROVIDER_ID,
+          requestedAtMs,
+        }),
+      };
+    },
+    async refreshTokens(refreshToken: Secret): Promise<ExternalTokens | null> {
+      const { token_endpoint: endpoint } = await discover();
+      return await refreshExternalTokens({
         provider: PROVIDER_ID,
         displayName: "Microsoft",
-        endpoint: metadata.token_endpoint,
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          code: input.code,
-          redirect_uri: input.redirectUri,
+        endpoint,
+        fetch: fetchImpl,
+        refreshToken,
+        clientParams: {
           client_id: clientId,
           client_secret: clientSecret.expose(),
-          ...(input.codeVerifier === undefined
-            ? {}
-            : { code_verifier: input.codeVerifier }),
-        }),
-        requiredField: "id_token",
-        fetch: fetchImpl,
-        httpErrorHint:
-          `Check the client ID, the client secret's value and expiry, and the ` +
-          `redirect URI in the Microsoft Entra app registration.`,
-        tokenErrorHint: tokenErrorHint,
+        },
+        endedCodes: ["interaction_required", "consent_required"],
+        requestedAtMs: clock.now(),
       });
-      const { claims, subject } = await verifyIdToken(
-        idToken,
-        raw.access_token,
-        input,
-      );
-      return {
-        provider: PROVIDER_ID,
-        subject,
-        email: asString(claims.email),
-        emailVerified: false,
-        name: asString(claims.name),
-        givenName: asString(claims.given_name),
-        familyName: asString(claims.family_name),
-        raw: claims,
-      };
+    },
+    revokeTokens(): Promise<boolean> {
+      return Promise.resolve(false);
     },
   };
 }

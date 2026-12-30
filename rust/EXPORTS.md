@@ -467,9 +467,12 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `isExternalAuthError` |  |  | Not ported: Rust errors are typed; match on `ExternalAuthError`. |
 | `ExternalAuthorizationUrlInput` | `udibo_oauth2_identity::external::ExternalAuthorizationUrlInput` |  |  |
 | `ExternalAuthTransient` | `udibo_oauth2_identity::external::ExternalAuthTransient` |  |  |
+| `ExternalConnection` | `udibo_oauth2_identity::external::ExternalConnection` |  | Planned: [#1949](https://github.com/udibo/oauth2/issues/1949). |
+| `ExternalConnectionProvider` | `udibo_oauth2_identity::external::ExternalConnectionProvider` |  | Planned: [#1949](https://github.com/udibo/oauth2/issues/1949). |
 | `ExternalProfile` | `udibo_oauth2_identity::external::ExternalProfile` |  |  |
 | `ExternalProfileInput` | `udibo_oauth2_identity::external::ExternalProfileInput` |  |  |
 | `ExternalProvider` | `udibo_oauth2_identity::external::ExternalProvider` |  |  |
+| `ExternalTokens` | `udibo_oauth2_identity::external::ExternalTokens` |  | Planned: [#1949](https://github.com/udibo/oauth2/issues/1949). |
 | `restoreExternalAuthTransient` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
 | `StoredExternalAuthTransient` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
 | `storedExternalAuthTransient` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |

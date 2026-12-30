@@ -1,0 +1,112 @@
+{
+  "description": "Pass each raw URL as a configured issuer before startup. Only literal 127.0.0.1 and [::1] are allowed over HTTP(S). For localhost require the exact correction. Never include credentials in diagnostics.",
+  "cases": [
+    {
+      "name": "IPv4 with port",
+      "url": "http://127.0.0.1:9000/issuer",
+      "accepted": true
+    },
+    {
+      "name": "IPv6 with port",
+      "url": "http://[::1]:3100/auth/callback",
+      "accepted": true
+    },
+    {
+      "name": "TLS loopback",
+      "url": "https://127.0.0.1/",
+      "accepted": true
+    },
+    {
+      "name": "localhost",
+      "url": "http://localhost:9000",
+      "accepted": false,
+      "message": "Use 127.0.0.1 or [::1] instead of localhost for local development."
+    },
+    {
+      "name": "uppercase localhost",
+      "url": "http://LOCALHOST:9000",
+      "accepted": false,
+      "message": "Use 127.0.0.1 or [::1] instead of localhost for local development."
+    },
+    {
+      "name": "public address",
+      "url": "https://8.8.8.8/",
+      "accepted": false
+    },
+    {
+      "name": "host with a loopback prefix",
+      "url": "https://127.0.0.1.example.org/",
+      "accepted": false
+    },
+    {
+      "name": "host with loopback as user info",
+      "url": "http://127.0.0.1@example.org",
+      "accepted": false
+    },
+    {
+      "name": "embedded credentials",
+      "url": "http://user:secret@127.0.0.1/",
+      "accepted": false
+    },
+    {
+      "name": "alternate IPv4 spelling",
+      "url": "http://127.1/",
+      "accepted": false
+    },
+    {
+      "name": "decimal host",
+      "url": "http://2130706433/",
+      "accepted": false
+    },
+    {
+      "name": "IPv4 with a trailing dot",
+      "url": "http://127.0.0.1./",
+      "accepted": false
+    },
+    {
+      "name": "other loopback",
+      "url": "http://127.0.0.2/",
+      "accepted": false
+    },
+    {
+      "name": "wildcard bind",
+      "url": "http://0.0.0.0/",
+      "accepted": false
+    },
+    {
+      "name": "mapped IPv6",
+      "url": "http://[::ffff:127.0.0.1]/",
+      "accepted": false
+    },
+    {
+      "name": "encoded host",
+      "url": "http://%31%32%37.0.0.1/",
+      "accepted": false
+    },
+    {
+      "name": "relative path",
+      "url": "/api",
+      "accepted": false
+    },
+    {
+      "name": "other scheme",
+      "url": "ftp://127.0.0.1/",
+      "accepted": false
+    },
+    {
+      "name": "bad port",
+      "url": "http://127.0.0.1:65536/",
+      "accepted": false
+    },
+    {
+      "name": "backslash",
+      "url": "http://127.0.0.1\\@example.org",
+      "accepted": false
+    },
+    {
+      "name": "control character",
+      "url": "http://127.0.0.1\t/",
+      "accepted": false
+    }
+  ]
+}
