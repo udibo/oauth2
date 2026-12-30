@@ -469,6 +469,8 @@ describe("every workflow", () => {
     const scanned = new Set(pending);
     for (const file of pending) {
       const text = readFileSync(join(dir, "../..", file), "utf8");
+      if (file.endsWith("/action.yml"))
+        expect(text, file).toMatch(/^ {2}using: composite$/m);
       for (const match of text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
         const action = match[1]!;
         if (action.startsWith("./")) {
