@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- fix!: keep an empty granted scope apart from an absent one (#1937)
+- refactor(php,ruby): remove unused code and share copied logic (#1929)
+
 ## 0.11.0
 
 - fix!: wrap the complete device verification link (#1924)
