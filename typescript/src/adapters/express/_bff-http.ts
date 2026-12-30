@@ -9,6 +9,7 @@ import type {
   Cookies,
   CookieAttributes,
 } from "../_shared/bff/http.ts";
+import { trimCookieWhitespace } from "../_shared/bff/_cookie-whitespace.ts";
 import {
   type ExpressRequest,
   type ExpressResponse,
@@ -29,12 +30,9 @@ export interface ExpressContext extends Exchange, BffContext {}
 export function cookieValue(header: string, name: string): string | undefined {
   for (const pair of header.split(";")) {
     const equals = pair.indexOf("=");
-    if (
-      equals < 0 ||
-      pair.slice(0, equals).replace(/^[ \t]+|[ \t]+$/g, "") !== name
-    )
+    if (equals < 0 || trimCookieWhitespace(pair.slice(0, equals)) !== name)
       continue;
-    let value = pair.slice(equals + 1).replace(/^[ \t]+|[ \t]+$/g, "");
+    let value = trimCookieWhitespace(pair.slice(equals + 1));
     if (value.length >= 2 && value.startsWith('"') && value.endsWith('"'))
       value = value.slice(1, -1);
     if (!/^[\x20-\x21\x23-\x3a\x3c-\x5b\x5d-\x7e]*$/.test(value)) continue;
