@@ -144,7 +144,7 @@ func ExampleCheckPermissions() {
 }
 ```
 
-The answer covers only the resource you name. An answer that does not match the question, such as one about another resource or one that leaves out an asked permission, is refused as an error rather than read as a denial. The endpoint must be HTTPS, and redirects are refused, so the caller's token goes only where you configured.
+The answer covers only the resource you name. An answer that does not match the question, such as one about another resource or one that leaves out an asked permission, is refused as an error rather than read as a denial. The endpoint must be HTTPS, or a loopback IP address with `AllowLoopbackHTTP` set while you develop, and redirects are refused, so the caller's token goes only where you configured.
 
 ## Test the integration
 

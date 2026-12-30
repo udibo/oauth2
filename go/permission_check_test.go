@@ -75,7 +75,7 @@ func TestPermissionCheck(t *testing.T) {
 
 func TestPermissionCheckRequiresBoundAndCompleteReply(t *testing.T) {
 	for _, check := range []oauth2.PermissionCheck{
-		{Endpoint: "http://example.org", AccessToken: oauth2.MustSecret("token"), Permissions: []string{"read"}},
+		{Endpoint: "http://example.org", AllowLoopbackHTTP: true, AccessToken: oauth2.MustSecret("token"), Permissions: []string{"read"}},
 		{Endpoint: "https://example.org", Permissions: []string{"read"}},
 		{Endpoint: "https://example.org", AccessToken: oauth2.MustSecret("token")},
 		{Endpoint: "https://example.org", AccessToken: oauth2.MustSecret("token"), Permissions: []string{""}},
@@ -90,6 +90,24 @@ func TestPermissionCheckRequiresBoundAndCompleteReply(t *testing.T) {
 	server.Close()
 	if r, err := oauth2.CheckPermissions(t.Context(), o); err == nil || r != nil {
 		t.Error("accepted unavailable endpoint")
+	}
+}
+
+func TestPermissionCheckReachesALoopbackHTTPEndpointOnlyWhenAllowed(t *testing.T) {
+	asked := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		_, _ = io.WriteString(w, `{"subject":"me","results":{"read":true}}`)
+	}))
+	defer server.Close()
+	check := oauth2.PermissionCheck{Endpoint: server.URL, AccessToken: oauth2.MustSecret("token"), Permissions: []string{"read"}}
+	if result, err := oauth2.CheckPermissions(t.Context(), check); err == nil || result != nil || asked != 0 {
+		t.Fatal("sent a token over HTTP by default", result, asked)
+	}
+	check.AllowLoopbackHTTP = true
+	result, err := oauth2.CheckPermissions(t.Context(), check)
+	if err != nil || !result.Results["read"] {
+		t.Fatal(result, err)
 	}
 }
 
