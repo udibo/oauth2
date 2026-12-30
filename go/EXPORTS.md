@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 885 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
+This inventory covers 888 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -479,9 +479,12 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `isExternalAuthError` | errors.As with *external.Error | Available |
 | `ExternalAuthorizationUrlInput` | external.AuthorizationInput | Available |
 | `ExternalAuthTransient` | external.Transient | Available |
+| `ExternalConnection` | Pending | [#1949](https://github.com/udibo/oauth2/issues/1949) |
+| `ExternalConnectionProvider` | Pending | [#1949](https://github.com/udibo/oauth2/issues/1949) |
 | `ExternalProfile` | external.Profile | Available |
 | `ExternalProfileInput` | external.ProfileInput | Available |
 | `ExternalProvider` | external.Provider | Available |
+| `ExternalTokens` | Pending | [#1949](https://github.com/udibo/oauth2/issues/1949) |
 | `restoreExternalAuthTransient` | identity/external.StoredTransient.Restore | Available |
 | `StoredExternalAuthTransient` | identity/external.StoredTransient | Available |
 | `storedExternalAuthTransient` | identity/external.Transient.Stored | Available |

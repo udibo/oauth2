@@ -1395,6 +1395,15 @@
       "name": "ExternalAuthStart",
       "note": "The redirect URI is `start`'s first argument."
     },
+    "identity/external/provider.ts#ExternalConnection": {
+      "planned": "[#1949](https://github.com/udibo/oauth2/issues/1949)."
+    },
+    "identity/external/provider.ts#ExternalConnectionProvider": {
+      "planned": "[#1949](https://github.com/udibo/oauth2/issues/1949)."
+    },
+    "identity/external/provider.ts#ExternalTokens": {
+      "planned": "[#1949](https://github.com/udibo/oauth2/issues/1949)."
+    },
     "identity/external/oidc.ts#oidcProvider": {
       "name": "OidcProvider::new",
       "note": "Returns `Result`: a non-`https` issuer is a `configuration` error. Every request goes through the `HttpClient` the caller passes, and redirects are refused."

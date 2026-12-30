@@ -535,6 +535,8 @@ for (const name of ["ServedBy", "UncheckedServices"])
   platform.set(name, "C# checks the client and user types of each grant against AuthorizationServices at compile time.");
 for (const name of ["BffClient", "BffClientOptions"])
   platform.set(name, "Browser-side BFF client for JavaScript applications.");
+for (const name of ["ExternalConnection", "ExternalConnectionProvider", "ExternalTokens"])
+  platform.set(name, "Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949))");
 platform.set("PrivateNetworkRefusedError", "PublicNetwork refuses the connection with System.Net.Http.HttpRequestException.");
 for (const [name, member] of Object.entries({
   randomToken: "Secret.RandomToken",

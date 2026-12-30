@@ -18,7 +18,10 @@ import { ExternalAuthError } from "./errors.ts";
 import { isCallbackUri } from "./_shared.ts";
 import type {
   ExternalAuthTransient,
+  ExternalConnection,
+  ExternalConnectionProvider,
   ExternalProfile,
+  ExternalProfileInput,
   ExternalProvider,
 } from "./provider.ts";
 
@@ -180,6 +183,63 @@ export class ExternalAuthFlow {
    *   {@link ExternalAuthErrorCode} for how app code should respond to each.
    */
   async finish(input: ExternalAuthFinishInput): Promise<ExternalProfile> {
+    return await this.provider.fetchProfile(this.#acceptCallback(input));
+  }
+
+  /**
+   * Completes an attempt to connect an account: checks the callback exactly as
+   * {@link finish} does, and returns the provider's tokens along with the
+   * profile, for calling the provider's API later. Use {@link finish} to sign
+   * someone in, which never hands you the tokens.
+   *
+   * Check that the person connecting is still the one who started, for example
+   * by keeping the transient in their session.
+   *
+   * @throws {ExternalAuthError} As {@link finish}, and `configuration` when the
+   *   connector is not an {@link ExternalConnectionProvider}.
+   *
+   * @example
+   * ```ts
+   * const provider = googleProvider({
+   *   clientId,
+   *   clientSecret,
+   *   accessType: "offline",
+   * });
+   * const flow = new ExternalAuthFlow({ provider });
+   * const { url, transient } = await flow.start({
+   *   redirectUri: "https://app.example.com/connections/google/callback",
+   *   scopes: ["openid", "https://www.googleapis.com/auth/calendar.readonly"],
+   *   prompt: "consent",
+   * });
+   *
+   * // GET /connections/google/callback
+   * const { profile, tokens } = await flow.finishConnection({
+   *   params: new URL(request.url).searchParams,
+   *   transient,
+   * });
+   *
+   * // Later, when the access token has expired:
+   * const refreshed = tokens.refreshToken
+   *   ? await provider.refreshTokens(tokens.refreshToken)
+   *   : null;
+   * ```
+   */
+  async finishConnection(
+    input: ExternalAuthFinishInput,
+  ): Promise<ExternalConnection> {
+    const { provider } = this;
+    if (!isConnectionProvider(provider)) {
+      throw new ExternalAuthError(
+        provider.id,
+        "configuration",
+        `this connector can sign people in but not hand over the provider's ` +
+          `tokens. Use one that implements ExternalConnectionProvider.`,
+      );
+    }
+    return await provider.fetchConnection(this.#acceptCallback(input));
+  }
+
+  #acceptCallback(input: ExternalAuthFinishInput): ExternalProfileInput {
     const { transient } = input;
     const providerId = this.provider.id;
     if (transient.provider !== providerId) {
@@ -288,14 +348,20 @@ export class ExternalAuthFlow {
       );
     }
 
-    return await this.provider.fetchProfile({
+    return {
       code,
       redirectUri: transient.redirectUri,
       codeVerifier: transient.codeVerifier?.expose(),
       nonce: transient.nonce,
       iss: params.get("iss") ?? undefined,
-    });
+    };
   }
+}
+
+function isConnectionProvider(
+  provider: ExternalProvider,
+): provider is ExternalConnectionProvider {
+  return "fetchConnection" in provider;
 }
 
 // A callback carries each of these once; a repeat is a forged or mixed-up URL.

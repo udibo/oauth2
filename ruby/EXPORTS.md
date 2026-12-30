@@ -433,9 +433,12 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/identity/external` | `isExternalAuthError` | `Udibo::OAuth2::Identity::ExternalError` (Use is_a?) |
 | `@udibo/oauth2/identity/external` | `ExternalAuthorizationUrlInput` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider duck type, authorization endpoint and options) |
 | `@udibo/oauth2/identity/external` | `ExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#start` (Keywords and pending sign-in) |
+| `@udibo/oauth2/identity/external` | `ExternalConnection` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
+| `@udibo/oauth2/identity/external` | `ExternalConnectionProvider` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
 | `@udibo/oauth2/identity/external` | `ExternalProfile` | `Udibo::OAuth2::Identity::ExternalAuthFlow#finish` (Keywords and profile) |
 | `@udibo/oauth2/identity/external` | `ExternalProfileInput` | `Udibo::OAuth2::Identity::ExternalAuthFlow#finish` (Provider callback keywords with wrapped credentials) |
 | `@udibo/oauth2/identity/external` | `ExternalProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider duck type, authorization endpoint and options) |
+| `@udibo/oauth2/identity/external` | `ExternalTokens` | Not ported yet ([#1949](https://github.com/udibo/oauth2/issues/1949)) |
 | `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#restore_transient` (Validate and wrap the stored attempt) |
 | `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#stored_transient` (Plain JSON for encrypted storage) |
 | `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#stored_transient` (Plain JSON for encrypted storage) |

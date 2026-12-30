@@ -12,14 +12,23 @@ import {
   fetchWithBearer,
   readProviderJson,
 } from "./_shared.ts";
+import { encodeBasicAuth } from "../../utils/basic-auth.ts";
+import { type Clock, systemClock } from "../../utils/clock.ts";
 import { generateCodeChallenge } from "../../utils/pkce.ts";
+import {
+  readExternalTokens,
+  refreshExternalTokens,
+  sendRevocation,
+} from "./_connection.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
+  ExternalConnection,
+  ExternalConnectionProvider,
   ExternalProfile,
   ExternalProfileInput,
-  ExternalProvider,
+  ExternalTokens,
 } from "./provider.ts";
 
 const GITHUB_ISSUER = "https://github.com";
@@ -42,6 +51,11 @@ export interface GithubProviderOptions {
    * `redirect` and `signal` carry the connector's redirect refusal and timeout.
    */
   fetch?: typeof fetch;
+  /**
+   * Time source for when a connection's tokens expire. Defaults to
+   * {@linkcode systemClock}.
+   */
+  clock?: Clock;
 }
 
 interface GithubEmailEntry {
@@ -64,6 +78,18 @@ interface GithubEmailEntry {
  * payload (plus an `emails` array when fetched) is available on
  * {@link ExternalProfile.raw}.
  *
+ * To keep a connection to someone's account, register a GitHub App with
+ * expiring user tokens. Its permissions are set on the app, so its tokens name
+ * no scopes, and each refresh ends the previous refresh token. An OAuth app's
+ * token has no refresh token and does not expire on a schedule.
+ * {@link ExternalConnectionProvider.revokeTokens} ends the one access token it
+ * is given and leaves the person's other tokens for your app alone. GitHub
+ * finds the token by its access token, so if that has expired, refresh first
+ * and store the result before revoking; revoking an access token GitHub no
+ * longer knows is a `provider_error` while a refresh token goes with it, since
+ * that one may still work. GitHub does not say whether ending the access token
+ * ends its refresh token, so delete both either way.
+ *
  * @example
  * ```ts
  * const flow = new ExternalAuthFlow({
@@ -76,15 +102,18 @@ interface GithubEmailEntry {
  */
 export function githubProvider(
   options: GithubProviderOptions,
-): ExternalProvider {
+): ExternalConnectionProvider {
   const id = "github";
   const fetchImpl: typeof fetch = (input, init) =>
     (options.fetch ?? defaultFetch)(input, init);
 
   const clientSecret = Secret.from(options.clientSecret);
+  const clock = options.clock ?? systemClock;
 
-  async function exchangeCode(input: ExternalProfileInput): Promise<Secret> {
-    const { value } = await runTokenExchange({
+  async function exchangeCode(
+    input: ExternalProfileInput,
+  ): Promise<{ accessToken: Secret; raw: Record<string, unknown> }> {
+    const { value, raw } = await runTokenExchange({
       provider: id,
       displayName: "GitHub",
       endpoint: GITHUB_TOKEN_URL,
@@ -102,7 +131,7 @@ export function githubProvider(
         `OAuth App and try again.`,
       tokenErrorHint: githubTokenErrorHint,
     });
-    return new Secret(value);
+    return { accessToken: new Secret(value), raw };
   }
 
   async function getJson(
@@ -120,6 +149,90 @@ export function githubProvider(
       return null;
     }
     return await readProviderJson(res, id, url);
+  }
+
+  async function connect(input: ExternalProfileInput): Promise<{
+    profile: ExternalProfile;
+    raw: Record<string, unknown>;
+    requestedAtMs: number;
+  }> {
+    assertAuthorizationResponseIssuer({
+      provider: id,
+      iss: input.iss,
+      issuer: GITHUB_ISSUER,
+      required: false,
+    });
+    const requestedAtMs = clock.now();
+    const { accessToken, raw } = await exchangeCode(input);
+    const user = (await getJson(GITHUB_USER_URL, accessToken)) as Record<
+      string,
+      unknown
+    > | null;
+    if (!user || user.id === undefined || user.id === null) {
+      throw new ExternalAuthError(
+        id,
+        "provider_error",
+        `could not load the user profile from ${GITHUB_USER_URL}. The ` +
+          `access token was issued but lacks profile access — ensure the ` +
+          `"read:user" scope is requested.`,
+      );
+    }
+    const subject = githubUserId(user.id);
+    if (subject === undefined) {
+      throw new ExternalAuthError(
+        id,
+        "provider_error",
+        `the GitHub profile's id is not a positive integer.`,
+      );
+    }
+    const emailsRaw = await getJson(GITHUB_EMAILS_URL, accessToken);
+    const emails = parseGithubEmails(emailsRaw);
+    const chosen =
+      emails?.find((entry) => entry.primary) ??
+      emails?.find((entry) => entry.verified) ??
+      emails?.[0];
+    const publicEmail = typeof user.email === "string" ? user.email : undefined;
+    const profile: ExternalProfile = {
+      provider: id,
+      subject,
+      email: chosen?.email ?? publicEmail,
+      emailVerified: chosen?.verified === true,
+      name: typeof user.name === "string" ? user.name : undefined,
+      picture:
+        typeof user.avatar_url === "string" ? user.avatar_url : undefined,
+      raw: Array.isArray(emailsRaw) ? { ...user, emails: emailsRaw } : user,
+    };
+    return { profile, raw, requestedAtMs };
+  }
+
+  async function refreshTokens(
+    refreshToken: Secret,
+  ): Promise<ExternalTokens | null> {
+    return await refreshExternalTokens({
+      provider: id,
+      displayName: "GitHub",
+      endpoint: GITHUB_TOKEN_URL,
+      fetch: fetchImpl,
+      refreshToken,
+      clientParams: {
+        client_id: options.clientId,
+        client_secret: clientSecret.expose(),
+      },
+      endedCodes: ["bad_refresh_token"],
+      requestedAtMs: clock.now(),
+      scopeSeparator: ",",
+    });
+  }
+
+  function readGithubTokens(
+    raw: Record<string, unknown>,
+    requestedAtMs: number,
+  ): ExternalTokens {
+    return readExternalTokens(raw, {
+      provider: id,
+      requestedAtMs,
+      scopeSeparator: ",",
+    });
   }
 
   return {
@@ -145,52 +258,39 @@ export function githubProvider(
       return url.toString();
     },
     async fetchProfile(input: ExternalProfileInput): Promise<ExternalProfile> {
-      assertAuthorizationResponseIssuer({
+      return (await connect(input)).profile;
+    },
+    async fetchConnection(
+      input: ExternalProfileInput,
+    ): Promise<ExternalConnection> {
+      const { profile, raw, requestedAtMs } = await connect(input);
+      return { profile, tokens: readGithubTokens(raw, requestedAtMs) };
+    },
+    refreshTokens,
+    async revokeTokens(
+      tokens: Pick<ExternalTokens, "accessToken" | "refreshToken">,
+    ): Promise<boolean> {
+      await sendRevocation({
         provider: id,
-        iss: input.iss,
-        issuer: GITHUB_ISSUER,
-        required: false,
+        displayName: "GitHub",
+        endpoint: `https://api.github.com/applications/${encodeURIComponent(
+          options.clientId,
+        )}/token`,
+        method: "DELETE",
+        headers: {
+          Authorization: encodeBasicAuth(
+            options.clientId,
+            clientSecret.expose(),
+          ),
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ access_token: tokens.accessToken.expose() }),
+        credentials: [tokens.accessToken.expose(), clientSecret.expose()],
+        notFoundMeansEnded: tokens.refreshToken === undefined,
+        fetch: fetchImpl,
       });
-      const accessToken = await exchangeCode(input);
-      const user = (await getJson(GITHUB_USER_URL, accessToken)) as Record<
-        string,
-        unknown
-      > | null;
-      if (!user || user.id === undefined || user.id === null) {
-        throw new ExternalAuthError(
-          id,
-          "provider_error",
-          `could not load the user profile from ${GITHUB_USER_URL}. The ` +
-            `access token was issued but lacks profile access — ensure the ` +
-            `"read:user" scope is requested.`,
-        );
-      }
-      const subject = githubUserId(user.id);
-      if (subject === undefined) {
-        throw new ExternalAuthError(
-          id,
-          "provider_error",
-          `the GitHub profile's id is not a positive integer.`,
-        );
-      }
-      const emailsRaw = await getJson(GITHUB_EMAILS_URL, accessToken);
-      const emails = parseGithubEmails(emailsRaw);
-      const chosen =
-        emails?.find((entry) => entry.primary) ??
-        emails?.find((entry) => entry.verified) ??
-        emails?.[0];
-      const publicEmail =
-        typeof user.email === "string" ? user.email : undefined;
-      return {
-        provider: id,
-        subject,
-        email: chosen?.email ?? publicEmail,
-        emailVerified: chosen?.verified === true,
-        name: typeof user.name === "string" ? user.name : undefined,
-        picture:
-          typeof user.avatar_url === "string" ? user.avatar_url : undefined,
-        raw: Array.isArray(emailsRaw) ? { ...user, emails: emailsRaw } : user,
-      };
+      return true;
     },
   };
 }
