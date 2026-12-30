@@ -43,8 +43,8 @@ dependencies section of `Cargo.toml`.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.14", features = ["authorization"] }
-udibo-oauth2-testing = { version = "0.14", features = ["tenant"] }
+udibo-oauth2 = { version = "0.15", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.15", features = ["tenant"] }
 ```
 
 Save this as `src/main.rs` and run `cargo run`.
@@ -136,10 +136,10 @@ let app = Router::new()
 
 ```toml
 # A server
-udibo-oauth2 = { version = "0.14", features = ["authorization", "resource"] }
+udibo-oauth2 = { version = "0.15", features = ["authorization", "resource"] }
 
 # A resource server on Cloudflare Workers
-udibo-oauth2 = { version = "0.14", default-features = false, features = ["rust-crypto", "resource"] }
+udibo-oauth2 = { version = "0.15", default-features = false, features = ["rust-crypto", "resource"] }
 ```
 
 ## Standards

@@ -32,8 +32,8 @@ registering an app. Run `cargo new connector-check`, enter the project
 and add these dependencies under `[dependencies]` in `Cargo.toml`.
 
 ```toml
-udibo-oauth2 = { version = "0.14", features = ["reqwest"] }
-udibo-oauth2-identity = "0.14"
+udibo-oauth2 = { version = "0.15", features = ["reqwest"] }
+udibo-oauth2-identity = "0.15"
 ```
 
 Save this as `src/main.rs` and run `cargo run`. To check just one

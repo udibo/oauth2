@@ -35,9 +35,9 @@ send the remaining ones a password-reset link and drop the column.
 
 ```toml
 [dependencies]
-udibo-oauth2-identity = { version = "0.14", features = ["bcrypt"] }
-udibo-oauth2 = { version = "0.14", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.14", features = ["identity"] }
+udibo-oauth2-identity = { version = "0.15", features = ["bcrypt"] }
+udibo-oauth2 = { version = "0.15", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.15", features = ["identity"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

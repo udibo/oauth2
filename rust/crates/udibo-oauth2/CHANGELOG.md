@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.14.0...udibo-oauth2-v0.15.0) - 2026-12-30
+
+### Fixed
+
+- [**breaking**] keep an empty granted scope apart from an absent one ([#1937](https://github.com/udibo/oauth2/pull/1937))
+
 ## [0.14.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.13.0...udibo-oauth2-v0.14.0) - 2026-12-29
 
 ### Fixed
