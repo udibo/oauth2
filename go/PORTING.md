@@ -937,8 +937,9 @@ A `SigningKeyProvider` returns an immutable `SigningKeys` snapshot. Use
 request, including discovery, JWKS, token generation and grant processing.
 The builder retains the application's stores across rotations. A failed key
 lookup refuses the request. Standalone JWT generators accept the same
-provider. `PublicSuffixListInfo()` reports the exact snapshot from the
-compiled Go public suffix dependency.
+provider. `PublicSuffixListInfo()` names the bundled Public
+Suffix List snapshot, which `node scripts/public-suffix.ts` copies from the
+TypeScript package.
 
 Introspection and JWKS readers accept a `ClaimProjection` when application
 models need verified extension fields. The reader checks each model ID against

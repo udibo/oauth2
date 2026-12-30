@@ -7,17 +7,19 @@ import (
 	"strings"
 
 	"golang.org/x/net/idna"
-	"golang.org/x/net/publicsuffix"
+
+	"github.com/udibo/oauth2/go/internal/publicsuffix"
 )
 
-// PublicSuffixListInfo identifies the upstream list revision compiled into this binary.
-func PublicSuffixListInfo() string { return publicsuffix.List.String() }
+// PublicSuffixListInfo names the upstream file, retrieval date and SHA-256 of
+// the Public Suffix List snapshot compiled into this binary.
+func PublicSuffixListInfo() string { return publicsuffix.Info() }
 
-// IsPublicSuffix uses the Mozilla list, including its private domain section.
-func IsPublicSuffix(domain string) bool {
-	suffix, _ := publicsuffix.PublicSuffix(domain)
-	return suffix == domain
-}
+// IsPublicSuffix reports whether names are registered under domain rather than
+// at it, using the bundled Public Suffix List with its private section. It
+// accepts Unicode or punycode in any case, with or without a trailing dot, and
+// reports true for a domain it cannot normalize.
+func IsPublicSuffix(domain string) bool { return publicsuffix.Is(domain) }
 
 // RedirectPatternRule identifies the registration check that failed.
 type RedirectPatternRule string

@@ -60,3 +60,29 @@ func TestMemorySessionStoreRefusesAnIncompleteLogoutTarget(t *testing.T) {
 		}
 	}
 }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClientJarRefusesCookiesForASharedSuffix(t *testing.T) {
+	var sent string
+	transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+		sent = r.Header.Get("Cookie")
+		return &http.Response{StatusCode: 401, Body: http.NoBody, Request: r, Header: http.Header{
+			"Set-Cookie": {"shared=1; Domain=appmedo.com; Path=/", "own=1; Path=/"},
+		}}, nil
+	})
+	c, err := bff.NewClient(bff.ClientOptions{Origin: "https://app.appmedo.com", HTTPClient: &http.Client{Transport: transport}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := c.RenewSession(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sent != "own=1" {
+		t.Errorf("sent %q", sent)
+	}
+}
