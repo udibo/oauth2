@@ -98,18 +98,18 @@ scenarios:
     title: A JWT access token for a grant approved with no scope carries an empty scope, which the resource server reads as one
     seed:
       clients:
-        - { id: web-app, secret: web-app-secret, grant_types: ["urn:ietf:params:oauth:grant-type:device_code"], token_endpoint_auth_method: client_secret_basic, access_token_format: jwt }
+        - { id: service, secret: service-secret, grant_types: ["urn:ietf:params:oauth:grant-type:device_code"], token_endpoint_auth_method: client_secret_basic, access_token_format: jwt }
     steps:
       - request:
           path: /device_authorization
-          basic: { username: web-app, password: web-app-secret }
+          basic: { username: service, password: service-secret }
           form: { scope: read }
         expect: { status: 200 }
         capture: { device_code: json.device_code, user_code: json.user_code }
       - device: { user_code: "${user_code}", approve: [], user: user-alice }
       - request:
           path: /token
-          basic: { username: web-app, password: web-app-secret }
+          basic: { username: service, password: service-secret }
           form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "${device_code}" }
         expect:
           status: 200
@@ -118,4 +118,4 @@ scenarios:
             access_token: { $jwt: { claims: { sub: user-alice, scope: "" } } }
         capture: { token: json.access_token }
       - request: { path: /__resource, bearer: "${token}" }
-        expect: { status: 200, json: { client_id: web-app, scope: "" } }
+        expect: { status: 200, json: { client_id: service, scope: "" } }
