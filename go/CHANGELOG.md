@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.31.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.31.0) (2026-12-30)
+
+### Breaking changes
+
+- keep an empty granted scope apart from an absent one (#1937) (422c67cb)
+
 ## [v0.30.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.30.1) (2026-12-30)
 
 ### Bug fixes
