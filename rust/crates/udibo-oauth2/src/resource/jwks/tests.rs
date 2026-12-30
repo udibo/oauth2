@@ -453,7 +453,10 @@ mod valid_tokens {
             scope(json!({"scope": "d", "scp": "c"})),
             Some("d".parse().unwrap())
         );
-        assert_eq!(scope(json!({"scope": "", "scp": []})), None);
+        let empty = Some("".parse().unwrap());
+        assert_eq!(scope(json!({"scope": "", "scp": ["admin"]})), empty);
+        assert_eq!(scope(json!({"scp": []})), empty);
+        assert_eq!(scope(json!({"scp": ""})), empty);
         assert_eq!(scope(json!({})), None);
     }
 

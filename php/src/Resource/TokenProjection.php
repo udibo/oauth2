@@ -57,7 +57,7 @@ final readonly class TokenProjection
             $binding = new TokenConfirmation($claims->cnf->jkt);
         }
         $scope = $claims->scope ?? null;
-        if ($signed && ($scope === null || $scope === '')) {
+        if ($signed && $scope === null) {
             $scope = $claims->scp ?? null;
             if (is_array($scope)) {
                 if (count(array_filter($scope, 'is_string')) !== count($scope)) {
@@ -70,7 +70,7 @@ final readonly class TokenProjection
             return null;
         }
         try {
-            $parsed = $scope === null || $scope === '' ? null : new Scope($scope);
+            $parsed = $scope === null ? null : new Scope($scope);
             $actor = self::actor($claims, 0);
         } catch (\InvalidArgumentException) {
             return null;

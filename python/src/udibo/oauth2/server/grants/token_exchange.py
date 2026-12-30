@@ -533,8 +533,8 @@ async def _attenuated_scope(
     token_policy: TokenPolicy[ClientT, UserT],
 ) -> Scope | None:
     requested = parse_scope(body.get("scope"))
-    if requested is None and subject.scope:
-        requested = parse_scope(str(subject.scope))
+    if requested is None:
+        requested = subject.scope
 
     def within(scope: Scope | None) -> bool:
         if not scope:

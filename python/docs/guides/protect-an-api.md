@@ -79,7 +79,7 @@ async def me(auth: Profile) -> dict[str, str | None]:
     return {
         "client": auth.client.id,
         "user": auth.user.id if auth.user else None,
-        "scope": str(auth.scope) if auth.scope else None,
+        "scope": None if auth.scope is None else str(auth.scope),
     }
 ```
 

@@ -86,6 +86,15 @@ class TokenReadersTest < Minitest::Test
     assert_raises(ArgumentError) { OAuth::CombinedTokenReader.new(jwt: nil, introspection: nil, jwt_types: []) }
   end
 
+  def test_an_empty_scope_is_not_replaced_by_scp
+    reader = OAuth::JwksTokenReader.new(**@options, jwks_uri: @url, transport: ->(_, **) { reply(keys: @keys) })
+    [{ "scope" => "", "scp" => ["admin"] }, { "scp" => [] }, { "scp" => "" }].each do |granted|
+      token = reader.send(:build, @jwt, granted.merge("client_id" => "app", "sub" => "alex"), jwt: true)
+
+      assert_equal OAuth::Scope.new, token.scope, granted
+    end
+  end
+
   def test_introspection_transport_and_model_mapping
     params = { "active" => true, "token_type" => "DPoP", "client_id" => "app", "sub" => "alex",
                "cnf" => { "jkt" => "thumbprint" }, "act" => { "sub" => "admin", "client_id" => "service" },
@@ -111,6 +120,9 @@ class TokenReadersTest < Minitest::Test
     assert_equal "thumbprint", token.confirmation.fetch("jkt")
     assert_equal "notes:read", token.scope.to_s
     assert_equal "POST", outgoing.fetch(0).method
+    params["scope"] = ""
+
+    assert_empty opaque.get_token("opaque").scope.to_a
     params["scope"] = "invalid  spacing"
 
     assert_nil opaque.get_token("opaque")

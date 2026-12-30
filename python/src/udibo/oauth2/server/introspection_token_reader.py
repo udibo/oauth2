@@ -267,7 +267,7 @@ class IntrospectionTokenReader(ClosingReader, Generic[ClientT, UserT]):
             return None
         scope_text = data.get("scope")
         try:
-            scope = Scope(scope_text) if isinstance(scope_text, str) and scope_text else None
+            scope = Scope(scope_text) if isinstance(scope_text, str) else None
         except ScopeSyntaxError:
             return None
         if "scope" in data and scope_text is not None and not isinstance(scope_text, str):

@@ -395,9 +395,9 @@ function metadataUrlsFor(issuer: string): string[] {
 }
 
 function scopeTextOf(claims: JwtAccessTokenClaims): string | undefined {
-  if (typeof claims.scope === "string" && claims.scope) return claims.scope;
-  if (Array.isArray(claims.scp)) return claims.scp.join(" ") || undefined;
-  if (typeof claims.scp === "string" && claims.scp) return claims.scp;
+  if (typeof claims.scope === "string") return claims.scope;
+  if (Array.isArray(claims.scp)) return claims.scp.join(" ");
+  if (typeof claims.scp === "string") return claims.scp;
   return undefined;
 }
 
@@ -608,7 +608,7 @@ export class JwksTokenReader<
       accessTokenExpiresAt: new Date(claims.exp * 1000),
       client,
       user,
-      scope: scopeText ? new Scope(scopeText) : undefined,
+      scope: scopeText === undefined ? undefined : new Scope(scopeText),
       claims: claims,
       ...(actor ? { actor } : {}),
       ...(confirmation ? { confirmation } : {}),

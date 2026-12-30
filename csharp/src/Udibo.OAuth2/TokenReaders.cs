@@ -41,7 +41,7 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
             expiry = DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Floor(seconds * 1000));
         }
         var scopeText = JwsKey.Text(claims, "scope");
-        if (jwt && string.IsNullOrEmpty(scopeText) && claims.TryGetProperty("scp", out var scp))
+        if (jwt && scopeText == null && claims.TryGetProperty("scp", out var scp))
         {
             if (scp.ValueKind == JsonValueKind.String) scopeText = scp.GetString();
             else if (scp.ValueKind == JsonValueKind.Array && scp.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String))
@@ -52,7 +52,7 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
         ActorClaim? actor;
         try
         {
-            scope = string.IsNullOrEmpty(scopeText) ? null : Scope.Parse(scopeText);
+            scope = scopeText == null ? null : Scope.Parse(scopeText);
             actor = Actor(claims);
         }
         catch (FormatException) { return null; }

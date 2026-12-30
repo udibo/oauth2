@@ -217,7 +217,7 @@ func (g TokenExchangeGrant) Exchange(ctx context.Context, s ServerServices, c *A
 		return nil, err
 	}
 	scope := subject.Scope
-	if f.Has("scope") {
+	if f.Get("scope") != "" {
 		scope, err = r.RequestedScope()
 		if err != nil {
 			return nil, err

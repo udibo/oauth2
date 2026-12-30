@@ -122,9 +122,8 @@ public final class JwtTokenGenerator<TClient extends Client, TUser extends User>
     payload.put("exp", exp);
     payload.put("jti", UUID.randomUUID().toString());
     Scope scope = request.scope();
-    String scopeText = scope == null ? "" : scope.toString();
-    if (!scopeText.isEmpty()) {
-      payload.put("scope", scopeText);
+    if (scope != null) {
+      payload.put("scope", scope.toString());
     }
     ActorClaim actor = request.extensions().actor();
     if (actor != null) {

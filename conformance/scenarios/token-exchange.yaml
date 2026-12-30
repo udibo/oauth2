@@ -90,6 +90,36 @@ scenarios:
           json:
             access_token: { $jwt: { claims: { sub: user-alice, act: { sub: gateway, act: { sub: gateway } } } } }
 
+  - id: token-exchange.scope.empty-is-kept
+    title: Exchanging a token whose granted scope is empty, without asking for a scope, keeps the scope empty
+    seed:
+      clients:
+        - { id: device-app, secret: device-secret, grant_types: ["urn:ietf:params:oauth:grant-type:device_code"], token_endpoint_auth_method: client_secret_basic }
+        - id: gateway
+          secret: gateway-secret
+          grant_types: ["urn:ietf:params:oauth:grant-type:token-exchange"]
+          token_endpoint_auth_method: client_secret_basic
+    steps:
+      - request:
+          path: /device_authorization
+          basic: { username: device-app, password: device-secret }
+          form: { scope: read }
+        capture: { device_code: json.device_code, user_code: json.user_code }
+      - device: { user_code: "${user_code}", approve: [], user: user-alice }
+      - request:
+          path: /token
+          basic: { username: device-app, password: device-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "${device_code}" }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form:
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+            subject_token: "${subject}"
+            subject_token_type: "urn:ietf:params:oauth:token-type:access_token"
+        expect: { status: 200, json: { scope: "" } }
+
   - id: token-exchange.scope.narrowed
     title: A requested scope the subject token holds narrows the exchanged token
     steps:
@@ -102,6 +132,22 @@ scenarios:
           path: /token
           basic: { username: gateway, password: gateway-secret }
           form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", scope: read }
+        expect:
+          status: 200
+          json: { access_token: { $jwt: { claims: { scope: read } } } }
+
+  - id: token-exchange.scope.blank-is-omitted
+    title: An exchange whose scope parameter has no value keeps the subject token's scope (RFC 6749 §3.2)
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", scope: "" }
         expect:
           status: 200
           json: { access_token: { $jwt: { claims: { scope: read } } } }

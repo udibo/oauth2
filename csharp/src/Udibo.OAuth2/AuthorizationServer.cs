@@ -431,7 +431,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         return new(token.AccessToken, token.Confirmation == null ? TokenScheme.Bearer : TokenScheme.DPoP)
         {
             ExpiresIn = token.AccessTokenExpiresAt is { } expiry ? (long)Math.Floor((expiry.ToUnixTimeMilliseconds() - options.Clock.GetUtcNow().ToUnixTimeMilliseconds()) / 1000d + 0.5) : null,
-            Scope = token.Scope is { Tokens.Count: > 0 } ? token.Scope : null,
+            Scope = token.Scope,
             RefreshToken = issued is IssuedToken<TClient, TUser>.WithRefresh pair && pair.Refresh.Credential.Expose().Length != 0 ? pair.Refresh.Credential : null,
             IdToken = idToken,
             IssuedTokenType = issuedType

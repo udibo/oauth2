@@ -307,7 +307,7 @@ where
             return Ok(None);
         };
         let scope = match response.scope.as_deref() {
-            None | Some("") => None,
+            None => None,
             Some(scope) => match scope.parse::<Scope>() {
                 Ok(scope) => Some(scope),
                 Err(_) => return Ok(None),

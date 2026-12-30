@@ -508,21 +508,15 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
 }
 
 fn scope_text(claims: &Map<String, Value>) -> Option<String> {
-    if let Some(Value::String(scope)) = claims.get("scope")
-        && !scope.is_empty()
-    {
+    if let Some(Value::String(scope)) = claims.get("scope") {
         return Some(scope.clone());
     }
     match claims.get("scp") {
         Some(Value::Array(scopes)) => {
-            let joined = scopes
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(" ");
-            (!joined.is_empty()).then_some(joined)
+            let texts: Vec<_> = scopes.iter().filter_map(Value::as_str).collect();
+            (scopes.is_empty() || !texts.is_empty()).then(|| texts.join(" "))
         }
-        Some(Value::String(scope)) if !scope.is_empty() => Some(scope.clone()),
+        Some(Value::String(scope)) => Some(scope.clone()),
         _ => None,
     }
 }

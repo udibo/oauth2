@@ -306,7 +306,7 @@ class _JwtTokenGenerator:
         }
         for reserved in ("scp", "scope", "act", "cnf"):
             payload.pop(reserved, None)
-        if request.scope:
+        if request.scope is not None:
             payload["scope"] = str(request.scope)
         extensions = request.extensions
         if extensions is not None and extensions.actor is not None:

@@ -47,6 +47,20 @@ rules:
       as repo implying repo:read), or set containment when it did not. The
       predicate never sees an empty requirement or an empty grant.
     reference: https://www.rfc-editor.org/rfc/rfc6750#section-3.1
+  - id: scope-empty-grant
+    rule: >-
+      A grant with no scope tokens is not the same as a grant with no scope.
+      An empty granted scope is sent as "scope": "" in the token response, the
+      introspection response and a JWT access token; an absent one is left
+      out. A token reader keeps the difference. A reader that also reads the
+      scp claim uses it only when scope is absent, so an empty scope is never
+      replaced by what scp lists. An empty scp is an empty scope.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-5.1
+  - id: scope-blank-parameter
+    rule: >-
+      A scope parameter sent without a value in a request is treated as
+      omitted. It never asks for an empty scope.
+    reference: https://www.rfc-editor.org/rfc/rfc6749#section-3.2
 # granted is absent when the token carries no scope. predicate is
 # "containment" (none set) or "always" (one that returns true for anything).
 cases:

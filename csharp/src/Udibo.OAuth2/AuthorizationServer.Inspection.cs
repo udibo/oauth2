@@ -159,7 +159,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (token.Resource != null) response["aud"] = token.Resource;
         if (token.Actor != null) response["act"] = Actor(token.Actor);
         if (token.Confirmation != null) response["cnf"] = new JsonObject { ["jkt"] = token.Confirmation.Jkt };
-        if (token.Scope is { Tokens.Count: > 0 }) response["scope"] = token.Scope.ToString();
+        if (token.Scope != null) response["scope"] = token.Scope.ToString();
         if (expires != null) response["exp"] = expires.Value.ToUnixTimeSeconds();
         if (services.Issuer != null) response["iss"] = services.Issuer.OriginalString;
         if (token.User != null)

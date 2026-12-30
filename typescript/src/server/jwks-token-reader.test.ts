@@ -392,6 +392,19 @@ describe("JwksTokenReader", () => {
       );
     });
 
+    it.each([
+      { scope: "", scp: ["admin"] },
+      { scope: undefined, scp: [] },
+      { scope: undefined, scp: "" },
+    ])("reads an empty scope from $scope and $scp", async (granted) => {
+      const key = await createKey("key-a");
+      const { fetch } = jwksFetch({ keys: [key.jwk] });
+      const reader = createReader(fetch);
+      const accessToken = await signToken(key, claimsFor(granted));
+
+      expect((await reader.getToken(accessToken))?.scope?.toString()).toBe("");
+    });
+
     it("omits scope and user when the token carries no scope and the reader maps no user", async () => {
       const key = await createKey("key-a");
       const { fetch } = jwksFetch({ keys: [key.jwk] });

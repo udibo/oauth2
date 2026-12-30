@@ -56,6 +56,16 @@ final class ServerAdapterTest extends TestCase
         return [$response->getStatusCode(),json_decode((string) $response->getBody())];
     }
 
+    public function testAnIntrospectionClaimsHookCannotGiveAScopeToATokenWithoutOne(): void
+    {
+        $services = $this->services(clientCredentials: true, introspectionClaims: static fn(Token $token): stdClass => (object) ['scope' => 'admin', 'plan' => 'pro']);
+        [, $issued] = $this->post($services, ['grant_type' => 'client_credentials']);
+        [, $answer] = $this->post($services, ['token' => $issued->access_token], '/introspect');
+        self::assertTrue($answer->active);
+        self::assertSame('pro', $answer->plan);
+        self::assertObjectNotHasProperty('scope', $answer);
+    }
+
     /** @param \Closure():ScopeDecision|Scope $afterApproval */
     private function devicePolicy(int $calls, \Closure $afterApproval): TokenPolicyInterface
     {

@@ -137,6 +137,25 @@ scenarios:
       - request: { path: /userinfo, bearer: "${restored}" }
         expect: { status: 200, json: { sub: user-alice, email: alice@example.com, email_verified: true } }
 
+  - id: refresh.scope.blank-is-omitted
+    title: A refresh whose scope parameter has no value keeps the granted scope (RFC 6749 §3.2)
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh_1: json.refresh_token }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: refresh_token, refresh_token: "${refresh_1}", scope: "" }
+        expect: { status: 200, json: { scope: { $space_set: openid offline_access } } }
+
   - id: refresh.client-binding.other-client-rejected
     title: A refresh token issued to one client is refused for another
     steps:

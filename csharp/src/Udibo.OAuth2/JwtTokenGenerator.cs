@@ -85,7 +85,7 @@ public sealed class JwtTokenGenerator<TClient, TUser> : ITokenGenerator<TClient,
         claims["iat"] = now;
         claims["exp"] = Math.Min(expiry, request.ExpiresAt?.ToUnixTimeSeconds() ?? expiry);
         claims["jti"] = Guid.NewGuid().ToString("D");
-        if (request.Scope is { Tokens.Count: > 0 } scope) claims["scope"] = scope.ToString();
+        if (request.Scope is { } scope) claims["scope"] = scope.ToString();
         if (request.Extensions.Actor is { } actor) claims["act"] = AuthorizationServer<TClient, TUser>.Actor(actor);
         if (request.Extensions.Confirmation is { } proof) claims["cnf"] = new JsonObject { ["jkt"] = proof.Jkt };
         var token = key.Sign(claims, "at+jwt");
