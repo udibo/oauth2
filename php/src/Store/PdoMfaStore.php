@@ -41,8 +41,7 @@ final readonly class PdoMfaStore implements MfaStoreInterface
             $record?->secretBase32?->expose(), $record?->lastStep, $record?->pendingSecretBase32?->expose(),
             array_map(static fn(Secret $hash) => base64_encode($hash->expose()), $account->hashes),
         ], JSON_THROW_ON_ERROR);
-        $nonce = $this->random->getBytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        return base64_encode($nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plain, 'mfa:v1:' . $id, $nonce, $this->key->expose()));
+        return SealedValue::seal($this->random, $this->key, $plain, 'mfa:v1:' . $id);
     }
 
     private function load(string $id): ?MfaAccount
@@ -53,15 +52,7 @@ final readonly class PdoMfaStore implements MfaStoreInterface
         if ($value === false) {
             return null;
         }
-        $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
-        $bytes = is_string($value) ? base64_decode($value, true) : false;
-        if ($bytes === false || strlen($bytes) < $n + SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_ABYTES) {
-            throw new \UnexpectedValueException('Invalid MFA ciphertext');
-        }
-        $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($bytes, $n), 'mfa:v1:' . $id, substr($bytes, 0, $n), $this->key->expose());
-        if ($plain === false) {
-            throw new \UnexpectedValueException('MFA authentication failed');
-        }
+        $plain = SealedValue::open($this->key, $value, 'mfa:v1:' . $id) ?? throw new \UnexpectedValueException('MFA authentication failed');
         $data = json_decode($plain, depth: 4, flags: JSON_THROW_ON_ERROR);
         if (!is_array($data) || count($data) !== 4 || !is_array($data[3])
             || ($data[0] !== null && !is_string($data[0])) || ($data[1] !== null && !is_int($data[1]))

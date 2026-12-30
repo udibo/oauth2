@@ -6,7 +6,7 @@ namespace Udibo\OAuth2\Client;
 
 use Psr\Clock\ClockInterface;
 use Udibo\OAuth2\{Expiry, Secret};
-use Udibo\OAuth2\Crypto\{Jwk, VerificationKey};
+use Udibo\OAuth2\Crypto\{Jwk, VerificationKeys};
 
 /** @internal Validate an ID token using only the configured issuer's public key set. */
 final readonly class IdTokenVerifier
@@ -178,43 +178,20 @@ final readonly class IdTokenVerifier
      */
     private static function publicKeys(array $keys): array
     {
-        $public = [];
-        foreach (array_slice($keys, 0, 128) as $jwk) {
-            if (!$jwk instanceof \stdClass || array_intersect(['k','d','priv','p','q','dp','dq','qi','oth'], array_keys((array) $jwk)) !== []) {
-                continue;
-            }
-            $public[] = (object) array_intersect_key((array) $jwk, array_flip(['kty','kid','alg','use','key_ops','crv','x','y','n','e','pub']));
-        }
-        return $public;
+        return VerificationKeys::publicOnly(array_slice($keys, 0, 128), 'pub');
     }
 
     /** @param array<array-key,mixed> $keys */
     private function check(#[\SensitiveParameter] Secret $token, \stdClass $header, array $keys, bool $logout): ?\stdClass
     {
         $instant = $this->clock->now();
-        $verificationClock = new class ($instant->modify('-' . self::CLOCK_TOLERANCE_SECONDS . ' seconds')) implements ClockInterface {
-            public function __construct(private \DateTimeImmutable $now) {}
-            public function now(): \DateTimeImmutable
-            {
-                return $this->now;
-            }
-        };
-        foreach ($keys as $jwk) {
-            if (!$jwk instanceof \stdClass || (isset($header->kid) && ($jwk->kid ?? null) !== $header->kid)) {
-                continue;
-            }
-            try {
-                $key = new VerificationKey($jwk, is_string($header->alg) ? $header->alg : throw new \LogicException());
-            } catch (\InvalidArgumentException) {
-                continue;
-            }
-            $claims = $key->verify($token, $verificationClock);
-            if ($claims !== null) {
-                $this->validate($claims, $logout, $instant->getTimestamp());
-                return $claims;
-            }
+        $kid = is_string($header->kid ?? null) ? $header->kid : null;
+        $match = VerificationKeys::verify($keys, $kid, is_string($header->alg) ? $header->alg : throw new \LogicException(), $token, $instant, self::CLOCK_TOLERANCE_SECONDS);
+        if ($match === null) {
+            return null;
         }
-        return null;
+        $this->validate($match[0], $logout, $instant->getTimestamp());
+        return $match[0];
     }
 
     private function validate(#[\SensitiveParameter] \stdClass $claims, bool $logout, int $now): void

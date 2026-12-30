@@ -7,7 +7,7 @@ namespace Udibo\OAuth2\Bff;
 use Psr\Clock\ClockInterface;
 use Udibo\OAuth2\Client\LogoutTokenSubject;
 use Udibo\OAuth2\Crypto\Jwk;
-use Udibo\OAuth2\Store\Database;
+use Udibo\OAuth2\Store\{Database,SealedValue};
 use Udibo\OAuth2\Secret;
 
 /** Encrypted sessions shared by workers using schema/bff-sessions.sql. */
@@ -72,9 +72,8 @@ final readonly class PdoSessionStore implements BoundedSessionStoreInterface, Re
     /** @return array{?string,?string,?string,string} */
     private function fields(string $slot, #[\SensitiveParameter] SessionData $session): array
     {
-        $nonce = $this->random->getBytes(24);
         $tokens = $session->tokens;
-        $payload = base64_encode($nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(StoredSessionData::fromSession($session)->document()->expose(), $slot, $nonce, $this->key->expose()));
+        $payload = SealedValue::seal($this->random, $this->key, StoredSessionData::fromSession($session)->document()->expose(), $slot);
         return [$this->tag('sub', $tokens->subject),$this->tag('sid', $tokens->providerSession?->expose()),$this->tag('refresh', $tokens->refreshToken?->expose()),$payload];
     }
     /** Generate a fresh cookie, persisting only keyed indexes and an authenticated record. */
@@ -97,11 +96,7 @@ final readonly class PdoSessionStore implements BoundedSessionStoreInterface, Re
         if ($encoded === false) {
             return null;
         }
-        $bytes = is_string($encoded) ? base64_decode($encoded, true) : false;
-        $raw = $bytes === false || strlen($bytes) < 40 ? false : sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($bytes, 24), $slot, substr($bytes, 0, 24), $this->key->expose());
-        if ($raw === false) {
-            throw new \UnexpectedValueException('Invalid encrypted session');
-        }
+        $raw = SealedValue::open($this->key, $encoded, $slot) ?? throw new \UnexpectedValueException('Invalid encrypted session');
         $session = (new StoredSessionData(new Secret($raw)))->restore();
         return Database::ms($session->createdAt) > $this->cutoff() ? $session : null;
     }

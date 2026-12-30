@@ -54,20 +54,7 @@ final readonly class PdoAuthRequestStorage implements AuthRequestStorageInterfac
         if ($encoded === false) {
             return null;
         }
-        $size = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
-        $bytes = is_string($encoded) ? base64_decode($encoded, true) : false;
-        if ($bytes === false || strlen($bytes) <= $size) {
-            throw new \UnexpectedValueException('Invalid encrypted sign-in record');
-        }
-        $payload = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
-            substr($bytes, $size),
-            $this->owner . $slot,
-            substr($bytes, 0, $size),
-            $this->key->expose(),
-        );
-        if ($payload === false) {
-            throw new \UnexpectedValueException('Sign-in record authentication failed');
-        }
+        $payload = SealedValue::open($this->key, $encoded, $this->owner . $slot) ?? throw new \UnexpectedValueException('Sign-in record authentication failed');
         return (new StoredAuthRequestRecord(new Secret($payload)))->restore();
     }
 
@@ -75,13 +62,7 @@ final readonly class PdoAuthRequestStorage implements AuthRequestStorageInterfac
     public function set(#[\SensitiveParameter] string $state, #[\SensitiveParameter] AuthRequestRecord $value): void
     {
         $slot = AuthRequestLimits::slot($state) ?? throw new \InvalidArgumentException('Expected state');
-        $nonce = $this->random->getBytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-        $payload = base64_encode($nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
-            StoredAuthRequestRecord::fromRecord($value)->document()->expose(),
-            $this->owner . $slot,
-            $nonce,
-            $this->key->expose(),
-        ));
+        $payload = SealedValue::seal($this->random, $this->key, StoredAuthRequestRecord::fromRecord($value)->document()->expose(), $this->owner . $slot);
         $created = Database::ms($value->createdAt);
         $now = Database::ms($this->clock->now());
         $this->atomic(function () use ($slot, $created, $now, $payload): void {
