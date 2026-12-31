@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -611,6 +611,47 @@ describe("audit result", () => {
       expect(await run()).toBe(1);
       await writeFile(workspace, `auditConfig:\n  ignoreGhsas: [${ID}]\n`);
       expect(await run()).toBe(0);
+    } finally {
+      await rm(directory, { recursive: true });
+    }
+  });
+
+  it("asks npm only about packages whose installed copy names no repository", async () => {
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const directory = await mkdtemp(join(tmpdir(), "advisories-"));
+    const install = async (path: string, manifest: unknown) => {
+      await mkdir(join(directory, path), { recursive: true });
+      await writeFile(
+        join(directory, path, "package.json"),
+        JSON.stringify(manifest),
+      );
+    };
+    try {
+      await writeFile(join(directory, "pnpm-lock.yaml"), LOCKFILE);
+      await writeFile(join(directory, "pnpm-workspace.yaml"), "");
+      await install("node_modules/hono", { repository: "honojs/hono" });
+      await install("node_modules/.pnpm/node_modules/@scope/server", {
+        repository: "github:honojs/hono",
+      });
+      await install("node_modules/undici", {});
+      const fetch = service({ [HONO]: { body: [advisory()] } });
+      const code = await main(directory, {
+        token: "token",
+        signal: new AbortController().signal,
+        fetch,
+        retryDelays: [],
+      });
+      expect(code).toBe(1);
+      expect(
+        fetch.mock.calls
+          .map(([url]) => url)
+          .filter((url) => url.startsWith("https://registry.npmjs.org/"))
+          .toSorted(),
+      ).toEqual([
+        "https://registry.npmjs.org/pnpm/latest",
+        "https://registry.npmjs.org/undici/latest",
+      ]);
+      expect(requested(fetch, HONO)).toBe(1);
     } finally {
       await rm(directory, { recursive: true });
     }

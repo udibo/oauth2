@@ -8,7 +8,8 @@
  *
  * Usage: `GITHUB_TOKEN=... node scripts/repository-advisories.ts [directory]`,
  * where the directory holds `pnpm-lock.yaml` and `pnpm-workspace.yaml`. An id in
- * that workspace's `auditConfig.ignoreGhsas` does not fail it.
+ * that workspace's `auditConfig.ignoreGhsas` does not fail it. Install the
+ * project first: npm answers 429 to a runner that asks about every package.
  *
  * @module
  */
@@ -67,6 +68,8 @@ export interface RepositoryAdvisoryOptions {
   lockfile: string;
   token: string;
   signal: AbortSignal;
+  /** The `repository` field of the installed copy of a package. npm is asked about the rest. */
+  installedRepository?: (name: string) => Promise<unknown>;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   retryDelays?: readonly number[];
 }
@@ -277,7 +280,7 @@ function nextPage(response: Response): string | undefined {
 }
 
 /**
- * Reads each locked package's repository from npm, then that repository's
+ * Finds each locked package's repository, then reads that repository's
  * published advisories from GitHub, and keeps those that cover a locked
  * version. A range that cannot be read covers every version
  * without a known fix. When GitHub has reviewed an advisory that would block,
@@ -390,18 +393,22 @@ export async function readRepositoryAdvisories(
   const packagesByRepository = new Map<string, string[]>();
   await forEachConcurrently(locked.keys(), REGISTRY_CONCURRENCY, (name) =>
     recordFailure(name, async () => {
-      const answer = await get(
-        `${REGISTRY_URL}/${name.replace("/", "%2f")}/latest`,
+      let repository = githubRepository(
+        await options.installedRepository?.(name),
       );
-      const manifest = answer?.body;
-      const repository = isRecord(manifest)
-        ? githubRepository(manifest.repository)
-        : undefined;
       if (repository === undefined) {
-        result.skipped.push(
-          `${name}: ${answer ? "npm names no GitHub repository" : "not on the npm registry"}`,
+        const answer = await get(
+          `${REGISTRY_URL}/${name.replace("/", "%2f")}/latest`,
         );
-        return;
+        const manifest = answer?.body;
+        if (isRecord(manifest))
+          repository = githubRepository(manifest.repository);
+        if (repository === undefined) {
+          result.skipped.push(
+            `${name}: ${answer ? "npm names no GitHub repository" : "not on the npm registry"}`,
+          );
+          return;
+        }
       }
       packagesByRepository.set(repository, [
         ...(packagesByRepository.get(repository) ?? []),
@@ -534,6 +541,23 @@ export function report(
   return { ok: blocking.length === 0 && failures.length === 0, lines };
 }
 
+async function installedRepository(
+  directory: string,
+  name: string,
+): Promise<unknown> {
+  for (const modules of ["node_modules", "node_modules/.pnpm/node_modules"]) {
+    try {
+      const manifest: unknown = JSON.parse(
+        await readFile(join(directory, modules, name, "package.json"), "utf8"),
+      );
+      if (isRecord(manifest)) return manifest.repository;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Reads the project in `directory`, prints the result and returns the process
  * exit code: 0 only when nothing blocks and every read answered.
@@ -547,7 +571,11 @@ export async function main(
     join(directory, "pnpm-workspace.yaml"),
     "utf8",
   );
-  const result = await readRepositoryAdvisories({ ...options, lockfile });
+  const result = await readRepositoryAdvisories({
+    installedRepository: (name) => installedRepository(directory, name),
+    ...options,
+    lockfile,
+  });
   const { ok, lines } = report(result, acceptedIds(workspace));
   for (const line of lines) console.log(line);
   return ok ? 0 : 1;
