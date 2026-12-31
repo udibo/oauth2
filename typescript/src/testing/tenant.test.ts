@@ -562,6 +562,63 @@ describe("createFakeTenant's organization and account APIs", () => {
     };
   }
 
+  it("pages 100 grants by default and honors membership and permission changes on the same token", async () => {
+    const resource = { type: "article" };
+    const permission = "articles:read";
+    const userId = await addPerson({ permissions: [permission] });
+    const token = await mint(userId);
+    const team = { id: "news", slug: "news" };
+    tenant.addOrganization(team);
+    tenant.addMember(team.id, userId);
+    tenant.registerResourceType(resource.type);
+    const ids = Array.from({ length: 99 }, (_, index) =>
+      String(index).padStart(2, "0"),
+    );
+    ids.push("é", "éclair");
+    for (const id of ids) {
+      tenant.grant({
+        resource: { ...resource, id },
+        subject: { type: "organization", id: team.id },
+        permissions: [permission],
+      });
+    }
+    const lookup = (cursor?: string) =>
+      call(token, "POST", "/api/check/lookup", {
+        resource,
+        permission,
+        cursor,
+      });
+    expect((await lookup()).body).toStrictEqual({
+      subject: userId,
+      resource,
+      permission,
+      tenantWide: true,
+      ids: ids.slice(0, 100),
+      nextCursor: "w6k",
+    });
+    expect((await lookup("w6k")).body).toMatchObject({
+      ids: ["éclair"],
+      nextCursor: null,
+    });
+    tenant.removeMember(team.id, userId);
+    expect((await lookup()).body).toMatchObject({
+      ids: [],
+      tenantWide: true,
+      nextCursor: null,
+    });
+    tenant.grant({
+      resource: { ...resource, id: "personal" },
+      subject: { type: "user", id: userId },
+      permissions: [permission],
+    });
+    tenant.deregisterPermission(permission);
+    expect((await lookup()).body).toMatchObject({
+      ids: [],
+      tenantWide: false,
+      nextCursor: null,
+    });
+  });
+
   async function createOrganization(
     accessToken: string,
     name: string,

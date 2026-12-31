@@ -273,6 +273,11 @@ development.
 | [Hono with own auth](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) | App login, OAuth2 server, BFF, and protected API in one process |
 | [Hono with external auth](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-external-auth) | Delegated sign-in, token introspection, and a BFF proxy |
 | [Standalone API](https://www.udibo.com/docs/oauth2/typescript/examples/hono/api-service) | Bearer-token validation without a frontend |
+| [Document lookup](https://github.com/udibo/oauth2/blob/main/typescript/examples/document-lookup.ts) | Filter a SQLite query by permission and count requests per page |
+
+After building, run `node examples/document-lookup.ts` to try
+[`POST /api/check/lookup`](https://www.udibo.com/docs/oauth2/typescript/guides/testing#filter-a-document-list)
+with the in-memory tenant. It needs no account or running services.
 
 ## Package entrypoints
 
@@ -9197,7 +9202,8 @@ against the same issuer](https://github.com/udibo/oauth2/blob/main/typescript/do
 
 An app that signs in against a Udibo Identity tenant reads more than a token:
 the `permissions` claim, the organization the person picked at sign-in, the
-caller's `GET /api/memberships`, and the tenant's answers to `POST /api/check`.
+caller's `GET /api/memberships`, and the tenant's answers to `POST /api/check`,
+`POST /api/check/batch` and `POST /api/check/lookup`.
 `createFakeTenant` answers all of them with the shapes a tenant uses, so the
 app's own routes can be tested without the identity service. For an in-process
 test, pass requests directly to `tenant.fetch(request)`. If the app needs
@@ -9250,6 +9256,47 @@ The example checks two tokens without starting an HTTP server.
 Before testing sign-in against a real tenant,
 [register your application and its exact callback URL](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#what-you-need).
 Use separate credentials for development and production.
+
+### Filter a document list
+
+Run the [document lookup example](https://github.com/udibo/oauth2/blob/main/typescript/examples/document-lookup.ts)
+from `typescript/` with Node.js 26. It uses the fake tenant in process
+and an in-memory SQLite database. No hosted account or keys are needed.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+node examples/document-lookup.ts
+```
+
+Send the person's bearer token to `POST /api/check/lookup` with
+`{ "permission": "documents:read", "resource": { "type": "document" }, "limit": 2 }`.
+The token identifies the signed-in person. Supplying a `subject` or a
+`resource.id` returns HTTP 400. The response includes the caller's ID,
+permission and resource type. Each lookup page costs one request and lists
+distinct resource IDs in UTF-8 byte order. The default limit is 100 and the
+maximum is 1,000.
+When seeding grants with `tenant.grant`, use IDs that Identity accepts so each
+cursor can be used on the next page. IDs must be well-formed Unicode strings
+of 1 to 255 UTF-16 code units without ASCII control characters.
+
+- With `tenantWide: false`, collect `ids` across pages, passing each
+  `nextCursor` back unchanged as `cursor` until it is `null`. Restrict the
+  app's query to those IDs before sorting and paging. An empty set admits
+  nothing. A failed request aborts the listing.
+- With `tenantWide: true`, stop paging and omit the ID restriction. Keep
+  the app's own filters. The response still lists only explicit grants,
+  even though the caller can also read documents without a grant.
+
+The example asks afresh for each application page. The reader has four
+distinct IDs across two lookup pages, including one removed document.
+The app returns three titles in two pages, each costing two lookup requests
+and one SQL query. The guest's empty page and each tenant-wide editor page
+cost one lookup request and one query each. Token issuance is outside the
+count. The shared tenant contract checks the result against individual
+`/api/check` decisions so the list itself needs no per-row requests.
+
+### Organization and account APIs
 
 The fake also answers the two APIs an app calls with the signed-in person's own
 token:

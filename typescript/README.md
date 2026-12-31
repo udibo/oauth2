@@ -207,6 +207,11 @@ development.
 | [Hono with own auth](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) | App login, OAuth2 server, BFF, and protected API in one process |
 | [Hono with external auth](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-external-auth) | Delegated sign-in, token introspection, and a BFF proxy |
 | [Standalone API](https://www.udibo.com/docs/oauth2/typescript/examples/hono/api-service) | Bearer-token validation without a frontend |
+| [Document lookup](https://github.com/udibo/oauth2/blob/main/typescript/examples/document-lookup.ts) | Filter a SQLite query by permission and count requests per page |
+
+After building, run `node examples/document-lookup.ts` to try
+[`POST /api/check/lookup`](https://www.udibo.com/docs/oauth2/typescript/guides/testing#filter-a-document-list)
+with the in-memory tenant. It needs no account or running services.
 
 ## Package entrypoints
 

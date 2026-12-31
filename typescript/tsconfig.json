@@ -21,6 +21,7 @@
   },
   "include": [
     "src",
+    "examples/*.ts",
     "scripts/*.ts",
     "codemods/*.ts",
     "conformance",
