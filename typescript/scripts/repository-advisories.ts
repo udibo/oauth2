@@ -8,7 +8,9 @@
  *
  * Usage: `GITHUB_TOKEN=... node scripts/repository-advisories.ts [directory]`,
  * where the directory holds `pnpm-lock.yaml` and `pnpm-workspace.yaml`. An id in
- * that workspace's `auditConfig.ignoreGhsas` does not fail it.
+ * that workspace's `auditConfig.ignoreGhsas` does not fail it. Install the
+ * project first: its packages say where their repositories are when npm answers
+ * 429, as it does to a runner that asks too often.
  *
  * @module
  */
@@ -67,6 +69,8 @@ export interface RepositoryAdvisoryOptions {
   lockfile: string;
   token: string;
   signal: AbortSignal;
+  /** The `repository` field of a package's installed copy, for when npm does not answer. */
+  installedRepository?: (name: string) => Promise<unknown>;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   retryDelays?: readonly number[];
 }
@@ -85,6 +89,9 @@ class FinalError extends Error {}
 
 /** GitHub declining the token for one address, rather than limiting its rate. */
 class RefusedError extends FinalError {}
+
+/** npm answered 429. */
+class NpmLimitError extends Error {}
 
 /** `undefined` when the address is gone. */
 type Answer = { response: Response; body: unknown } | undefined;
@@ -122,19 +129,32 @@ export function githubRepository(repository: unknown): string | undefined {
  * Whether a maintainer's free-text version range covers `version`, or
  * `undefined` when the range cannot be read with confidence. GitHub joins
  * comparators with a comma, meaning "and", so anything but one lower and one
- * upper bound was probably meant as a list and is not guessed at. Maintainers
- * also write `6.0.0 < 6.21.2; 7.0.0 < 7.5.0`, which has one reading.
+ * upper bound was probably meant as a list. A list is read as one only when each
+ * entry has its own upper bound. Maintainers also write
+ * `6.0.0 < 6.21.2; 7.0.0 < 7.5.0` and `3.0.0-3.1.4`, which have one reading.
  */
 export function covers(range: string, version: string): boolean | undefined {
   const parts = range
     .split(/\|\||;/)
-    .map((part) => part.trim().replace(/^(\d+\.\d+\.\d+)\s+</, ">=$1 <"));
+    .flatMap(listEntries)
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^(\d+\.\d+\.\d+)\s+</, ">=$1 <")
+        .replace(/^(\d+\.\d+\.\d+)-(\d+\.\d+\.\d+)$/, "$1 - $2"),
+    );
   const listsReleases =
     range.includes(";") && !parts.every((part) => part.includes("<"));
   if (listsReleases || !parts.every(isReadable)) return undefined;
   return parts.some((part) =>
     satisfies(version, part.replaceAll(",", " "), { includePrerelease: true }),
   );
+}
+
+function listEntries(part: string): string[] {
+  const entries = part.split(",");
+  const eachHasAnEnd = entries.every((entry) => /<|\d\s*-\s*\d/.test(entry));
+  return eachHasAnEnd ? entries : [part];
 }
 
 function isReadable(part: string): boolean {
@@ -145,8 +165,9 @@ function isReadable(part: string): boolean {
   const [first, middle] = comparators;
   const spansVersions =
     comparators.length === 3 && middle === "-" && !/[<>=,]/.test(part);
-  const looksLikeTwoVersions = comparators.some((comparator) =>
-    /-v?\d|^=?v?\d[^-]*-./.test(comparator),
+  const unclearSuffix = spansVersions ? /-.*\D$/ : /^=?v?\d[^-]*-./;
+  const looksLikeTwoVersions = comparators.some(
+    (comparator) => /-v?\d/.test(comparator) || unclearSuffix.test(comparator),
   );
   if (first === undefined || first === "*" || looksLikeTwoVersions)
     return false;
@@ -263,7 +284,7 @@ function nextPage(response: Response): string | undefined {
 }
 
 /**
- * Reads each locked package's repository from npm, then that repository's
+ * Finds each locked package's repository, then reads that repository's
  * published advisories from GitHub, and keeps those that cover a locked
  * version. A range that cannot be read covers every version
  * without a known fix. When GitHub has reviewed an advisory that would block,
@@ -312,18 +333,23 @@ export async function readRepositoryAdvisories(
         `${problem}: refused, saying ${answer.slice(0, 200)}`,
       );
     }
+    if (response.status === 429) throw new NpmLimitError(problem);
     throw new Error(problem);
   }
 
   async function get(
     url: string,
     headers: Record<string, string> = {},
+    { waitOutLimit = true }: { waitOutLimit?: boolean } = {},
   ): Promise<Answer> {
     for (const wait of retryDelays) {
       try {
         return await attemptGet(url, headers);
       } catch (error) {
-        if (error instanceof FinalError || signal.aborted) throw error;
+        const giveUp =
+          error instanceof FinalError ||
+          (error instanceof NpmLimitError && !waitOutLimit);
+        if (giveUp || signal.aborted) throw error;
         await delay(wait, undefined, { signal });
       }
     }
@@ -373,28 +399,62 @@ export async function readRepositoryAdvisories(
     }
   }
 
+  const installed = new Map<string, string>();
+  for (const name of locked.keys()) {
+    const repository = githubRepository(
+      await options.installedRepository?.(name),
+    );
+    if (repository !== undefined) installed.set(name, repository);
+  }
+
   const packagesByRepository = new Map<string, string[]>();
-  await forEachConcurrently(locked.keys(), REGISTRY_CONCURRENCY, (name) =>
-    recordFailure(name, async () => {
-      const answer = await get(
-        `${REGISTRY_URL}/${name.replace("/", "%2f")}/latest`,
+  let npmLimit: NpmLimitError | undefined;
+  let npmProblem: unknown;
+  let fromInstalled = 0;
+
+  /** npm knows where a package moved to. Its installed copy answers only while npm does not. */
+  async function repositoryOf(name: string): Promise<string | undefined> {
+    const url = `${REGISTRY_URL}/${name.replace("/", "%2f")}/latest`;
+    const known = installed.get(name);
+    let answer: Answer;
+    try {
+      if (npmLimit !== undefined && known !== undefined) throw npmLimit;
+      answer = await get(url, {}, { waitOutLimit: known === undefined });
+    } catch (error) {
+      if (known === undefined || signal.aborted) throw error;
+      if (error instanceof NpmLimitError) npmLimit = error;
+      npmProblem ??= error;
+      fromInstalled += 1;
+      return known;
+    }
+    const manifest = answer?.body;
+    const repository = isRecord(manifest)
+      ? githubRepository(manifest.repository)
+      : undefined;
+    if (repository === undefined && known === undefined)
+      result.skipped.push(
+        `${name}: ${answer ? "npm names no GitHub repository" : "not on the npm registry"}`,
       );
-      const manifest = answer?.body;
-      const repository = isRecord(manifest)
-        ? githubRepository(manifest.repository)
-        : undefined;
-      if (repository === undefined) {
-        result.skipped.push(
-          `${name}: ${answer ? "npm names no GitHub repository" : "not on the npm registry"}`,
-        );
-        return;
-      }
+    return repository ?? known;
+  }
+
+  const uninstalledFirst = [...locked.keys()].toSorted(
+    (a, b) => Number(installed.has(a)) - Number(installed.has(b)),
+  );
+  await forEachConcurrently(uninstalledFirst, REGISTRY_CONCURRENCY, (name) =>
+    recordFailure(name, async () => {
+      const repository = await repositoryOf(name);
+      if (repository === undefined) return;
       packagesByRepository.set(repository, [
         ...(packagesByRepository.get(repository) ?? []),
         name,
       ]);
     }),
   );
+  if (fromInstalled > 0)
+    result.skipped.push(
+      `npm left ${fromInstalled} packages unanswered (${String(npmProblem)}): their installed copies named the repository instead, which misses one that moved`,
+    );
 
   async function published(
     repository: string,
@@ -520,6 +580,23 @@ export function report(
   return { ok: blocking.length === 0 && failures.length === 0, lines };
 }
 
+async function installedRepository(
+  directory: string,
+  name: string,
+): Promise<unknown> {
+  for (const modules of ["node_modules", "node_modules/.pnpm/node_modules"]) {
+    try {
+      const manifest: unknown = JSON.parse(
+        await readFile(join(directory, modules, name, "package.json"), "utf8"),
+      );
+      if (isRecord(manifest)) return manifest.repository;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Reads the project in `directory`, prints the result and returns the process
  * exit code: 0 only when nothing blocks and every read answered.
@@ -533,7 +610,11 @@ export async function main(
     join(directory, "pnpm-workspace.yaml"),
     "utf8",
   );
-  const result = await readRepositoryAdvisories({ ...options, lockfile });
+  const result = await readRepositoryAdvisories({
+    installedRepository: (name) => installedRepository(directory, name),
+    ...options,
+    lockfile,
+  });
   const { ok, lines } = report(result, acceptedIds(workspace));
   for (const line of lines) console.log(line);
   return ok ? 0 : 1;

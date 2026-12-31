@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -173,7 +173,19 @@ describe("maintainers' version ranges", () => {
     ["4.0.0 - 4.13.27", "4.13.5", true],
     ["= 4.13.27", "4.13.27", true],
     ["", "1.0.0", undefined],
-    ["4.0.0-4.13.27", "4.13.5", undefined],
+    ["4.0.0-4.13.27", "4.13.5", true],
+    ["4.0.0-4.13.27", "4.13.28", false],
+    ["4.0.0-4.13.27 - 5.0.0", "4.13.5", undefined],
+    ["8.0.0-alpha.0 - 8.1.2", "8.0.0-beta.1", true],
+    ["8.0.0-alpha.0 - 8.1.2", "7.29.21", false],
+    ["8.0.0-alpha.0 - 8.1.2", "8.1.9", false],
+    ["1.0.0 - 2.0.0-beta", "2.0.0-beta.5", undefined],
+    ["<= 2.7.2, 3.0.0-3.1.4", "3.1.2", true],
+    ["<= 2.7.2, 3.0.0-3.1.4", "2.7.2", true],
+    ["<= 2.7.2, 3.0.0-3.1.4", "3.2.3", false],
+    ["< 1.1.22, >= 2.0.0 < 2.1.8, >= 4.0.0 < 5.0.13", "2.1.7", true],
+    ["< 1.1.22, >= 2.0.0 < 2.1.8, >= 4.0.0 < 5.0.13", "2.1.8", false],
+    ["< 1.1.22, >= 2.0.0 < 2.1.8, >= 4.0.0 < 5.0.13", "5.0.12", true],
     ["4.0.0-4.x", "4.13.5", undefined],
     ["4.0.0-latest", "4.13.5", undefined],
     ["<= 4.13.27, 4.12.1", "4.13.5", undefined],
@@ -602,5 +614,85 @@ describe("audit result", () => {
     } finally {
       await rm(directory, { recursive: true });
     }
+  });
+
+  it("uses the installed copies' repositories once npm stops answering, asking about uninstalled packages first", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const directory = await mkdtemp(join(tmpdir(), "advisories-"));
+    const install = async (path: string, manifest: unknown) => {
+      await mkdir(join(directory, path), { recursive: true });
+      await writeFile(
+        join(directory, path, "package.json"),
+        JSON.stringify(manifest),
+      );
+    };
+    try {
+      await writeFile(join(directory, "pnpm-lock.yaml"), LOCKFILE);
+      await writeFile(join(directory, "pnpm-workspace.yaml"), "");
+      await install("node_modules/hono", { repository: "honojs/hono" });
+      await install("node_modules/.pnpm/node_modules/@scope/server", {
+        repository: "github:honojs/hono",
+      });
+      const npm = "https://registry.npmjs.org";
+      const fetch = service({
+        [`${npm}/hono/latest`]: { status: 429 },
+        [`${npm}/@scope%2fserver/latest`]: { status: 429 },
+        [HONO]: { body: [advisory()] },
+      });
+      const code = await main(directory, {
+        token: "token",
+        signal: new AbortController().signal,
+        fetch,
+        retryDelays: [],
+      });
+      const asked = fetch.mock.calls
+        .map(([url]) => url)
+        .filter((url) => url.startsWith(npm));
+      expect(asked.slice(0, 2).toSorted()).toEqual([
+        `${npm}/pnpm/latest`,
+        `${npm}/undici/latest`,
+      ]);
+      expect(code).toBe(1);
+      const output = log.mock.calls.flat().join("\n");
+      expect(output).toContain("BLOCKING: high in hono");
+      expect(output).toContain("npm left 2 packages unanswered");
+      expect(output).not.toContain("FAILED TO READ");
+    } finally {
+      await rm(directory, { recursive: true });
+    }
+  });
+
+  it("reads the repository npm names when the installed copy names an older one", async () => {
+    const fetch = service({ [HONO]: { body: [advisory()] } });
+    const { advisories } = await readRepositoryAdvisories({
+      lockfile: LOCKFILE,
+      token: "token",
+      signal: new AbortController().signal,
+      installedRepository: () => Promise.resolve("old/hono"),
+      fetch,
+      retryDelays: [],
+    });
+    expect(advisories.map(({ id }) => id)).toEqual([ID]);
+  });
+
+  it("keeps asking npm about every package after one brief error", async () => {
+    const npm = "https://registry.npmjs.org";
+    const fetch = service({
+      [`${npm}/@scope%2fserver/latest`]: [
+        { status: 500 },
+        { body: { repository: "honojs/hono" } },
+      ],
+      [HONO]: { body: [advisory()] },
+    });
+    const { advisories, skipped } = await readRepositoryAdvisories({
+      lockfile: LOCKFILE,
+      token: "token",
+      signal: new AbortController().signal,
+      installedRepository: () => Promise.resolve("old/hono"),
+      fetch,
+      retryDelays: [0],
+    });
+    expect(advisories.map(({ id }) => id)).toEqual([ID]);
+    expect(skipped.join()).not.toContain("npm left");
   });
 });
