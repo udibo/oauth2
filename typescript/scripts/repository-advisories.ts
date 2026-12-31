@@ -83,6 +83,9 @@ const GONE: ReadonlySet<number> = new Set([404, 410, 451]);
 /** A refusal that asking again would not change. */
 class FinalError extends Error {}
 
+/** GitHub declining the token for one address, rather than limiting its rate. */
+class RefusedError extends FinalError {}
+
 /** `undefined` when the address is gone. */
 type Answer = { response: Response; body: unknown } | undefined;
 
@@ -119,11 +122,16 @@ export function githubRepository(repository: unknown): string | undefined {
  * Whether a maintainer's free-text version range covers `version`, or
  * `undefined` when the range cannot be read with confidence. GitHub joins
  * comparators with a comma, meaning "and", so anything but one lower and one
- * upper bound was probably meant as a list and is not guessed at.
+ * upper bound was probably meant as a list and is not guessed at. Maintainers
+ * also write `6.0.0 < 6.21.2; 7.0.0 < 7.5.0`, which has one reading.
  */
 export function covers(range: string, version: string): boolean | undefined {
-  const parts = range.split("||").map((part) => part.trim());
-  if (!parts.every(isReadable)) return undefined;
+  const parts = range
+    .split(/\|\||;/)
+    .map((part) => part.trim().replace(/^(\d+\.\d+\.\d+)\s+</, ">=$1 <"));
+  const listsReleases =
+    range.includes(";") && !parts.every((part) => part.includes("<"));
+  if (listsReleases || !parts.every(isReadable)) return undefined;
   return parts.some((part) =>
     satisfies(version, part.replaceAll(",", " "), { includePrerelease: true }),
   );
@@ -286,20 +294,22 @@ export async function readRepositoryAdvisories(
   ): Promise<Answer> {
     const response = await send(url, { headers, signal });
     const left = response.headers.get("x-ratelimit-remaining");
-    if (left !== null)
+    if (left !== null && "authorization" in headers)
       result.remaining = Math.min(result.remaining ?? Infinity, Number(left));
     if (response.ok) return { response, body: await response.json() };
-    await response.body?.cancel();
+    const answer = await response.text();
     if (GONE.has(response.status)) return undefined;
     const problem = `${url} answered ${response.status}`;
     if (url.startsWith(GITHUB_URL) && [403, 429].includes(response.status)) {
       const limited =
         response.status === 429 ||
         left === "0" ||
-        response.headers.has("retry-after");
-      rateLimited ||= limited;
-      throw new FinalError(
-        `${problem}: ${limited ? "rate limited" : "the token was refused"}`,
+        response.headers.has("retry-after") ||
+        /rate limit/i.test(answer);
+      rateLimited ||= limited && "authorization" in headers;
+      if (limited) throw new FinalError(`${problem}: rate limited`);
+      throw new RefusedError(
+        `${problem}: refused, saying ${answer.slice(0, 200)}`,
       );
     }
     throw new Error(problem);
@@ -320,12 +330,34 @@ export async function readRepositoryAdvisories(
     return await attemptGet(url, headers);
   }
 
+  const publicHeaders = {
+    accept: "application/vnd.github+json",
+    "x-github-api-version": "2022-11-28",
+  };
   const github = (url: string): Promise<Answer> =>
-    get(url, {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${token}`,
-      "x-github-api-version": "2022-11-28",
-    });
+    get(url, { ...publicHeaders, authorization: `Bearer ${token}` });
+
+  /** An organization can refuse our token for a repository anyone may read. */
+  async function repositoryPage(url: string): Promise<Answer> {
+    try {
+      return await github(url);
+    } catch (error) {
+      if (!(error instanceof RefusedError)) throw error;
+      const answer = await get(url, publicHeaders);
+      if (answer === undefined) throw error;
+      return answer;
+    }
+  }
+
+  /** GitHub's review of an advisory. It refuses some it has not reviewed, so a refusal is no review. */
+  async function review(id: string): Promise<unknown> {
+    try {
+      return (await github(`${GITHUB_URL}/advisories/${id}`))?.body;
+    } catch (error) {
+      if (error instanceof RefusedError) return undefined;
+      throw error;
+    }
+  }
 
   async function recordFailure(
     what: string,
@@ -371,7 +403,7 @@ export async function readRepositoryAdvisories(
     let url: string | undefined =
       `${GITHUB_URL}/repos/${repository}/security-advisories?state=published&per_page=100`;
     while (url !== undefined) {
-      const answer: Answer = await github(url);
+      const answer: Answer = await repositoryPage(url);
       if (answer === undefined) return undefined;
       if (!Array.isArray(answer.body) || !answer.body.every(isRecord)) {
         throw new Error(`${url} did not answer with a list of advisories`);
@@ -392,7 +424,7 @@ export async function readRepositoryAdvisories(
     let severity = severityOf(advisory);
     let hits = covering(advisory, repositoryPackages, locked, unlocked);
     if (hits.length > 0 && isBlocking({ severity })) {
-      const reviewed = (await github(`${GITHUB_URL}/advisories/${id}`))?.body;
+      const reviewed = await review(id);
       if (isRecord(reviewed) && reviewed.type === "reviewed") {
         severity = severityOf(reviewed);
         hits =
@@ -488,21 +520,32 @@ export function report(
   return { ok: blocking.length === 0 && failures.length === 0, lines };
 }
 
-if (isMain(import.meta.url)) {
-  const directory = process.argv[2] ?? ".";
-  const token = process.env.GITHUB_TOKEN;
-  if (!token)
-    throw new Error("GITHUB_TOKEN is required to read GitHub's advisories");
-  const result = await readRepositoryAdvisories({
-    lockfile: await readFile(join(directory, "pnpm-lock.yaml"), "utf8"),
-    token,
-    signal: AbortSignal.timeout(DEADLINE_MS),
-  });
+/**
+ * Reads the project in `directory`, prints the result and returns the process
+ * exit code: 0 only when nothing blocks and every read answered.
+ */
+export async function main(
+  directory: string,
+  options: Omit<RepositoryAdvisoryOptions, "lockfile">,
+): Promise<number> {
+  const lockfile = await readFile(join(directory, "pnpm-lock.yaml"), "utf8");
   const workspace = await readFile(
     join(directory, "pnpm-workspace.yaml"),
     "utf8",
   );
+  const result = await readRepositoryAdvisories({ ...options, lockfile });
   const { ok, lines } = report(result, acceptedIds(workspace));
   for (const line of lines) console.log(line);
-  process.exitCode = ok ? 0 : 1;
+  return ok ? 0 : 1;
+}
+
+if (isMain(import.meta.url)) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) {
+    throw new Error("GITHUB_TOKEN is required to read GitHub's advisories");
+  }
+  process.exitCode = await main(process.argv[2] ?? ".", {
+    token,
+    signal: AbortSignal.timeout(DEADLINE_MS),
+  });
 }

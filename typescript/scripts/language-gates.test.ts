@@ -238,6 +238,7 @@ describe("dependency audit workflow", () => {
     expect(step).toMatchObject({
       if: "github.event_name != 'pull_request' && !cancelled()",
       env: { DIRECTORY: "${{ matrix.directory }}" },
+      run: 'node typescript/scripts/repository-advisories.ts "$DIRECTORY"',
     });
   });
 

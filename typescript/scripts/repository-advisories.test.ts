@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -5,6 +8,7 @@ import {
   covers,
   githubRepository,
   lockedPackages,
+  main,
   readRepositoryAdvisories,
   report,
   type RepositoryAdvisories,
@@ -175,6 +179,10 @@ describe("maintainers' version ranges", () => {
     ["<= 4.13.27, 4.12.1", "4.13.5", undefined],
     ["4.13.x, 4.13.27", "4.13.5", undefined],
     ["< 4.0.0 || 5.0.0, 5.1.0", "5.1.0", undefined],
+    ["< 6.21.2; 7.0.0 < 7.5.0", "7.4.0", true],
+    ["< 6.21.2; 7.0.0 < 7.5.0", "7.30.5", false],
+    ["7.0.0, < 7.5.0", "7.4.0", undefined],
+    ["< 6.21.2; 7.0.0", "7.4.0", undefined],
     ["all versions", "1.0.0", undefined],
     ["< 6.21.1, >= 7.0.0, < 7.11.0", "7.10.0", undefined],
     ["< 6.21.1, >= 7.0.0", "7.10.0", undefined],
@@ -367,6 +375,12 @@ describe("repository advisories", () => {
     expect(advisories).toEqual([]);
   });
 
+  it("fails on an advisory without an id, rather than leaving it out", async () => {
+    const body = [advisory({}, { ghsa_id: null })];
+    const { failures } = await read(service({ [HONO]: { body } }));
+    expect(failures.join("\n")).toContain("no ghsa_id");
+  });
+
   it("fails on an answer that is not a list of advisories", async () => {
     const { failures } = await read(
       service({ [HONO]: { body: { message: "changed" } } }),
@@ -448,7 +462,11 @@ describe("repository advisories", () => {
       { status: 403, headers: { "x-ratelimit-remaining": "0" } },
       "rate limited",
     ],
-    [{ status: 403 }, "the token was refused"],
+    [{ status: 403, headers: { "retry-after": "60" } }, "rate limited"],
+    [
+      { status: 403, body: { message: "Secondary rate limit" } },
+      "rate limited",
+    ],
   ])(
     "fails without retrying when GitHub answers %j",
     async (answer, reason) => {
@@ -458,6 +476,43 @@ describe("repository advisories", () => {
       expect(requested(fetch, HONO)).toBe(1);
     },
   );
+
+  it("keeps the maintainer's advisory when GitHub refuses to show a review", async () => {
+    const { advisories, failures } = await read(
+      service({ [HONO]: { body: [advisory()] }, [REVIEW]: { status: 403 } }),
+    );
+    expect(failures).toEqual([]);
+    expect(advisories).toMatchObject([{ id: ID, severity: "high" }]);
+  });
+
+  it("reads a public repository without the token when its owner refuses the token", async () => {
+    const fetch = service({
+      [HONO]: [{ status: 403 }, { body: [advisory()] }],
+    });
+    const { advisories, failures } = await read(fetch);
+    expect(failures).toEqual([]);
+    expect(advisories).toHaveLength(1);
+    const sent = fetch.mock.calls
+      .filter(([url]) => url === HONO)
+      .map(([, init]) => new Headers(init.headers).has("authorization"));
+    expect(sent).toEqual([true, false]);
+  });
+
+  it("fails when a repository that refused the token looks gone without it", async () => {
+    const { failures } = await read(
+      service({ [HONO]: [{ status: 403 }, { status: 404 }] }),
+    );
+    expect(failures.join("\n")).toContain("refused");
+  });
+
+  it("fails with GitHub's reason when a repository refuses both reads", async () => {
+    const { failures } = await read(
+      service({
+        [HONO]: { status: 403, body: { message: "Repository access blocked" } },
+      }),
+    );
+    expect(failures.join("\n")).toContain("Repository access blocked");
+  });
 
   it("reports a run cut off at the deadline as incomplete", async () => {
     const { failures } = await read(
@@ -525,5 +580,27 @@ describe("audit result", () => {
     const { ok, output } = await gate({ [HONO]: { status: 500 } });
     expect(ok).toBe(false);
     expect(output).toContain("The result is incomplete");
+  });
+
+  it("exits 1 for a blocking advisory and 0 once the project accepts it", async () => {
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const directory = await mkdtemp(join(tmpdir(), "advisories-"));
+    try {
+      await writeFile(join(directory, "pnpm-lock.yaml"), LOCKFILE);
+      const workspace = join(directory, "pnpm-workspace.yaml");
+      const run = () =>
+        main(directory, {
+          token: "token",
+          signal: new AbortController().signal,
+          fetch: service({ [HONO]: { body: [advisory()] } }),
+          retryDelays: [],
+        });
+      await writeFile(workspace, "packages:\n  - .\n");
+      expect(await run()).toBe(1);
+      await writeFile(workspace, `auditConfig:\n  ignoreGhsas: [${ID}]\n`);
+      expect(await run()).toBe(0);
+    } finally {
+      await rm(directory, { recursive: true });
+    }
   });
 });

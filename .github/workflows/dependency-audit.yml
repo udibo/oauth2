@@ -63,14 +63,15 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 26
+      - name: Install the script's dependencies
+        if: github.event_name != 'pull_request' && !cancelled()
+        run: pnpm --dir typescript install --frozen-lockfile --ignore-scripts
       - name: Refuse advisories npm has not listed
         if: github.event_name != 'pull_request' && !cancelled()
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DIRECTORY: ${{ matrix.directory }}
-        run: |
-          pnpm --dir typescript install --frozen-lockfile --ignore-scripts
-          node typescript/scripts/repository-advisories.ts "$DIRECTORY"
+        run: node typescript/scripts/repository-advisories.ts "$DIRECTORY"
 
   # The jobs below repeat the advisory check of each language's own workflow,
   # which only runs when something there changes, and add the lockfiles of the
