@@ -122,19 +122,32 @@ export function githubRepository(repository: unknown): string | undefined {
  * Whether a maintainer's free-text version range covers `version`, or
  * `undefined` when the range cannot be read with confidence. GitHub joins
  * comparators with a comma, meaning "and", so anything but one lower and one
- * upper bound was probably meant as a list and is not guessed at. Maintainers
- * also write `6.0.0 < 6.21.2; 7.0.0 < 7.5.0`, which has one reading.
+ * upper bound was probably meant as a list. A list is read as one only when each
+ * entry has its own upper bound. Maintainers also write
+ * `6.0.0 < 6.21.2; 7.0.0 < 7.5.0` and `3.0.0-3.1.4`, which have one reading.
  */
 export function covers(range: string, version: string): boolean | undefined {
   const parts = range
     .split(/\|\||;/)
-    .map((part) => part.trim().replace(/^(\d+\.\d+\.\d+)\s+</, ">=$1 <"));
+    .flatMap(listEntries)
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^(\d+\.\d+\.\d+)\s+</, ">=$1 <")
+        .replace(/^(\d+\.\d+\.\d+)-(\d+\.\d+\.\d+)$/, "$1 - $2"),
+    );
   const listsReleases =
     range.includes(";") && !parts.every((part) => part.includes("<"));
   if (listsReleases || !parts.every(isReadable)) return undefined;
   return parts.some((part) =>
     satisfies(version, part.replaceAll(",", " "), { includePrerelease: true }),
   );
+}
+
+function listEntries(part: string): string[] {
+  const entries = part.split(",");
+  const eachHasAnEnd = entries.every((entry) => /<|\d\s*-\s*\d/.test(entry));
+  return eachHasAnEnd ? entries : [part];
 }
 
 function isReadable(part: string): boolean {
@@ -145,8 +158,10 @@ function isReadable(part: string): boolean {
   const [first, middle] = comparators;
   const spansVersions =
     comparators.length === 3 && middle === "-" && !/[<>=,]/.test(part);
-  const looksLikeTwoVersions = comparators.some((comparator) =>
-    /-v?\d|^=?v?\d[^-]*-./.test(comparator),
+  const looksLikeTwoVersions = comparators.some(
+    (comparator) =>
+      /-v?\d/.test(comparator) ||
+      (!spansVersions && /^=?v?\d[^-]*-./.test(comparator)),
   );
   if (first === undefined || first === "*" || looksLikeTwoVersions)
     return false;
