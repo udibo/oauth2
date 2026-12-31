@@ -158,10 +158,9 @@ function isReadable(part: string): boolean {
   const [first, middle] = comparators;
   const spansVersions =
     comparators.length === 3 && middle === "-" && !/[<>=,]/.test(part);
+  const unclearSuffix = spansVersions ? /-.*\D$/ : /^=?v?\d[^-]*-./;
   const looksLikeTwoVersions = comparators.some(
-    (comparator) =>
-      /-v?\d/.test(comparator) ||
-      (!spansVersions && /^=?v?\d[^-]*-./.test(comparator)),
+    (comparator) => /-v?\d/.test(comparator) || unclearSuffix.test(comparator),
   );
   if (first === undefined || first === "*" || looksLikeTwoVersions)
     return false;
