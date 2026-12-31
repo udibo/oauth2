@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
 import { Secret } from "../../models/secret.ts";
@@ -131,11 +132,16 @@ describe.each([
 );
 
 describe("a provider that echoes the client secret in its refusal", () => {
-  it.each(["client_secret_basic", "client_secret_post"] as const)(
-    "never puts it in the error when sent by %s",
-    async (method) => {
+  it.each([
+    ["oauth2", "client_secret_basic"],
+    ["oauth2", "client_secret_post"],
+    ["oidc", "client_secret_basic"],
+    ["oidc", "client_secret_post"],
+  ] as const)(
+    "never puts it in the %s connector's error or its cause when sent by %s",
+    async (connector, method) => {
       const { provider, signIn } = harness(
-        "oauth2",
+        connector,
         method,
         ({ authorization }) =>
           Response.json(
@@ -154,8 +160,9 @@ describe("a provider that echoes the client secret in its refusal", () => {
       ]) {
         const error = await rejection(attempt, ExternalAuthError);
         expect(error.message).toContain("no client has [REDACTED]");
-        expect(error.message).not.toContain(clientSecret);
-        expect(error.message).not.toContain(BASIC.slice("Basic ".length));
+        const logged = inspect(error, { depth: null });
+        expect(logged).not.toContain(clientSecret);
+        expect(logged).not.toContain(BASIC.slice("Basic ".length));
       }
     },
   );

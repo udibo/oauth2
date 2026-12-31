@@ -177,7 +177,8 @@ export interface OAuth2ProviderOptions {
  * (RFC 9207) is checked before the exchange.
  *
  * @throws {ExternalAuthError} `configuration` when
- *   `authorizationResponseIssParameterSupported` is set without `issuer`.
+ *   `authorizationResponseIssParameterSupported` is set without `issuer`, or
+ *   `tokenEndpointAuthMethod` is not one the connector sends.
  *
  * @example
  * ```ts

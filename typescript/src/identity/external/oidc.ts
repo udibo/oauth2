@@ -28,6 +28,7 @@ import {
   assertIdTokenClaims,
   type AzpPolicy,
   describeError,
+  redactSent,
   idTokenClockTolerance,
   isProviderUrl,
   PROVIDER_REQUEST_TIMEOUT_MS,
@@ -43,6 +44,7 @@ import { assertAccessTokenHash, providerKeySet } from "./_id-token-keys.ts";
 import {
   assertClientAuthMethod,
   clientAuthentication,
+  headerCredentials,
 } from "./_client-auth.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
@@ -127,8 +129,8 @@ export interface OidcProviderOptions {
  * Creates a connector for any spec-compliant OpenID Connect provider.
  *
  * The exchange reuses the package's `DirectClient` (discovery caching with
- * both well-known paths, Basic client auth, RFC 6749 error mapping) with PKCE
- * always on. The profile is built from the id_token claims, merged with the
+ * both well-known paths, RFC 6749 error mapping) with PKCE always on, and
+ * authenticates the client as `tokenEndpointAuthMethod` says. The profile is built from the id_token claims, merged with the
  * UserInfo response when the provider advertises a `userinfo_endpoint`.
  * UserInfo values override id_token claims of the same name, except the
  * id_token's protocol claims (`iss`, `sub`, `aud`, `nonce`, times, hashes,
@@ -166,7 +168,9 @@ export interface OidcProviderOptions {
  * @throws {ExternalAuthError} `configuration` when `issuer` is not an absolute
  *   `https` URL (see {@link OidcProviderOptions.issuer}), or
  *   `clockToleranceSeconds` is negative or not finite, or
- *   `authorizationParams` sets a credential or binding the connector owns.
+ *   `authorizationParams` sets a credential or binding the connector owns, or
+ *   `tokenEndpointAuthMethod` is not one the connector sends or is set without
+ *   a `clientSecret`.
  *
  * @example
  * ```ts
@@ -281,12 +285,20 @@ export function oidcProvider(
       );
       return raw;
     } catch (error) {
+      const described = describeError(error, (text) =>
+        redactSent(text, [
+          clientSecret?.expose(),
+          ...headerCredentials(clientAuth().authorization),
+          input.code,
+          input.codeVerifier,
+        ]),
+      );
       throw new ExternalAuthError(
         id,
         "provider_error",
-        `token exchange failed (${describeError(error)}). ` +
-          tokenExchangeHint(error),
-        { cause: error },
+        `token exchange failed (${described}). ` + tokenExchangeHint(error),
+        // The cause quotes the provider's answer as it came.
+        described === describeError(error) ? { cause: error } : undefined,
       );
     }
   }
