@@ -10,5 +10,12 @@ peerDependencyRules:
     "@vitest/mocker>msw": "3"
 overrides:
   "@peculiar/utils": 4.1.2
+  "@simplewebauthn/server>@peculiar/x509": 3.1.1
+  "@simplewebauthn/server>@peculiar/asn1-android": 3.3.0
+  "@simplewebauthn/server>@peculiar/asn1-ecc": 3.3.0
+  "@simplewebauthn/server>@peculiar/asn1-rsa": 3.3.0
+  "@simplewebauthn/server>@peculiar/asn1-schema": 3.3.0
+  "@simplewebauthn/server>@peculiar/asn1-x509": 3.3.0
+  "@simplewebauthn/server>@peculiar/asn1-x509-post-quantum": 3.3.0
   "@semantic-release/commit-analyzer>conventional-commits-parser": 7.1.5
   "@semantic-release/release-notes-generator>conventional-commits-parser": 7.1.5
