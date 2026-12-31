@@ -293,7 +293,7 @@ export const discord = new ExternalAuthFlow({
 Anything else that speaks plain OAuth2 gets the same treatment through
 `oauth2Provider` directly. You supply the endpoints and a `mapProfile` that
 turns the provider's userinfo payload into an `ExternalProfile`; the connector
-runs the exchange (`client_secret_post`), fetches the profile with the bearer
+runs the exchange, fetches the profile with the bearer
 token, and hands it to your mapper:
 
 ```ts
@@ -322,7 +322,10 @@ export const twitch = new ExternalAuthFlow({
 in what you **return** surfaces as `provider_error`, but a mapper that
 **throws** surfaces raw. Return, don't throw. `usesPkce` defaults to `false`
 because many plain-OAuth2 providers reject the parameters — turn it on when the
-provider supports S256, as Twitch does. `authorizationParams` adds fixed extras
+provider supports S256, as Twitch does. The client id and secret travel in the
+token request's body; set `tokenEndpointAuthMethod: "client_secret_basic"` for a
+provider that wants them in an HTTP Basic header, as X does for apps that hold a
+secret. `oidcProvider` takes the same option and starts from Basic. `authorizationParams` adds fixed extras
 to the authorize URL (an `audience`, a tenant hint); the protocol params —
 `state`, `redirect_uri`, `client_id`, `scope`, `response_type`, and the PKCE
 pair — are written after it, so a same-named key in config can never replace the

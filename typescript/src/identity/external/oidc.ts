@@ -21,7 +21,6 @@ import {
   defaultFetch,
   packageDeadlineSignal,
 } from "../../utils/_default-fetch.ts";
-import { encodeBasicAuth } from "../../utils/basic-auth.ts";
 import { generateCodeChallenge } from "../../utils/pkce.ts";
 import {
   assertAuthorizationParams,
@@ -41,6 +40,10 @@ import {
   revokeOAuth2Token,
 } from "./_connection.ts";
 import { assertAccessTokenHash, providerKeySet } from "./_id-token-keys.ts";
+import {
+  assertClientAuthMethod,
+  clientAuthentication,
+} from "./_client-auth.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
@@ -69,10 +72,20 @@ export interface OidcProviderOptions {
   clientId: string;
   /**
    * The client secret, for providers that registered this app as a
-   * confidential client (sent via HTTP Basic auth on the token exchange).
-   * Omit for public clients — PKCE is always used either way.
+   * confidential client (sent as
+   * {@link OidcProviderOptions.tokenEndpointAuthMethod} says). Omit for public
+   * clients — PKCE is always used either way.
    */
   clientSecret?: SecretInput;
+  /**
+   * Where the client id and secret travel at the token and revocation
+   * endpoints: `client_secret_basic` in an HTTP Basic `Authorization` header,
+   * or `client_secret_post` in the request body, for a provider whose
+   * discovery document lists only that. Needs a `clientSecret`.
+   *
+   * @default "client_secret_basic"
+   */
+  tokenEndpointAuthMethod?: "client_secret_basic" | "client_secret_post";
   /** Scopes requested by default. Defaults to `["openid", "email", "profile"]`. */
   scopes?: string[];
   /**
@@ -194,6 +207,11 @@ export function oidcProvider(
     });
   };
   const clock = options.clock ?? systemClock;
+  assertClientAuthMethod(
+    id,
+    options.tokenEndpointAuthMethod,
+    options.clientSecret !== undefined,
+  );
   const authRequestStorage = new MemoryAuthRequestStorage({ clock });
   const client = new DirectClient({
     clock,
@@ -201,6 +219,9 @@ export function oidcProvider(
     ...(options.clientSecret === undefined
       ? {}
       : { clientSecret: options.clientSecret }),
+    ...(options.tokenEndpointAuthMethod === undefined
+      ? {}
+      : { tokenEndpointAuthMethod: options.tokenEndpointAuthMethod }),
     issuer: options.issuer,
     fetch: fetchImpl,
     authRequestStorage,
@@ -365,19 +386,12 @@ export function oidcProvider(
     options.clientSecret === undefined
       ? undefined
       : Secret.from(options.clientSecret);
-  const clientAuthentication = (): {
-    clientParams: Record<string, string>;
-    authorization?: string;
-  } =>
-    clientSecret === undefined
-      ? { clientParams: { client_id: options.clientId } }
-      : {
-          clientParams: {},
-          authorization: encodeBasicAuth(
-            options.clientId,
-            clientSecret.expose(),
-          ),
-        };
+  const clientAuth = () =>
+    clientAuthentication(
+      options.tokenEndpointAuthMethod ?? "client_secret_basic",
+      options.clientId,
+      clientSecret,
+    );
 
   async function connect(input: ExternalProfileInput): Promise<{
     profile: ExternalProfile;
@@ -475,7 +489,7 @@ export function oidcProvider(
         fetch: fetchImpl,
         refreshToken,
         requestedAtMs: clock.now(),
-        ...clientAuthentication(),
+        ...clientAuth(),
       });
     },
     async revokeTokens(
@@ -489,7 +503,7 @@ export function oidcProvider(
         endpoint: meta.revocation_endpoint,
         fetch: fetchImpl,
         tokens,
-        ...clientAuthentication(),
+        ...clientAuth(),
       });
       return true;
     },

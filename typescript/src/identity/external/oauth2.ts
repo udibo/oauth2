@@ -26,6 +26,10 @@ import {
   revokeOAuth2Token,
 } from "./_connection.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
+import {
+  assertClientAuthMethod,
+  clientAuthentication,
+} from "./_client-auth.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
@@ -103,8 +107,17 @@ export interface OAuth2ProviderOptions {
   revocationEndpoint?: string;
   /** The client id registered with the provider. */
   clientId: string;
-  /** The matching client secret (sent as `client_secret` in the token body). */
+  /** The matching client secret, sent as {@link OAuth2ProviderOptions.tokenEndpointAuthMethod} says. */
   clientSecret: SecretInput;
+  /**
+   * Where the client id and secret travel at the token and revocation
+   * endpoints: `client_secret_post` in the request body, or
+   * `client_secret_basic` in an HTTP Basic `Authorization` header, which some
+   * providers require and is then the only place they are sent.
+   *
+   * @default "client_secret_post"
+   */
+  tokenEndpointAuthMethod?: "client_secret_basic" | "client_secret_post";
   /** Turns the raw profile into normalized fields. */
   mapProfile: OAuth2ProfileMapper;
   /** Scopes requested when the caller passes none. */
@@ -156,7 +169,8 @@ export interface OAuth2ProviderOptions {
  * a profile mapper.
  *
  * The exchange posts `authorization_code` to `tokenEndpoint` with the client
- * credentials in the body (`client_secret_post`); the profile is read from
+ * credentials in the body, or in an HTTP Basic header when
+ * `tokenEndpointAuthMethod` is `client_secret_basic`; the profile is read from
  * `userInfoEndpoint` with the bearer token when set, else from the token
  * response, and handed to `mapProfile`. Presets like {@link discordProvider}
  * are thin wrappers over this. With `issuer` set, the callback's `iss`
@@ -213,6 +227,7 @@ export function oauth2Provider(
     new URL(options.authorizationEndpoint).searchParams.keys(),
     Object.keys(options.authorizationParams ?? {}),
   ]);
+  assertClientAuthMethod(id, options.tokenEndpointAuthMethod, true);
   if (issRequired && issuer === undefined) {
     throw new ExternalAuthError(
       id,
@@ -227,19 +242,22 @@ export function oauth2Provider(
   const scopeSeparator = options.scopeSeparator ?? " ";
   const clientSecret = Secret.from(options.clientSecret);
   const clock = options.clock ?? systemClock;
-  const clientParams = () => ({
-    client_id: options.clientId,
-    client_secret: clientSecret.expose(),
-  });
+  const clientAuth = () =>
+    clientAuthentication(
+      options.tokenEndpointAuthMethod ?? "client_secret_post",
+      options.clientId,
+      clientSecret,
+    );
 
   async function exchangeCode(
     input: ExternalProfileInput,
   ): Promise<OAuth2TokenResult> {
+    const { clientParams, ...authorization } = clientAuth();
     const body = new URLSearchParams({
       grant_type: "authorization_code",
       code: input.code,
       redirect_uri: input.redirectUri,
-      ...clientParams(),
+      ...clientParams,
     });
     if (input.codeVerifier) body.set("code_verifier", input.codeVerifier);
 
@@ -248,6 +266,7 @@ export function oauth2Provider(
       displayName: options.displayName,
       endpoint: options.tokenEndpoint,
       body,
+      ...authorization,
       requiredField: "access_token",
       fetch: fetchImpl,
       httpErrorHint:
@@ -386,7 +405,7 @@ export function oauth2Provider(
         endpoint: options.tokenEndpoint,
         fetch: fetchImpl,
         refreshToken,
-        clientParams: clientParams(),
+        ...clientAuth(),
         requestedAtMs: clock.now(),
         scopeSeparator,
       });
@@ -401,7 +420,7 @@ export function oauth2Provider(
         endpoint: options.revocationEndpoint,
         fetch: fetchImpl,
         tokens,
-        clientParams: clientParams(),
+        ...clientAuth(),
       });
       return true;
     },

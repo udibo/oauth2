@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import { rejection, thrown } from "../../_test_assert.ts";
+import { Secret } from "../../models/secret.ts";
+import { signTestIdToken, testJwks } from "./_test_id_token.ts";
+import { ExternalAuthError } from "./errors.ts";
+import { ExternalAuthFlow } from "./flow.ts";
+import { oauth2Provider } from "./oauth2.ts";
+import { oidcProvider } from "./oidc.ts";
+import type { ExternalConnectionProvider } from "./provider.ts";
+
+const ISSUER = "https://acme.example";
+const clientId = "client id";
+const clientSecret = "hush+hush/secret";
+const BASIC = `Basic ${btoa("client+id:hush%2Bhush%2Fsecret")}`;
+const redirectUri = "https://app.example/callback";
+
+type Method = "client_secret_basic" | "client_secret_post";
+
+interface Sent {
+  authorization: string | null;
+  body: URLSearchParams;
+}
+
+function harness(
+  connector: "oauth2" | "oidc",
+  tokenEndpointAuthMethod?: Method,
+  refusal?: (sent: Sent) => Response,
+): {
+  provider: ExternalConnectionProvider;
+  sent: Sent[];
+  signIn: () => Promise<unknown>;
+} {
+  const sent: Sent[] = [];
+  let nonce: string | undefined;
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/jwks") return Response.json(await testJwks());
+    if (pathname === "/me") return Response.json({ sub: "person-1" });
+    if (pathname === "/.well-known/openid-configuration") {
+      return Response.json({
+        issuer: ISSUER,
+        authorization_endpoint: `${ISSUER}/authorize`,
+        token_endpoint: `${ISSUER}/token`,
+        revocation_endpoint: `${ISSUER}/revoke`,
+        jwks_uri: `${ISSUER}/jwks`,
+      });
+    }
+    if (pathname !== "/token" && pathname !== "/revoke") {
+      return new Response(null, { status: 404 });
+    }
+    const call = {
+      authorization: request.headers.get("authorization"),
+      body: new URLSearchParams(await request.text()),
+    };
+    sent.push(call);
+    if (refusal) return refusal(call);
+    if (pathname === "/revoke") return new Response(null);
+    const now = Math.floor(Date.now() / 1000);
+    return Response.json({
+      token_type: "Bearer",
+      access_token: "at-1",
+      id_token: await signTestIdToken({
+        iss: ISSUER,
+        aud: clientId,
+        sub: "person-1",
+        iat: now,
+        exp: now + 3600,
+        nonce,
+      }),
+    });
+  };
+  const shared = {
+    clientId,
+    clientSecret,
+    fetch: fakeFetch,
+    ...(tokenEndpointAuthMethod ? { tokenEndpointAuthMethod } : {}),
+  };
+  const provider =
+    connector === "oidc"
+      ? oidcProvider({ ...shared, issuer: ISSUER })
+      : oauth2Provider({
+          ...shared,
+          id: "acme",
+          displayName: "Acme",
+          authorizationEndpoint: `${ISSUER}/authorize`,
+          tokenEndpoint: `${ISSUER}/token`,
+          revocationEndpoint: `${ISSUER}/revoke`,
+          userInfoEndpoint: `${ISSUER}/me`,
+          defaultScopes: ["profile"],
+          mapProfile: ({ profile }) => ({ subject: String(profile.sub) }),
+        });
+  const flow = new ExternalAuthFlow({ provider });
+  const signIn = async () => {
+    const { transient } = await flow.start({ redirectUri });
+    nonce = transient.nonce;
+    return await flow.finish({
+      params: new URLSearchParams({ code: "code-1", state: transient.state }),
+      transient,
+    });
+  };
+  return { provider, sent, signIn };
+}
+
+describe.each([
+  ["oauth2", undefined, "client_secret_post"],
+  ["oauth2", "client_secret_basic", "client_secret_basic"],
+  ["oidc", undefined, "client_secret_basic"],
+  ["oidc", "client_secret_post", "client_secret_post"],
+] as const)(
+  "the %s connector with tokenEndpointAuthMethod %s",
+  (connector, method, used) => {
+    it(`sends the secret by ${used} alone when it signs in, refreshes and revokes`, async () => {
+      const { provider, sent, signIn } = harness(connector, method);
+
+      await signIn();
+      await provider.refreshTokens(new Secret("rt-1"));
+      await provider.revokeTokens({ accessToken: new Secret("at-1") });
+
+      expect(sent).toHaveLength(3);
+      for (const { authorization, body } of sent) {
+        expect(authorization).toBe(
+          used === "client_secret_basic" ? BASIC : null,
+        );
+        expect(body.get("client_secret")).toBe(
+          used === "client_secret_post" ? clientSecret : null,
+        );
+      }
+    });
+  },
+);
+
+describe("a provider that echoes the client secret in its refusal", () => {
+  it.each(["client_secret_basic", "client_secret_post"] as const)(
+    "never puts it in the error when sent by %s",
+    async (method) => {
+      const { provider, signIn } = harness(
+        "oauth2",
+        method,
+        ({ authorization }) =>
+          Response.json(
+            {
+              error: "invalid_client",
+              error_description: `no client has ${clientSecret}, sent ${authorization ?? "in the body"}`,
+            },
+            { status: 400 },
+          ),
+      );
+
+      for (const attempt of [
+        signIn,
+        () => provider.refreshTokens(new Secret("rt-1")),
+        () => provider.revokeTokens({ accessToken: new Secret("at-1") }),
+      ]) {
+        const error = await rejection(attempt, ExternalAuthError);
+        expect(error.message).toContain("no client has [REDACTED]");
+        expect(error.message).not.toContain(clientSecret);
+        expect(error.message).not.toContain(BASIC.slice("Basic ".length));
+      }
+    },
+  );
+});
+
+describe("tokenEndpointAuthMethod", () => {
+  it.each(["oauth2", "oidc"] as const)(
+    "refuses a method the %s connector cannot send",
+    (connector) => {
+      const error = thrown(
+        () => harness(connector, "private_key_jwt" as Method),
+        ExternalAuthError,
+      );
+      expect(error.code).toBe("configuration");
+    },
+  );
+
+  it("refuses a method without a client secret", () => {
+    const error = thrown(
+      () =>
+        oidcProvider({
+          issuer: ISSUER,
+          clientId,
+          tokenEndpointAuthMethod: "client_secret_post",
+        }),
+      ExternalAuthError,
+    );
+    expect(error.code).toBe("configuration");
+    expect(error.message).toContain("clientSecret");
+  });
+});
