@@ -163,30 +163,58 @@ tokens in that API. See
 ## Ask about permissions the token cannot answer
 
 A token's claims answer for the organization it was issued in, as of when it
-was issued. For anything else, such as another organization, one of your own
-resources, or a decision that must be current, ask the tenant's permission
-check endpoint with the caller's access token:
+was issued. To check another organization or get a current answer, ask the
+tenant's permission check endpoint with the caller's access token.
+
+Ada wants to edit “Field notes” (`post-42`) at Northwind Press (`org-2`).
+The app loads the post from trusted storage and checks both permissions in
+the organization that owns it.
 
 <!-- sample: check-permissions -->
 ```ts
-import { checkPermissions } from "@udibo/oauth2/client";
+import { checkPermissions, isUpstreamOAuth2Error } from "@udibo/oauth2/client";
 
-declare const accessToken: string;
-
-const { results } = await checkPermissions({
-  endpoint: "https://tenant-id.udibo.com/api/check",
-  accessToken,
-  permissions: ["posts:write"],
-  resource: { type: "organization", id: "org-2" },
-});
-if (results["posts:write"]) {
-  // The caller may write posts in org-2.
+async function checkPost(
+  post: { id: string; organizationId: string },
+  accessToken: string,
+  fetch: typeof globalThis.fetch,
+): Promise<string[]> {
+  try {
+    const { results } = await checkPermissions({
+      endpoint: "https://northwind.example/api/check",
+      accessToken,
+      permissions: ["posts:write", "posts:delete"],
+      resource: { type: "organization", id: post.organizationId },
+      fetch,
+    });
+    return [
+      `${post.id} write: ${results["posts:write"] ? "allowed" : "denied"}`,
+      `${post.id} delete: ${results["posts:delete"] ? "allowed" : "denied"}`,
+    ];
+  } catch (error) {
+    if (isUpstreamOAuth2Error(error) && error.extensions.error === "temporarily_unavailable") {
+      return [`${post.id} check: temporarily unavailable`];
+    }
+    throw error;
+  }
 }
 ```
 
-The answer covers only the resource you name. An answer that does not match
-the question, such as one about another resource or one that leaves out an
-asked permission, throws a `ServerError` rather than reading as a denial.
+[Download the TypeScript example](https://www.udibo.com/examples/check-permissions/typescript.tar.gz).
+With Node.js 22.18 or later, unpack the archive, run `npm ci --ignore-scripts`
+in the project directory, then run `node main.ts` offline. The injected `fetch`
+replays two responses without contacting a tenant.
+
+```text
+post-42 write: allowed
+post-42 delete: denied
+post-42 check: temporarily unavailable
+```
+
+The first response lets Ada write and denies deletion. The second check
+receives HTTP 503. Leave the post unchanged and retry later. Other errors
+propagate, including a `ServerError` if the answer names a different resource
+or omits a permission.
 
 ## Connect the browser
 

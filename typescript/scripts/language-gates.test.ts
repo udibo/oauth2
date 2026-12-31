@@ -110,6 +110,9 @@ const LANGUAGE_GATES = [
 describe("required checks track inputs outside their language", () => {
   it.each([
     ["ci-cd", "go/README.md", "guides"],
+    ["ci-cd", "examples/check-permissions/cases.json", "lesson"],
+    ["ci-cd", "examples/check-permissions/go/main.go", "typescript"],
+    ["ci-cd", "typescript/docs/guides/use-udibo.md", "lesson"],
     [
       "ci-cd",
       "rust/crates/udibo-oauth2/src/public_suffix/rules.rs",

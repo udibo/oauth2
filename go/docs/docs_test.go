@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	exampleMarker = regexp.MustCompile("(?m)^<!-- example: ([A-Za-z0-9_./]+) -->\n```go\n((?s:.*?))```")
+	exampleMarker = regexp.MustCompile("(?m)^<!-- example: ([A-Za-z0-9_./-]+) -->\n```go\n((?s:.*?))```")
 	markdownLink  = regexp.MustCompile(`\]\(([^)#\s]+)(#[^)]*)?\)`)
 )
 

@@ -4,6 +4,9 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+The Udibo guide adds a runnable Python example that checks whether a caller
+can edit or delete a post and handles a temporary outage separately.
+
 Permission check failures now retain the upstream status, error identifier and numeric Retry-After delay without forwarding them to callers of the protected API.
 
 The porting guide corrects the installation extras and the keyword-only scope in BFF authentication.

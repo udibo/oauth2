@@ -97,58 +97,64 @@ must fail on a report owned by North.
 
 ## Ask about permissions the token cannot answer
 
-A token's claims answer for the organization it was issued in, as of when it was issued. For anything else, such as another organization, one of your own resources, or a decision that must be current, ask the tenant's permission check endpoint with the caller's access token:
+A token's claims reflect the caller's permissions in the active organization when the token was issued. For a fresh decision, ask the tenant's permission check endpoint with the caller's access token.
 
-Use `ExampleCheckPermissions` with the imports and helpers in [`docs/udibo_example_test.go`](../../docs/udibo_example_test.go).
+Ada wants to edit “Field notes” (`post-42`) at Northwind Press (`org-2`). Load the post from trusted storage and use its `OrganizationID` so the caller cannot select another organization.
+
+[Download the Go example](https://www.udibo.com/examples/check-permissions/go.tar.gz). Its `main.go` includes the imports, the `Post` type and the call to `oauth2.NewSecret` that wraps the access token for `checkPost`.
 
 <!-- sample: check-permissions -->
-<!-- example: docs/udibo_example_test.go/ExampleCheckPermissions -->
+<!-- example: ../examples/check-permissions/go/main.go/checkPost -->
 ```go
-// ExampleCheckPermissions asks a tenant whether the caller may write posts in
-// another organization, which the caller's token does not answer.
-func ExampleCheckPermissions() {
-	ctx := context.Background()
-	clock := func() time.Time { return time.Unix(1800000000, 0) }
-	udibo, err := tenant.New(ctx, tenant.Options{Issuer: "https://tenant-id.udibo.com", Clock: clock})
-	if err != nil {
-		panic(err)
-	}
-	must(udibo.AddUser(ctx, tenant.User{ID: "user-1", Username: "ada@example.com"}))
-	must(udibo.AddClient(ctx, tenant.Client{ID: "app"}))
-	must(udibo.AddOrganization(tenant.Organization{ID: "org-2", Slug: "writers"}))
-	must(udibo.AddMember("org-2", "user-1", tenant.Membership{Permissions: []string{"posts:write"}}))
-	accessToken, err := udibo.IssueAccessToken(ctx, tenant.TokenRequest{ClientID: "app", UserID: "user-1"})
-	if err != nil {
-		panic(err)
-	}
-
-	credential, err := oauth2.NewSecret(accessToken)
-	if err != nil {
-		panic(err)
-	}
+func checkPost(ctx context.Context, client *http.Client, accessToken oauth2.Secret, post Post) ([]string, error) {
 	answer, err := oauth2.CheckPermissions(ctx, oauth2.PermissionCheck{
-		Endpoint:    "https://tenant-id.udibo.com/api/check",
-		AccessToken: credential,
+		Endpoint:    "https://northwind.example/api/check",
+		AccessToken: accessToken,
 		Permissions: []string{"posts:write", "posts:delete"},
-		Resource:    &oauth2.CheckResource{Type: "organization", ID: "org-2"},
-		HTTPClient:  udibo.HTTPClient(),
+		Resource:    &oauth2.CheckResource{Type: "organization", ID: post.OrganizationID},
+		HTTPClient:  client,
 	})
 	if err != nil {
-		panic(err)
+		var e *oauth2.Error
+		if errors.As(err, &e) && e.Code() == "temporarily_unavailable" {
+			return []string{post.ID + " check: temporarily unavailable"}, nil
+		}
+		return nil, err
 	}
-	fmt.Println("write:", answer.Results["posts:write"])
-	fmt.Println("delete:", answer.Results["posts:delete"])
-	// Output:
-	// write: true
-	// delete: false
+
+	decision := func(allowed bool) string {
+		if allowed {
+			return "allowed"
+		}
+		return "denied"
+	}
+	return []string{
+		post.ID + " write: " + decision(answer.Results["posts:write"]),
+		post.ID + " delete: " + decision(answer.Results["posts:delete"]),
+	}, nil
 }
 ```
 
-The answer covers only the resource you name. An answer that does not match the question, such as one about another resource or one that leaves out an asked permission, is refused as an error rather than read as a denial. The endpoint must be HTTPS, or a loopback IP address with `AllowLoopbackHTTP` set while you develop, and redirects are refused, so the caller's token goes only where you configured.
+With Go 1.26 or later, run the following commands in the extracted directory. The second runs offline. An HTTP transport checks the outgoing request and answers from `cases.json`.
+
+```sh
+GOWORK=off go mod download
+GOWORK=off GOPROXY=off go run -mod=readonly .
+```
+
+```text
+post-42 write: allowed
+post-42 delete: denied
+post-42 check: temporarily unavailable
+```
+
+The first check allows writing and denies deletion. The second receives HTTP 503. Leave the post unchanged until a fresh check succeeds. A different resource or a missing permission is an error.
+
+In your app, configure your tenant's HTTPS endpoint and use your own HTTP client. The SDK refuses redirects so the caller's token goes only to that endpoint. From v0.30.0, development servers on a loopback IP address can also use HTTP with `AllowLoopbackHTTP` set.
 
 ## Test the integration
 
-`oauthtest/tenant` answers like a tenant in-process: discovery, sign-in, tokens, introspection, UserInfo, JWKS, the permission check and the organization endpoints. The example above uses it. Seed users, clients and organizations, choose who signs in next, and run your app's tests with no network. See [Test your integration](testing.md#test-an-app-that-signs-in-with-udibo).
+`oauthtest/tenant` answers like a tenant in-process: discovery, sign-in, tokens, introspection, UserInfo, JWKS, the permission check and the organization endpoints. Seed users, clients and organizations, choose who signs in next, and run your app's tests with no network. See [Test your integration](testing.md#test-an-app-that-signs-in-with-udibo).
 
 Before you go live, also check by hand that:
 
