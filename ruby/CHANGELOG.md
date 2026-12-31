@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- fix(java,ruby,python): serve cached signing keys while one request refreshes them (#1952)
+
 ## 0.12.0
 
 - fix!: keep an empty granted scope apart from an absent one (#1937)
