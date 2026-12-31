@@ -616,8 +616,8 @@ describe("audit result", () => {
     }
   });
 
-  it("asks npm only about packages whose installed copy names no repository", async () => {
-    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+  it("uses the installed copies' repositories once npm stops answering, asking about uninstalled packages first", async () => {
+    using log = vi.spyOn(console, "log").mockImplementation(() => {});
     const directory = await mkdtemp(join(tmpdir(), "advisories-"));
     const install = async (path: string, manifest: unknown) => {
       await mkdir(join(directory, path), { recursive: true });
@@ -633,27 +633,45 @@ describe("audit result", () => {
       await install("node_modules/.pnpm/node_modules/@scope/server", {
         repository: "github:honojs/hono",
       });
-      await install("node_modules/undici", {});
-      const fetch = service({ [HONO]: { body: [advisory()] } });
+      const npm = "https://registry.npmjs.org";
+      const fetch = service({
+        [`${npm}/hono/latest`]: { status: 429 },
+        [`${npm}/@scope%2fserver/latest`]: { status: 429 },
+        [HONO]: { body: [advisory()] },
+      });
       const code = await main(directory, {
         token: "token",
         signal: new AbortController().signal,
         fetch,
         retryDelays: [],
       });
-      expect(code).toBe(1);
-      expect(
-        fetch.mock.calls
-          .map(([url]) => url)
-          .filter((url) => url.startsWith("https://registry.npmjs.org/"))
-          .toSorted(),
-      ).toEqual([
-        "https://registry.npmjs.org/pnpm/latest",
-        "https://registry.npmjs.org/undici/latest",
+      const asked = fetch.mock.calls
+        .map(([url]) => url)
+        .filter((url) => url.startsWith(npm));
+      expect(asked.slice(0, 2).toSorted()).toEqual([
+        `${npm}/pnpm/latest`,
+        `${npm}/undici/latest`,
       ]);
-      expect(requested(fetch, HONO)).toBe(1);
+      expect(code).toBe(1);
+      const output = log.mock.calls.flat().join("\n");
+      expect(output).toContain("BLOCKING: high in hono");
+      expect(output).toContain("npm stopped answering: 2 installed copies");
+      expect(output).not.toContain("FAILED TO READ");
     } finally {
       await rm(directory, { recursive: true });
     }
+  });
+
+  it("reads the repository npm names when the installed copy names an older one", async () => {
+    const fetch = service({ [HONO]: { body: [advisory()] } });
+    const { advisories } = await readRepositoryAdvisories({
+      lockfile: LOCKFILE,
+      token: "token",
+      signal: new AbortController().signal,
+      installedRepository: () => Promise.resolve("old/hono"),
+      fetch,
+      retryDelays: [],
+    });
+    expect(advisories.map(({ id }) => id)).toEqual([ID]);
   });
 });

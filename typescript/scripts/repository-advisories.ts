@@ -9,7 +9,8 @@
  * Usage: `GITHUB_TOKEN=... node scripts/repository-advisories.ts [directory]`,
  * where the directory holds `pnpm-lock.yaml` and `pnpm-workspace.yaml`. An id in
  * that workspace's `auditConfig.ignoreGhsas` does not fail it. Install the
- * project first: npm answers 429 to a runner that asks about every package.
+ * project first: its packages say where their repositories are when npm answers
+ * 429, as it does to a runner that asks too often.
  *
  * @module
  */
@@ -68,7 +69,7 @@ export interface RepositoryAdvisoryOptions {
   lockfile: string;
   token: string;
   signal: AbortSignal;
-  /** The `repository` field of the installed copy of a package. npm is asked about the rest. */
+  /** The `repository` field of a package's installed copy, for when npm does not answer. */
   installedRepository?: (name: string) => Promise<unknown>;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   retryDelays?: readonly number[];
@@ -390,32 +391,60 @@ export async function readRepositoryAdvisories(
     }
   }
 
+  const installed = new Map<string, string>();
+  for (const name of locked.keys()) {
+    const repository = githubRepository(
+      await options.installedRepository?.(name),
+    );
+    if (repository !== undefined) installed.set(name, repository);
+  }
+
   const packagesByRepository = new Map<string, string[]>();
-  await forEachConcurrently(locked.keys(), REGISTRY_CONCURRENCY, (name) =>
-    recordFailure(name, async () => {
-      let repository = githubRepository(
-        await options.installedRepository?.(name),
+  let npmRefused = false;
+  let fromInstalled = 0;
+
+  /** npm knows where a package moved to. Its installed copy answers only while npm does not. */
+  async function repositoryOf(name: string): Promise<string | undefined> {
+    const url = `${REGISTRY_URL}/${name.replace("/", "%2f")}/latest`;
+    const known = installed.get(name);
+    let answer: Answer;
+    try {
+      if (npmRefused && known !== undefined) throw new Error("npm refused");
+      answer = await (known === undefined ? get(url) : attemptGet(url, {}));
+    } catch (error) {
+      if (known === undefined || signal.aborted) throw error;
+      npmRefused = true;
+      fromInstalled += 1;
+      return known;
+    }
+    const manifest = answer?.body;
+    const repository = isRecord(manifest)
+      ? githubRepository(manifest.repository)
+      : undefined;
+    if (repository === undefined && known === undefined)
+      result.skipped.push(
+        `${name}: ${answer ? "npm names no GitHub repository" : "not on the npm registry"}`,
       );
-      if (repository === undefined) {
-        const answer = await get(
-          `${REGISTRY_URL}/${name.replace("/", "%2f")}/latest`,
-        );
-        const manifest = answer?.body;
-        if (isRecord(manifest))
-          repository = githubRepository(manifest.repository);
-        if (repository === undefined) {
-          result.skipped.push(
-            `${name}: ${answer ? "npm names no GitHub repository" : "not on the npm registry"}`,
-          );
-          return;
-        }
-      }
+    return repository ?? known;
+  }
+
+  const uninstalledFirst = [...locked.keys()].toSorted(
+    (a, b) => Number(installed.has(a)) - Number(installed.has(b)),
+  );
+  await forEachConcurrently(uninstalledFirst, REGISTRY_CONCURRENCY, (name) =>
+    recordFailure(name, async () => {
+      const repository = await repositoryOf(name);
+      if (repository === undefined) return;
       packagesByRepository.set(repository, [
         ...(packagesByRepository.get(repository) ?? []),
         name,
       ]);
     }),
   );
+  if (fromInstalled > 0)
+    result.skipped.push(
+      `npm stopped answering: ${fromInstalled} installed copies named their repository instead, which misses one that moved`,
+    );
 
   async function published(
     repository: string,
