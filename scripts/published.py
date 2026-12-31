@@ -214,6 +214,7 @@ def php(c):
         "--no-interaction",
         f"udibo/oauth2:^{series}",
         "nyholm/psr7:^1.8",
+        "symfony/cache:^8.1",
     )
     versions = json.loads(c.run("composer", "show", "udibo/oauth2", "--format=json"))[
         "versions"

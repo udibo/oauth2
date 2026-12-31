@@ -39,8 +39,8 @@ reader to the trusted issuer, audience and public key URL. Then require
 `reports:read` before the [PSR-15 handler](https://www.php-fig.org/psr/psr-15/)
 runs. The handler reads the authenticated client from a request attribute.
 
-With PHP 8.4, run `composer require udibo/oauth2 nyholm/psr7`. Save this
-program beside `composer.json` as `reports.php` and run
+With PHP 8.4, run `composer require udibo/oauth2 nyholm/psr7 symfony/cache`.
+Save this program beside `composer.json` as `reports.php` and run
 `php -d zend.assertions=1 reports.php` from that directory. The fixture
 signs JWT access tokens and serves the public keys in memory.
 
@@ -51,6 +51,7 @@ require_once 'vendor/autoload.php';
 use Nyholm\Psr7\{Factory\Psr17Factory, Response, ServerRequest};
 use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use Psr\Http\Server\RequestHandlerInterface;
+use Symfony\Component\Cache\{Adapter\ArrayAdapter, Psr16Cache};
 use Udibo\OAuth2\{AccessTokenFormat, ClientRegistration, Scope};
 use Udibo\OAuth2\Client\ClientHttp;
 use Udibo\OAuth2\Resource\{AuthenticatedContext, JwksTokenReader, ResourceServer, TokenProjection};
@@ -65,10 +66,13 @@ $client = new ClientRegistration('web', accessTokenFormat: AccessTokenFormat::Jw
 $tenant->addClient($client, audience: $api);
 $tenant->addUser('42', 'ada');
 
+// Memory suits this one-process fixture. See "Keep the signing keys between requests".
+$keys = new Psr16Cache(new ArrayAdapter());
+
 $reader = new JwksTokenReader(
     new ClientHttp($tenant, $factory, $factory),
     $clock, $issuer, $api, $issuer . '/api/oauth2/jwks',
-    TokenProjection::standard(), ['ES256'],
+    TokenProjection::standard(), ['ES256'], jwksCache: $keys,
 );
 $server = new ResourceServer(
     $reader, $clock, $factory, $factory, requiredScope: new Scope('reports:read'),
@@ -110,6 +114,40 @@ default 30-second clock allowance. A fresh read token can resolve that
 Use a real clock and an HTTPS transport with a deadline in production.
 Keep the key URL in trusted issuer configuration. The path
 `/api/oauth2/jwks` belongs to this test fixture.
+
+### Keep the signing keys between requests
+
+PHP-FPM starts every request with empty memory. Without `jwksCache`, the
+reader fetches the signing keys on each request, which adds that round
+trip to every API call and refuses every token while the key endpoint is
+down. Pass a [PSR-16](https://www.php-fig.org/psr/psr-16/) cache that all
+workers share. In place of `ArrayAdapter`, use `ApcuAdapter` on one server
+or `RedisAdapter` across several. In Laravel, pass a
+`Cache::store()` configured for these keys alone.
+
+| Case | With the cache |
+| --- | --- |
+| Normal traffic | One fetch per 10 minutes. The request that refreshes waits for it and the others keep using the stored keys. |
+| Key endpoint down | Stored keys work for up to 24 hours after the last successful fetch. |
+| Unknown key ID, such as after a rotation | One fetch per 30 seconds across all requests |
+| No keys yet and the fetch fails | Retried after 1, 2, 4, 8 and 16 seconds, then every 30 seconds |
+| Cache unavailable, or its keys missing or malformed | The reader fetches the keys, as it does without a cache |
+
+A key the issuer removes stays accepted until the next refresh, as in a
+long-running worker: up to 10 minutes, or 24 hours while refreshes fail.
+To drop it at once, clear the cache pool, then restart any long-running
+workers. Give the keys a pool of their own, such as a Redis database or
+an adapter namespace used for nothing else, so clearing it affects nothing
+else.
+
+The pool holds public keys and fetch times, never tokens. Each issuer and
+key URL has its own entries. Anyone who can write to the pool can add a key
+and sign tokens your API accepts. They may also be able to run code in your
+application, because PSR-16 libraries commonly unserialize what they read
+before the reader sees it. Keep the pool private to the application. Give
+Redis a password. Keep file caches out of shared temporary directories.
+Avoid APCu where other applications share the same PHP-FPM service. Set a
+short connection timeout, since the reader waits for the cache.
 
 ## Check an MCP route with OAuth in PHP
 
