@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.31.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.31.1) (2026-12-31)
+
+### Bug fixes
+
+- keep verifying tokens with the keys held while the issuer's key endpoint is down (#1948) (234ca91c)
+
 ## [v0.31.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.31.0) (2026-12-30)
 
 ### Breaking changes

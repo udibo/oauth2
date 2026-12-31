@@ -82,13 +82,12 @@ func TestJWKSLoadFailureAndRotation(t *testing.T) {
 	public := k.Public()
 	var loads atomic.Int32
 	var stall atomic.Bool
-	entered := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		n := loads.Add(1)
 		if stall.CompareAndSwap(true, false) {
 			close(entered)
-			<-r.Context().Done()
-			return
+			<-release
 		}
 		if n == 1 {
 			w.WriteHeader(503)
@@ -111,6 +110,7 @@ func TestJWKSLoadFailureAndRotation(t *testing.T) {
 	if got, err := reader.GetToken(t.Context(), token); err == nil || got != nil {
 		t.Fatal("masked JWKS outage")
 	}
+	now = now.Add(time.Second)
 	for range 3 {
 		if got, err := reader.GetToken(t.Context(), token); err != nil || got != nil {
 			t.Fatal("accepted unknown key")
@@ -129,10 +129,11 @@ func TestJWKSLoadFailureAndRotation(t *testing.T) {
 	if got, err := reader.GetToken(abandoned, token); err == nil || got != nil {
 		t.Fatal("an abandoned refetch reported success", err)
 	}
+	close(release)
 	if got, err := reader.GetToken(t.Context(), token); err != nil || got == nil {
 		t.Fatal("missed rotated key after an abandoned refetch", err)
 	}
-	if loads.Load() != 4 {
+	if loads.Load() != 3 {
 		t.Fatal("rotated key load count", loads.Load())
 	}
 }

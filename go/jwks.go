@@ -44,8 +44,13 @@ type JWKSOptions struct {
 const DefaultJWKSClockSkew = 30 * time.Second
 
 // JWKSTokenReader verifies JWT access tokens with keys fetched from the
-// issuer's JWKS endpoint. It refetches the key set, at most every 30 seconds,
-// when a token names an unknown key.
+// issuer's JWKS endpoint. Construct one and reuse it: it holds the key set for
+// 10 minutes, then one request waits for the refresh while the others keep
+// using the keys held. A token no held key matches refetches the set at once,
+// at most every 30 seconds. While refreshes fail, the keys held keep verifying
+// for up to 24 hours after they were last fetched. With no keys held, a failed
+// fetch is tried again after about 1 second, then 2, 4, 8 and 16 seconds, then
+// every 30.
 type JWKSTokenReader struct {
 	options                         JWKSOptions
 	skew                            time.Duration
@@ -55,6 +60,8 @@ type JWKSTokenReader struct {
 	// failedAt, when set, records a failed key set fetch (Unix nanoseconds);
 	// no fetch is tried again until unknownKeyRefetchInterval has passed.
 	failedAt *atomic.Int64
+	// remote, when set, holds the keys instead of the keys field.
+	remote *verificationKeyCache
 }
 
 // unknownKeyRefetchInterval is the shortest gap between key set fetches that
@@ -126,47 +133,87 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 	if o.HTTPClient == nil || o.HTTPClient.Timeout <= 0 {
 		client.Timeout = defaultJWKSFetchTimeout
 	}
-	return &JWKSTokenReader{options: o, skew: skew, http: &DirectClient{http: client}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
+	r := &JWKSTokenReader{options: o, skew: skew, http: &DirectClient{http: client}}
+	r.remote = &verificationKeyCache{clock: o.Clock, fetch: r.issuerKeyFetcher()}
+	return r, nil
+}
+
+// Every fetch tries the known endpoint first, so a failing discovery never hides
+// keys it serves. Discovery runs again only when that endpoint answers without a
+// key set, since it would time out too while the issuer is unreachable.
+func (r *JWKSTokenReader) issuerKeyFetcher() func(context.Context) ([]verificationKey, error) {
+	known := r.options.JWKSURL
+	return func(ctx context.Context) ([]verificationKey, error) {
+		var knownErr error
+		if known != "" {
+			_, keys, err := r.fetchKeys(ctx, known)
+			var unreachable *url.Error
+			if err == nil || r.options.JWKSURL != "" || errors.Is(err, errNoIssuerKeys) || errors.As(err, &unreachable) {
+				return keys, err
+			}
+			knownErr = err
+		}
+		discovered, err := r.discoverKeyEndpoint(ctx)
+		if err != nil || discovered == known {
+			return nil, errors.Join(knownErr, err)
+		}
+		_, keys, err := r.fetchKeys(ctx, discovered)
+		if err == nil || known == "" {
+			known = discovered
+		}
+		return keys, err
+	}
+}
+
+func (r *JWKSTokenReader) discoverKeyEndpoint(ctx context.Context) (string, error) {
+	u, _ := url.Parse(r.options.Issuer)
+	origin := u.Scheme + "://" + u.Host
+	path := strings.TrimSuffix(u.EscapedPath(), "/")
+	candidates := []string{origin + "/.well-known/oauth-authorization-server" + path, origin + "/.well-known/openid-configuration" + path, origin + path + "/.well-known/openid-configuration"}
+	for _, candidate := range slices.Compact(candidates) {
+		doc, err := r.http.request(ctx, candidate, nil, 262144)
+		if err != nil || memberString(doc, "issuer") != r.options.Issuer {
+			continue
+		}
+		target := memberString(doc, "jwks_uri")
+		if safeEndpoint(target, r.options.AllowLoopbackHTTP) == nil {
+			return target, nil
+		}
+	}
+	return "", errors.New("no usable issuer JWKS endpoint")
 }
 
 func (r *JWKSTokenReader) load(ctx context.Context) (cacheEntry, error) {
-	endpoint := r.options.JWKSURL
-	if endpoint == "" {
-		u, _ := url.Parse(r.options.Issuer)
-		origin := u.Scheme + "://" + u.Host
-		path := strings.TrimSuffix(u.EscapedPath(), "/")
-		for _, candidate := range []string{origin + "/.well-known/oauth-authorization-server" + path, origin + "/.well-known/openid-configuration" + path, origin + path + "/.well-known/openid-configuration"} {
-			doc, err := r.http.request(ctx, candidate, nil, 262144)
-			if err != nil || memberString(doc, "issuer") != r.options.Issuer {
-				continue
-			}
-			target := memberString(doc, "jwks_uri")
-			if safeEndpoint(target, r.options.AllowLoopbackHTTP) == nil {
-				endpoint = target
-				break
-			}
-		}
-		if endpoint == "" {
-			return cacheEntry{}, errors.New("no usable issuer JWKS endpoint")
-		}
-	}
-	fields, err := r.http.request(ctx, endpoint, nil, 262144)
+	raw, keys, err := r.fetchKeys(ctx, r.options.JWKSURL)
 	if err != nil {
 		return cacheEntry{}, err
 	}
+	entry := r.keys.fetchedEntry(raw)
+	entry.verificationKeys = keys
+	return entry, nil
+}
+
+func (r *JWKSTokenReader) fetchKeys(ctx context.Context, endpoint string) (json.RawMessage, []verificationKey, error) {
+	fields, err := r.http.request(ctx, endpoint, nil, 262144)
+	if err != nil {
+		return nil, nil, err
+	}
 	raw := fields["keys"]
 	var keys []json.RawMessage
-	if json.Unmarshal(raw, &keys) != nil || len(keys) == 0 || len(keys) > 128 {
-		return cacheEntry{}, errors.New("invalid issuer JWKS")
+	if json.Unmarshal(raw, &keys) != nil || keys == nil || len(keys) > 128 {
+		return nil, nil, errors.New("invalid issuer JWKS")
 	}
-	entry := r.keys.fetchedEntry(raw)
+	if len(keys) == 0 {
+		return nil, nil, errNoIssuerKeys
+	}
+	var parsed []verificationKey
 	for _, rawKey := range keys {
 		fields, err := readMembers(rawKey)
 		if err != nil {
 			continue
 		}
 		// Keep even an unusable kid: only an unknown kid triggers a refetch.
-		entry.verificationKeys = append(entry.verificationKeys, verificationKey{
+		parsed = append(parsed, verificationKey{
 			kid: memberString(fields, "kid"), members: fields,
 			public: sync.OnceValue(func() *jose.JSONWebKey {
 				if ops := fields["key_ops"]; ops != nil {
@@ -183,7 +230,7 @@ func (r *JWKSTokenReader) load(ctx context.Context) (cacheEntry, error) {
 			}),
 		})
 	}
-	return entry, nil
+	return raw, parsed, nil
 }
 
 func matchesJWK(key *jose.JSONWebKey, alg string) bool {
@@ -241,6 +288,9 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 	if err != nil || !canonicalCompactJWS(compact) {
 		return nil, nil, nil
 	}
+	if r.remote != nil {
+		return r.verifyWithRemoteKeys(ctx, jws, kid, alg)
+	}
 	load := r.load
 	for attempt := 0; attempt < 2; attempt++ {
 		if r.failedAt != nil {
@@ -294,12 +344,40 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 	return nil, nil, nil
 }
 
+func (r *JWKSTokenReader) verifyWithRemoteKeys(ctx context.Context, jws *jose.JSONWebSignature, kid, alg string) ([]byte, map[string]json.RawMessage, error) {
+	var tried *verificationKeySet
+	for _, refetch := range []bool{false, true} {
+		set, err := r.remote.resolve(ctx, refetch)
+		if err != nil {
+			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
+			return nil, nil, e
+		}
+		if set == tried {
+			break
+		}
+		tried = set
+		payload, key, _ := verifyWithKeys(set.keys, jws, kid, alg)
+		if payload != nil {
+			return payload, key, nil
+		}
+		if kid != "" && slices.ContainsFunc(set.keys, func(k verificationKey) bool { return k.kid == kid && k.usableFor(alg) }) {
+			break
+		}
+	}
+	return nil, nil, nil
+}
+
 // Parse a matching key once, without holding the discovery cache lock.
 // Preserve document order for duplicate kid values and tokens without kid.
 type verificationKey struct {
 	kid     string
 	members map[string]json.RawMessage
 	public  func() *jose.JSONWebKey
+}
+
+func (k verificationKey) usableFor(alg string) bool {
+	key := k.public()
+	return key != nil && matchesJWK(key, alg)
 }
 
 func verifyWithKeys(keys []verificationKey, jws *jose.JSONWebSignature, kid, alg string) ([]byte, map[string]json.RawMessage, bool) {
@@ -309,11 +387,10 @@ func verifyWithKeys(keys []verificationKey, jws *jose.JSONWebSignature, kid, alg
 			continue
 		}
 		found = true
-		key := candidate.public()
-		if key == nil || !matchesJWK(key, alg) {
+		if !candidate.usableFor(alg) {
 			continue
 		}
-		payload, err := jws.Verify(key.Key)
+		payload, err := jws.Verify(candidate.public().Key)
 		if err != nil {
 			continue
 		}
