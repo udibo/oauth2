@@ -7,6 +7,12 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.13.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.13.1) (2026-12-31)
+
+### Bug fixes
+
+- send HTTPS requests without waiting for delayed acknowledgements (#1953) (6089ff9f)
+
 ## [0.13.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.13.0) (2026-12-30)
 
 ### Breaking changes
