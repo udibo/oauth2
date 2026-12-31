@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.13.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.13.1) (2026-12-31)
+
+### Bug fixes
+
+- serve cached signing keys while one request refreshes them (#1952) (5bde0621)
+
 ## [0.13.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.13.0) (2026-12-30)
 
 ### Breaking changes
