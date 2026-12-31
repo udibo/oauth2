@@ -19,7 +19,9 @@ extensions; `tsc` builds the npm package and the same files publish to JSR.
   clean Node consumer. Run `pnpm jsr:dry-run` to check the JSR publish.
 - Run `pnpm audit --audit-level high` after changing a dependency. The
   `Dependency audit` workflow runs it when a pull request changes one, and daily
-  because advisories arrive without a commit. An advisory with no fix goes in
+  because advisories arrive without a commit. The daily run also reads the
+  advisories maintainers publish before npm lists them
+  (`scripts/repository-advisories.ts`). An advisory with no fix goes in
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, with the owner's approval.
 - Use explicit exported return types, `expect` assertions from Vitest and
   contract-level JSDoc for public APIs. Leave no open handles after a suite.

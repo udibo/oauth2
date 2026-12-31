@@ -55,6 +55,22 @@ jobs:
         if: steps.diff.outputs.dependencies == 'true'
         working-directory: ${{ matrix.directory }}
         run: pnpm audit --audit-level high
+      # npm lists an advisory only once GitHub has reviewed it, which can be weeks
+      # after the maintainer published it. This reads the maintainers' own lists,
+      # one request for each package's repository, so only the daily run does it.
+      - name: Setup Node for the repository advisories
+        if: github.event_name != 'pull_request' && !cancelled()
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+      - name: Refuse advisories npm has not listed
+        if: github.event_name != 'pull_request' && !cancelled()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DIRECTORY: ${{ matrix.directory }}
+        run: |
+          pnpm --dir typescript install --frozen-lockfile --ignore-scripts
+          node typescript/scripts/repository-advisories.ts "$DIRECTORY"
 
   # The jobs below repeat the advisory check of each language's own workflow,
   # which only runs when something there changes, and add the lockfiles of the
