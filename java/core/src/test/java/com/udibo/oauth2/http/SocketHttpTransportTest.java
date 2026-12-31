@@ -186,6 +186,15 @@ class SocketHttpTransportTest {
   }
 
   @Test
+  void sendsSmallWritesWithoutWaitingForAnAcknowledgement() throws Exception {
+    int port = serve(false, "");
+    long deadline = System.nanoTime() + LIMITS.timeout().toNanos();
+    try (Socket socket = SocketHttpTransport.connect(List.of(LOOPBACK), port, deadline)) {
+      assertTrue(socket.getTcpNoDelay());
+    }
+  }
+
+  @Test
   void readsChunkedBodiesAndSkipsInterimResponses() throws Exception {
     String interim = "HTTP/1.1 100 Continue\r\n\r\n";
     String head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
