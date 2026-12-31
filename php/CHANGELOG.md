@@ -1,5 +1,11 @@
 # Changes
 
+## [0.11.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.11.0) (2026-12-31)
+
+### Features
+
+- share JwksTokenReader keys between requests through a PSR-16 cache (#1951) (57272bc3)
+
 ## [0.10.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.10.0) (2026-12-30)
 
 ### Breaking changes

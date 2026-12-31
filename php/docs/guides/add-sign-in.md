@@ -75,7 +75,7 @@ Run `php seed.php > idp.json`, then `udibo-oauth2 idp dev --config idp.json`.
 Leave the provider running and open a second terminal in the same directory.
 
 Install the dependencies with Composer. Run
-`composer require udibo/oauth2-laravel:^0.10 nyholm/psr7:^1.8 illuminate/events:^13.0 guzzlehttp/guzzle`.
+`composer require udibo/oauth2-laravel:^0.11 nyholm/psr7:^1.8 illuminate/events:^13.0 guzzlehttp/guzzle`.
 Save the following as `browser.php`. The standalone Laravel router needs
 a callable dispatcher. Keep the encryption key stable across requests
 and separate the two cookie contexts. Only the provider's protected
@@ -180,7 +180,7 @@ once and submits the verifier with the code.
 
 Run this test in an empty directory with 64-bit PHP 8.4 and Composer.
 Install the library and a PSR-17 factory with
-`composer require udibo/oauth2:^0.10 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.11 nyholm/psr7:^1.8`.
 Save the following as `pkce.php` and run
 `php -d zend.assertions=1 pkce.php`.
 
@@ -252,7 +252,7 @@ people.
 
 This PHP OpenID Connect client uses an in-memory issuer. In an empty
 directory with 64-bit PHP 8.4, run
-`composer require udibo/oauth2:^0.10 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.11 nyholm/psr7:^1.8`.
 Save this as `account.php` and run
 `php -d zend.assertions=1 account.php`.
 

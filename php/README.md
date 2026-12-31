@@ -15,7 +15,7 @@ Before updating, follow the [0.x upgrade steps for PHP](https://github.com/udibo
 ## Test a PHP OAuth2 server in 20 lines
 
 In an empty directory, run
-`composer require udibo/oauth2:^0.10 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.11 nyholm/psr7:^1.8`.
 Use PHP 8.3 or later with 64-bit integers. Save the following code
 as `issuer.php` and run `php -d zend.assertions=1 issuer.php` from
 that directory. It sends a discovery request in memory.
