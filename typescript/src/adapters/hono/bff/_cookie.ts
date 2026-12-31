@@ -12,10 +12,7 @@
 
 import type { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-
-function trimCookieWhitespace(value: string): string {
-  return value.replace(/^[ \t]+|[ \t]+$/g, "");
-}
+import { trimCookieWhitespace } from "../../_shared/bff/_cookie-whitespace.ts";
 
 /** The value of the first well-formed `name` cookie, or `undefined`. */
 export function readCookie(c: Context, name: string): string | undefined {
