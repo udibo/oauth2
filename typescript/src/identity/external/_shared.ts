@@ -60,18 +60,23 @@ export function idTokenClockTolerance(
  * provider bytes — a JSON parse error quotes the body it choked on, and an
  * OAuth2 error carries a description the provider wrote.
  */
-export function describeError(error: unknown): string {
+export function describeError(
+  error: unknown,
+  redact: (text: string) => string = (text) => text,
+): string {
   if (isOAuth2Error(error)) {
-    const code = sanitizeProviderText(error.extensions.error ?? "server_error");
+    const code = sanitizeProviderText(
+      redact(error.extensions.error ?? "server_error"),
+    );
     const description = sanitizeProviderText(
-      error.extensions.error_description ?? error.message,
+      redact(error.extensions.error_description ?? error.message),
     );
     return description && description !== code
       ? `${code}: ${description}`
       : code;
   }
   return sanitizeProviderText(
-    error instanceof Error ? error.message : String(error),
+    redact(error instanceof Error ? error.message : String(error)),
   );
 }
 

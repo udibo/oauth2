@@ -21,6 +21,7 @@ import {
   runTokenExchange,
   type TokenExchangeInput,
 } from "./_token-exchange.ts";
+import { headerCredentials } from "./_client-auth.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type { ExternalTokens } from "./provider.ts";
 
@@ -307,7 +308,7 @@ export async function revokeOAuth2Token(
     credentials: [
       token,
       input.clientParams.client_secret,
-      input.authorization?.replace(/^Basic /, ""),
+      ...headerCredentials(input.authorization),
     ],
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",

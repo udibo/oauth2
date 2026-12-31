@@ -24,6 +24,7 @@ import {
   redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
+import { headerCredentials } from "./_client-auth.ts";
 import { ExternalAuthError } from "./errors.ts";
 
 /** Input for {@link runTokenExchange}. */
@@ -124,7 +125,7 @@ export async function runTokenExchange(
   const withoutCredentials = (text: string) =>
     redactSent(text, [
       ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
-      input.authorization?.replace(/^Basic /, ""),
+      ...headerCredentials(input.authorization),
     ]);
 
   let body: BoundedBody = { text: "", oversized: false };
