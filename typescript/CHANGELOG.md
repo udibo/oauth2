@@ -1,3 +1,9 @@
+## [0.141.1](https://github.com/udibo/oauth2/compare/0.141.0...0.141.1) (2026-12-31)
+
+### Bug Fixes
+
+* **typescript:** trim cookie values in linear time ([#1954](https://github.com/udibo/oauth2/issues/1954)) ([097635d](https://github.com/udibo/oauth2/commit/097635d7c09e8421563ed833c391fb0918e11a20))
+
 ## [0.141.0](https://github.com/udibo/oauth2/compare/0.140.0...0.141.0) (2026-12-31)
 
 ### Features
