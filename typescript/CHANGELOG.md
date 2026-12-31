@@ -1,3 +1,9 @@
+## [0.141.0](https://github.com/udibo/oauth2/compare/0.140.0...0.141.0) (2026-12-31)
+
+### Features
+
+* **typescript:** choose how sign-in connectors send the client secret ([#1956](https://github.com/udibo/oauth2/issues/1956)) ([1758ceb](https://github.com/udibo/oauth2/commit/1758cebf5d2ad27dc4c159e8ebba8f4aa3e68ee2))
+
 ## [0.140.0](https://github.com/udibo/oauth2/compare/0.139.1...0.140.0) (2026-12-30)
 
 ### Features
