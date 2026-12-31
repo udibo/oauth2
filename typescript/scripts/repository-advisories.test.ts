@@ -655,7 +655,7 @@ describe("audit result", () => {
       expect(code).toBe(1);
       const output = log.mock.calls.flat().join("\n");
       expect(output).toContain("BLOCKING: high in hono");
-      expect(output).toContain("npm stopped answering: 2 installed copies");
+      expect(output).toContain("npm left 2 packages unanswered");
       expect(output).not.toContain("FAILED TO READ");
     } finally {
       await rm(directory, { recursive: true });
@@ -673,5 +673,26 @@ describe("audit result", () => {
       retryDelays: [],
     });
     expect(advisories.map(({ id }) => id)).toEqual([ID]);
+  });
+
+  it("keeps asking npm about every package after one brief error", async () => {
+    const npm = "https://registry.npmjs.org";
+    const fetch = service({
+      [`${npm}/@scope%2fserver/latest`]: [
+        { status: 500 },
+        { body: { repository: "honojs/hono" } },
+      ],
+      [HONO]: { body: [advisory()] },
+    });
+    const { advisories, skipped } = await readRepositoryAdvisories({
+      lockfile: LOCKFILE,
+      token: "token",
+      signal: new AbortController().signal,
+      installedRepository: () => Promise.resolve("old/hono"),
+      fetch,
+      retryDelays: [0],
+    });
+    expect(advisories.map(({ id }) => id)).toEqual([ID]);
+    expect(skipped.join()).not.toContain("npm left");
   });
 });

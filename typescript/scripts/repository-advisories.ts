@@ -90,6 +90,9 @@ class FinalError extends Error {}
 /** GitHub declining the token for one address, rather than limiting its rate. */
 class RefusedError extends FinalError {}
 
+/** npm answered 429. */
+class NpmLimitError extends Error {}
+
 /** `undefined` when the address is gone. */
 type Answer = { response: Response; body: unknown } | undefined;
 
@@ -330,18 +333,23 @@ export async function readRepositoryAdvisories(
         `${problem}: refused, saying ${answer.slice(0, 200)}`,
       );
     }
+    if (response.status === 429) throw new NpmLimitError(problem);
     throw new Error(problem);
   }
 
   async function get(
     url: string,
     headers: Record<string, string> = {},
+    { waitOutLimit = true }: { waitOutLimit?: boolean } = {},
   ): Promise<Answer> {
     for (const wait of retryDelays) {
       try {
         return await attemptGet(url, headers);
       } catch (error) {
-        if (error instanceof FinalError || signal.aborted) throw error;
+        const giveUp =
+          error instanceof FinalError ||
+          (error instanceof NpmLimitError && !waitOutLimit);
+        if (giveUp || signal.aborted) throw error;
         await delay(wait, undefined, { signal });
       }
     }
@@ -400,7 +408,8 @@ export async function readRepositoryAdvisories(
   }
 
   const packagesByRepository = new Map<string, string[]>();
-  let npmRefused = false;
+  let npmLimit: NpmLimitError | undefined;
+  let npmProblem: unknown;
   let fromInstalled = 0;
 
   /** npm knows where a package moved to. Its installed copy answers only while npm does not. */
@@ -409,11 +418,12 @@ export async function readRepositoryAdvisories(
     const known = installed.get(name);
     let answer: Answer;
     try {
-      if (npmRefused && known !== undefined) throw new Error("npm refused");
-      answer = await (known === undefined ? get(url) : attemptGet(url, {}));
+      if (npmLimit !== undefined && known !== undefined) throw npmLimit;
+      answer = await get(url, {}, { waitOutLimit: known === undefined });
     } catch (error) {
       if (known === undefined || signal.aborted) throw error;
-      npmRefused = true;
+      if (error instanceof NpmLimitError) npmLimit = error;
+      npmProblem ??= error;
       fromInstalled += 1;
       return known;
     }
@@ -443,7 +453,7 @@ export async function readRepositoryAdvisories(
   );
   if (fromInstalled > 0)
     result.skipped.push(
-      `npm stopped answering: ${fromInstalled} installed copies named their repository instead, which misses one that moved`,
+      `npm left ${fromInstalled} packages unanswered (${String(npmProblem)}): their installed copies named the repository instead, which misses one that moved`,
     );
 
   async function published(
