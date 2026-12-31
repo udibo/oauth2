@@ -231,6 +231,17 @@ describe("dependency audit workflow", () => {
     }
   });
 
+  it("reads maintainers' own advisories for each lockfile, outside pull requests", () => {
+    const step = jobs.audit?.steps?.find(({ run }) =>
+      run?.includes("scripts/repository-advisories.ts"),
+    );
+    expect(step).toMatchObject({
+      if: "github.event_name != 'pull_request' && !cancelled()",
+      env: { DIRECTORY: "${{ matrix.directory }}" },
+      run: 'node typescript/scripts/repository-advisories.ts "$DIRECTORY"',
+    });
+  });
+
   it("audits every pnpm lockfile in the repository", () => {
     const lockfiles = execFileSync(
       "git",
