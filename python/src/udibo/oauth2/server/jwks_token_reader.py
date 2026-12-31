@@ -222,7 +222,8 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
     unknown ``kid`` triggers one refetch, at most once per
     ``min_fetch_interval``; concurrent callers share one fetch. A stale key
     set is refreshed within the request that finds it stale (the package
-    starts no background tasks); if that refresh fails, the cached keys keep
+    starts no background tasks), and other requests go on with the cached
+    keys meanwhile; if that refresh fails, the cached keys keep
     serving until ``max_stale`` has passed since the last successful fetch.
     A shared fetch runs to completion within ``fetch_timeout`` even
     when every caller waiting for it is cancelled.
@@ -500,8 +501,10 @@ class JwksTokenReader(ClosingReader, Generic[ClientT, UserT]):
         if not self._entries:
             await self._refresh()
             return
-        if self._fetched_at is not None and (
-            self._clock.now() - self._fetched_at > self._cache_max_age
+        if (
+            self._in_flight is None
+            and self._fetched_at is not None
+            and self._clock.now() - self._fetched_at > self._cache_max_age
         ):
             await self._refresh_quietly()
             self._drop_expired_keys()

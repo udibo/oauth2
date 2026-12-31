@@ -56,6 +56,197 @@ class TokenReadersTest < Minitest::Test
     assert_equal 6, calls.size
   end
 
+  # Answers key requests at once until held, then only when released.
+  class HeldKeys
+    attr_reader :calls, :entered
+
+    def initialize(keys)
+      @keys = keys
+      @calls = Queue.new
+      @entered = Queue.new
+      @release = Queue.new
+      @held = false
+    end
+
+    def hold(keys: @keys, status: 200)
+      @keys = keys
+      @status = status
+      @held = true
+    end
+
+    def release = @release.close
+
+    def call(request, **)
+      @calls << request.url
+      if @held
+        @entered << true
+        @release.pop
+      end
+      OAuth::Response.new(status: @status || 200, body: JSON.generate(keys: @keys))
+    end
+  end
+
+  def held_reader
+    transport = HeldKeys.new(@keys)
+    reader = OAuth::JwksTokenReader.new(**@options, jwks_uri: @url, transport: transport)
+
+    assert reader.get_token(@jwt)
+    yield reader, transport
+  ensure
+    transport.release
+  end
+
+  def read(reader, token = @jwt)
+    Thread.new { reader.get_token(token) }.tap { |thread| thread.report_on_exception = false }
+  end
+
+  def finished(thread)
+    assert thread.join(5), "the caller is still waiting for the key set"
+    thread.value
+  end
+
+  def waiting(thread)
+    1000.times { thread.stop? ? break : sleep(0.005) }
+
+    assert_predicate thread, :stop?
+    assert_predicate thread, :alive?
+    thread
+  end
+
+  def unknown_kid
+    header, *rest = @jwt.split(".")
+    renamed = JSON.parse(header.unpack1("m")).merge("kid" => "forged")
+    [[JSON.generate(renamed)].pack("m0").tr("+/", "-_").delete("="), *rest].join(".")
+  end
+
+  def test_cached_keys_serve_while_one_caller_refreshes_them
+    held_reader do |reader, transport|
+      transport.hold(keys: @keys.reject { |key| key["kid"] == JSON.parse(@jwt.split(".").first.unpack1("m"))["kid"] })
+      @clock.advance(milliseconds: 601_000)
+      refresher = read(reader)
+      transport.entered.pop
+
+      5.times { assert finished(read(reader)) }
+      forged = waiting(read(reader, unknown_kid))
+      transport.release
+
+      assert_nil finished(refresher)
+      assert_nil finished(forged)
+      assert_nil reader.get_token(@jwt)
+      assert_equal 2, transport.calls.size
+    end
+  end
+
+  def test_only_the_token_with_an_unknown_kid_waits_for_its_refetch
+    held_reader do |reader, transport|
+      transport.hold
+      @clock.advance(milliseconds: 31_000)
+      forged = read(reader, unknown_kid)
+      transport.entered.pop
+
+      assert finished(read(reader))
+      @clock.advance(milliseconds: 600_000)
+
+      assert finished(read(reader))
+      assert_predicate waiting(forged), :alive?
+      transport.release
+
+      assert_nil finished(forged)
+      assert_equal 2, transport.calls.size
+    end
+  end
+
+  def test_keys_that_pass_the_stale_limit_during_anothers_refresh_are_not_served
+    @options = @options.merge(cache_max_age_seconds: 60, max_stale_seconds: 120)
+    held_reader do |reader, transport|
+      transport.hold(status: 503)
+      @clock.advance(milliseconds: 120_000)
+      refresher = read(reader)
+      transport.entered.pop
+
+      assert finished(read(reader))
+      @clock.advance(milliseconds: 1000)
+      waiter = waiting(read(reader))
+      transport.release
+
+      [refresher, waiter].each do |refused|
+        assert_equal "temporarily_unavailable", assert_raises(OAuth::Error) { finished(refused) }.code
+      end
+      assert_equal 2, transport.calls.size
+    end
+  end
+
+  def test_a_caller_killed_during_its_refresh_leaves_the_reader_usable
+    held_reader do |reader, transport|
+      transport.hold
+      @clock.advance(milliseconds: 601_000)
+      refresher = read(reader)
+      transport.entered.pop
+      refresher.kill.join
+
+      assert finished(read(reader))
+      transport.release
+      @clock.advance(milliseconds: 31_000)
+
+      assert finished(read(reader))
+      assert_equal 3, transport.calls.size
+    end
+  end
+
+  class Interruption < Exception # rubocop:disable Lint/InheritException
+  end
+
+  # Interrupts its caller right after taking the lock, or right before giving it back.
+  class InterruptingMutex < Mutex
+    def initialize(point)
+      super()
+      @point = point
+    end
+
+    def try_lock
+      super.tap { |held| interrupt(:locked) if held }
+    end
+
+    def unlock
+      interrupt(:unlocking)
+      super
+    end
+
+    private
+
+    def interrupt(point)
+      return unless @point == point
+
+      @point = nil
+      Thread.current.raise(Interruption)
+    end
+  end
+
+  def interrupt_refresh(point)
+    transport = HeldKeys.new(@keys)
+    reader = OAuth::JwksTokenReader.new(**@options, jwks_uri: @url, transport: transport)
+
+    assert reader.get_token(@jwt)
+    refresh = InterruptingMutex.new(point)
+    reader.instance_variable_set(:@refresh, refresh)
+    @clock.advance(milliseconds: 601_000)
+    assert_raises(Interruption) { reader.get_token(@jwt) }
+
+    refute_predicate refresh, :locked?
+    @clock.advance(milliseconds: 601_000)
+
+    assert finished(read(reader))
+    transport.calls.size
+  end
+
+  def test_a_caller_interrupted_as_it_takes_the_refresh_gives_it_back
+    assert_equal 2, interrupt_refresh(:locked)
+  end
+
+  def test_a_caller_interrupted_as_it_ends_its_refresh_gives_it_back
+    assert_equal 3, interrupt_refresh(:unlocking)
+  end
+
   def test_unavailable_transport_uses_only_bounded_cache
     offline = false
     transport = lambda do |_, **|

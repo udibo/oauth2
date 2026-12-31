@@ -589,6 +589,63 @@ async def test_dedupes_concurrent_fetches() -> None:
     assert transport.count(JWKS_URI) == 1
 
 
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_serves_cached_keys_while_one_caller_refreshes_them(cancelled: bool) -> None:
+    clock = ManualClock(NOW)
+    transport = published(ES_A)
+    r = reader(transport, clock)
+    valid = sign(ES_A, claims())
+    assert await r.get_token(valid) is not None
+    clock.advance(timedelta(minutes=11))
+    held, gate = gated_transport(ES_B)
+    transport.routes = held.routes
+
+    refresher = asyncio.ensure_future(r.get_token(valid))
+    await asyncio.sleep(0.01)
+    if cancelled:
+        refresher.cancel()
+    for _ in range(5):
+        assert await asyncio.wait_for(r.get_token(valid), 1) is not None
+    rotated = asyncio.ensure_future(r.get_token(sign(ES_B, claims())))
+    await asyncio.sleep(0.01)
+    assert not rotated.done()
+    gate.set()
+    # An unknown kid waits for the refresh in flight, and a withdrawn key stops with it.
+    assert await rotated is not None
+    if not cancelled:
+        assert await refresher is None
+    assert await r.get_token(valid) is None
+    assert transport.count(JWKS_URI) == 2
+
+
+async def test_does_not_serve_keys_that_pass_max_stale_during_anothers_refresh() -> None:
+    clock = ManualClock(NOW)
+    transport = published(ES_A)
+    r = reader(transport, clock)
+    late = sign(ES_A, claims(exp=int(NOW.timestamp()) + 200_000))
+    assert await r.get_token(late) is not None
+    clock.advance(DEFAULT_JWKS_MAX_STALE)
+    gate = asyncio.Event()
+
+    async def down(_: Request) -> Response:
+        await gate.wait()
+        return Response(status=503)
+
+    transport.routes[JWKS_URI] = down
+    refresher = asyncio.ensure_future(r.get_token(late))
+    await asyncio.sleep(0.01)
+    assert await asyncio.wait_for(r.get_token(late), 1) is not None
+    clock.advance(timedelta(seconds=1))
+    waiter = asyncio.ensure_future(r.get_token(late))
+    await asyncio.sleep(0.01)
+    assert not waiter.done()
+    gate.set()
+    for refused in (refresher, waiter):
+        with pytest.raises(TemporarilyUnavailableError):
+            await refused
+    assert transport.count(JWKS_URI) == 2
+
+
 async def test_a_cancelled_caller_does_not_cancel_the_shared_fetch() -> None:
     transport, gate = gated_transport(ES_A)
     r = reader(transport)

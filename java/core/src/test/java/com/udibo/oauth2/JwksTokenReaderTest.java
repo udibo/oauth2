@@ -3,6 +3,8 @@ package com.udibo.oauth2;
 import static com.udibo.oauth2.Fixtures.privateKey;
 import static com.udibo.oauth2.Fixtures.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -25,6 +27,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DynamicTest;
@@ -359,6 +366,159 @@ class JwksTokenReaderTest {
     assertThrows(OAuth2Exception.class, () -> builder().transport(keys).build().getToken(valid));
     keys.documents.put(ISSUER + "/jwks", "{\"keys\":[1,{\"kty\":\"EC\"}]}");
     assertNull(builder().transport(keys).build().getToken(valid));
+  }
+
+  /** Holds the key set request open until released. */
+  private final class HeldRefresh {
+    final CountDownLatch entered = new CountDownLatch(1);
+    private final CountDownLatch release = new CountDownLatch(1);
+
+    HeldRefresh() {
+      server.onSend =
+          () -> {
+            entered.countDown();
+            try {
+              release.await();
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          };
+    }
+
+    void release() {
+      release.countDown();
+    }
+  }
+
+  private static <T> FutureTask<T> start(Callable<T> call) {
+    FutureTask<T> task = new FutureTask<>(call);
+    Thread.ofVirtual().start(task);
+    return task;
+  }
+
+  private static <T> T within(FutureTask<T> task) throws Exception {
+    return task.get(5, TimeUnit.SECONDS);
+  }
+
+  @Test
+  void servesCachedKeysWhileOneCallerRefreshesThem() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    String valid = token(claims());
+    assertNotNull(reader.getToken(valid));
+    clock.advance(JwksTokenReader.DEFAULT_CACHE_MAX_AGE);
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-b"))));
+
+    HeldRefresh held = new HeldRefresh();
+    try {
+      FutureTask<@Nullable Token<App, Member>> refresher = start(() -> reader.getToken(valid));
+      assertTrue(held.entered.await(5, TimeUnit.SECONDS));
+      for (int i = 0; i < 20; i++) {
+        assertNotNull(within(start(() -> reader.getToken(valid))));
+      }
+      FutureTask<@Nullable Token<App, Member>> rotated =
+          start(() -> reader.getToken(sign("es256-b", header("es256-b"), claims())));
+      held.release();
+      assertNull(within(refresher), "the refresher sees the keys it fetched");
+      assertNotNull(within(rotated), "an unknown kid waits for the refresh in flight");
+    } finally {
+      held.release();
+    }
+    assertNull(reader.getToken(valid), "a withdrawn key stops verifying with the refresh");
+    assertEquals(2, server.count(ISSUER + "/jwks"));
+  }
+
+  @Test
+  void onlyTheTokenWithAnUnknownKidWaitsForItsRefetch() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    String valid = token(claims());
+    assertNotNull(reader.getToken(valid));
+    clock.advance(Duration.ofSeconds(31));
+
+    HeldRefresh held = new HeldRefresh();
+    try {
+      FutureTask<@Nullable Token<App, Member>> forged =
+          start(() -> reader.getToken(sign("es256-b", header("es256-b"), claims())));
+      assertTrue(held.entered.await(5, TimeUnit.SECONDS));
+      assertNotNull(within(start(() -> reader.getToken(valid))));
+      clock.advance(JwksTokenReader.DEFAULT_CACHE_MAX_AGE);
+      assertNotNull(within(start(() -> reader.getToken(valid))), "also once the keys are stale");
+      assertFalse(forged.isDone());
+      held.release();
+      assertNull(within(forged));
+    } finally {
+      held.release();
+    }
+    assertEquals(2, server.count(ISSUER + "/jwks"));
+  }
+
+  @Test
+  void keysThatPassMaxStaleDuringAnothersRefreshAreNotServed() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    Map<String, Object> late = claims();
+    late.put("exp", NOW + 200_000);
+    String valid = token(late);
+    assertNotNull(reader.getToken(valid));
+    clock.advance(JwksTokenReader.DEFAULT_MAX_STALE);
+    server.down = true;
+
+    HeldRefresh held = new HeldRefresh();
+    try {
+      FutureTask<@Nullable Token<App, Member>> refresher = start(() -> reader.getToken(valid));
+      assertTrue(held.entered.await(5, TimeUnit.SECONDS));
+      assertNotNull(within(start(() -> reader.getToken(valid))), "served up to the max stale age");
+      clock.advance(Duration.ofSeconds(1));
+      FutureTask<@Nullable Token<App, Member>> waiter = start(() -> reader.getToken(valid));
+      held.release();
+      for (FutureTask<@Nullable Token<App, Member>> refused : List.of(refresher, waiter)) {
+        ExecutionException failed = assertThrows(ExecutionException.class, () -> within(refused));
+        assertEquals(
+            ErrorCode.Standard.TEMPORARILY_UNAVAILABLE,
+            assertInstanceOf(OAuth2Exception.class, failed.getCause()).code());
+      }
+    } finally {
+      held.release();
+    }
+    assertEquals(2, server.count(ISSUER + "/jwks"));
+  }
+
+  @Test
+  void aColdStartSharesOneFetch() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    String valid = token(claims());
+    HeldRefresh held = new HeldRefresh();
+    List<FutureTask<@Nullable Token<App, Member>>> callers = new ArrayList<>();
+    try {
+      for (int i = 0; i < 20; i++) {
+        callers.add(start(() -> reader.getToken(valid)));
+      }
+      assertTrue(held.entered.await(5, TimeUnit.SECONDS));
+    } finally {
+      held.release();
+    }
+    for (FutureTask<@Nullable Token<App, Member>> caller : callers) {
+      assertNotNull(within(caller));
+    }
+    assertEquals(1, server.count(ISSUER + "/jwks"));
+  }
+
+  @Test
+  void anInterruptedCallerNeverStartsARefresh() throws Exception {
+    server.documents.put(ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"))));
+    JwksTokenReader<App, Member> reader = builder().build();
+    String valid = token(claims());
+    assertNotNull(reader.getToken(valid));
+    clock.advance(JwksTokenReader.DEFAULT_CACHE_MAX_AGE);
+
+    Thread.currentThread().interrupt();
+    assertThrows(InterruptedException.class, () -> reader.getToken(valid));
+    assertFalse(Thread.interrupted());
+    assertEquals(1, server.count(ISSUER + "/jwks"));
+    assertNotNull(reader.getToken(valid));
+    assertEquals(2, server.count(ISSUER + "/jwks"), "the next caller refreshes");
   }
 
   @Test
