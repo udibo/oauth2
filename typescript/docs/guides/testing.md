@@ -169,8 +169,14 @@ distinct IDs across two lookup pages, including one removed document.
 The app returns three titles in two pages, each costing two lookup requests
 and one SQL query. The guest's empty page and each tenant-wide editor page
 cost one lookup request and one query each. Token issuance is outside the
-count. The shared tenant contract checks the result against individual
-`/api/check` decisions so the list itself needs no per-row requests.
+count. The list itself needs no per-row requests.
+
+For a tenant that implements lookup, pass `supportsLookup: true` to
+`runTenantContractTests` alongside `setup`. The TypeScript fake runs these
+checks. They compare the visible documents with individual `/api/check`
+decisions and test pagination and refusals. Omit the option for a tenant
+that implements only single and batch checks. Its suite keeps the same
+fixtures and sends no lookup requests.
 
 ### Organization and account APIs
 
