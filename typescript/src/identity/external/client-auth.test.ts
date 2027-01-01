@@ -304,7 +304,7 @@ describe("a profile request that fails", () => {
   it.each(["oauth2", "github"] as const)(
     "keeps an access token that no header can hold out of the %s error",
     async (connector) => {
-      const error = await failure(connector, `${accessToken}\u2713`, () =>
+      const error = await failure(connector, `${accessToken}\n1`, () =>
         Response.json({ id: 1 }),
       );
       expect(error.message).toContain("could not reach");
