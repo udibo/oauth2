@@ -256,6 +256,39 @@ fn authenticates_a_secretless_provider_with_a_body_client_id_and_no_authorizatio
 }
 
 #[test]
+fn keeps_an_echoed_secret_out_of_the_error_and_its_source() {
+    const CLIENT_SECRET: &str = "acme-secret";
+    let answers = [
+        json!({ "error_description": format!("no client has {CLIENT_SECRET}") }),
+        json!({ "error_description": format!("{}{CLIENT_SECRET}", "x".repeat(190)) }),
+        json!({ "error_description": format!("{}{CLIENT_SECRET}", "x".repeat(300)) }),
+        json!({ "error_uri": format!("https://sso.example/e?s={CLIENT_SECRET}") }),
+        json!({ "error": "x".repeat(48), "error_description": format!("{}{CLIENT_SECRET}", "x".repeat(160)) }),
+    ];
+    for mut answer in answers {
+        if answer.get("error").is_none() {
+            answer["error"] = json!("invalid_client");
+        }
+        let http = FakeHttp::new(move |sent| {
+            discovery(sent, ISSUER, &json!({})).unwrap_or_else(|| reply_json(401, &answer))
+        });
+        let provider = OidcProvider::new(
+            ISSUER,
+            CLIENT_ID,
+            http as Arc<dyn HttpClient>,
+            OidcProviderOptions::new().with_client_secret(CLIENT_SECRET),
+        )
+        .unwrap();
+        let flow = ExternalAuthFlow::new(Arc::new(provider));
+        let started = block_on(flow.start(REDIRECT_URI, ExternalAuthStart::default())).unwrap();
+        let callback = format!("code=sso-code&state={}", started.transient.state);
+        let error = block_on(flow.finish(&callback, &started.transient)).unwrap_err();
+        let logged = format!("{error} {error:?}");
+        assert!(!logged.contains(&CLIENT_SECRET[..8]), "{logged}");
+    }
+}
+
+#[test]
 fn tolerates_a_trailing_slash_difference_between_configured_and_document_issuer() {
     let provider = OidcProvider::new(
         "https://real.example/",

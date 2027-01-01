@@ -148,6 +148,14 @@ time checks enabled. The default clock tolerance is 120 seconds. Keep the
 `at_hash` check when the claim is present. Require the same `sub` in UserInfo and the
 ID token. Never transfer verification to an address from another source.
 
+**How the client secret is sent.** `OAuth2Provider` puts the client ID and
+secret in the token request body. For a provider that reads them only from an
+HTTP Basic header, set `AuthenticationMethod =
+ClientAuthenticationMethod.ClientSecretBasic`. `OidcProvider` starts from
+Basic and takes the same choice through `AuthenticationMethod`, for a provider
+that accepts only the body. The configuration is refused when the method has
+no secret to send.
+
 ## Resolve the profile to an account
 
 Keep a unique key on `(provider, subject)`. Look up that pair first.

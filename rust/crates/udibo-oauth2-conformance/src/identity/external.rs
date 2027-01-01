@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use udibo_oauth2::client::TokenEndpointAuthMethod;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_identity::external::{
@@ -30,6 +31,7 @@ pub(super) struct ExternalConfig {
     issuer: Option<String>,
     client_id: String,
     client_secret: Option<String>,
+    token_endpoint_auth_method: Option<String>,
     scopes: Option<Vec<String>>,
     max_transient_age_ms: Option<u64>,
     authorization_endpoint: Option<String>,
@@ -112,6 +114,15 @@ pub(super) fn build(
         .allow_private_network(true)
         .build()
         .map_err(|error| error.to_string())?;
+    let auth_method = match config.token_endpoint_auth_method.as_deref() {
+        None => None,
+        Some("client_secret_basic") => Some(TokenEndpointAuthMethod::ClientSecretBasic),
+        Some("client_secret_post") => Some(TokenEndpointAuthMethod::ClientSecretPost),
+        Some(other) => return Err(format!("unknown token_endpoint_auth_method {other}")),
+    };
+    if auth_method.is_some() && !matches!(config.provider.as_str(), "oidc" | "oauth2") {
+        return Err("token_endpoint_auth_method goes with provider: oidc or oauth2".into());
+    }
     let http: Arc<dyn HttpClient> = Arc::new(Rewriting {
         upstream: config.upstream,
         unmapped,
@@ -126,6 +137,9 @@ pub(super) fn build(
                 let mut options = OidcProviderOptions::new().with_clock(Arc::clone(&clock));
                 if let Some(secret) = config.client_secret {
                     options = options.with_client_secret(secret);
+                }
+                if let Some(method) = auth_method {
+                    options = options.with_token_endpoint_auth_method(method);
                 }
                 if let Some(scopes) = config.scopes {
                     options = options.with_scopes(scopes);
@@ -164,6 +178,9 @@ pub(super) fn build(
                     provider = provider.with_issuer(issuer, config.require_iss.unwrap_or(false));
                 } else if config.require_iss == Some(true) {
                     return Err("require_iss goes with issuer".into());
+                }
+                if let Some(method) = auth_method {
+                    provider = provider.with_token_endpoint_auth_method(method);
                 }
                 if let Some(pkce) = config.uses_pkce {
                     provider = provider.with_pkce(pkce);

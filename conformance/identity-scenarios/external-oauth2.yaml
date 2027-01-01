@@ -54,6 +54,17 @@ fragments:
       client_id: harness-client
       client_secret: harness-client-secret
       code_verifier: { $absent: true }
+  basic-token-request: &basic-token-request
+    method: POST
+    url: https://idp.test/token
+    headers: { authorization: Basic aGFybmVzcytjbGllbnQ6aGFybmVzcyUyQmNsaWVudCUyRnNlY3JldA== }
+    form:
+      grant_type: authorization_code
+      code: code-1
+      redirect_uri: https://app.test/callback
+      client_id: { $absent: true }
+      client_secret: { $absent: true }
+      code_verifier: { $absent: true }
   userinfo-request: &userinfo-request
     method: GET
     url: https://idp.test/userinfo
@@ -389,6 +400,55 @@ scenarios:
       - *start
       - upstream:
           "POST https://idp.test/token": { status: 400, json: { error: *provider-text, error_description: *provider-text } }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }
+
+  - id: identity.external_oauth2.client-secret-basic
+    title: With client_secret_basic the client authenticates in the Authorization header alone, each half form-encoded
+    configure: { external: { <<: *oauth2-provider, client_id: harness client, client_secret: harness+client/secret, token_endpoint_auth_method: client_secret_basic } }
+    steps:
+      - <<: *start
+        expect: { ok: { url: { query: { client_id: harness client } } }, events: [], upstream: [] }
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { ok: { subject: "4242" }, events: [], upstream: [*basic-token-request, *userinfo-request] }
+
+  - id: identity.external_oauth2.client-secret-post
+    title: Naming client_secret_post sends the client credentials in the body, as the default does
+    configure: { external: { <<: *oauth2-provider, token_endpoint_auth_method: client_secret_post } }
+    steps:
+      - *start
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok: { subject: "4242" }
+          events: []
+          upstream: [{ <<: *token-request, headers: { authorization: { $absent: true } } }, *userinfo-request]
+
+  - id: identity.external_oauth2.echoed-secret-redacted
+    title: A provider that repeats the client credentials in its refusal never puts them in the error
+    configure: { external: { <<: *oauth2-provider, client_id: harness client, client_secret: harness+client/secret, token_endpoint_auth_method: client_secret_basic } }
+    steps:
+      - <<: *start
+        expect: { ok: {}, events: [], upstream: [] }
+      - upstream:
+          "POST https://idp.test/token":
+            status: 401
+            json: { error: invalid_client, error_description: "no client has harness+client/secret or harness%2Bclient%2Fsecret, sent Basic aGFybmVzcytjbGllbnQ6aGFybmVzcyUyQmNsaWVudCUyRnNlY3JldA==" }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect: { error: { code: provider_error }, events: [], upstream: [*basic-token-request] }
+
+  - id: identity.external_oauth2.echoed-secret-in-body-redacted
+    title: A provider that repeats the client secret it got in the body never puts it in the error
+    configure: *oauth2
+    steps:
+      - *start
+      - upstream:
+          "POST https://idp.test/token": { status: 401, json: { error: invalid_client, error_description: no client has harness-client-secret } }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request] }

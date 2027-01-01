@@ -1410,7 +1410,7 @@
     },
     "identity/external/oauth2.ts#oauth2Provider": {
       "name": "OAuth2Provider::new",
-      "note": "Options are builder methods: `with_scopes`, `with_scope_separator`, `with_pkce`, `with_authorization_param` and `with_issuer`. Endpoints are an `OAuth2Endpoints`."
+      "note": "Options are builder methods: `with_scopes`, `with_scope_separator`, `with_pkce`, `with_authorization_param`, `with_issuer` and `with_token_endpoint_auth_method`. Endpoints are an `OAuth2Endpoints`."
     },
     "identity/external/oauth2.ts#OAuth2ProviderOptions": {
       "skip": "`OAuth2Provider::new` and its builder methods; `with_issuer(issuer, iss_parameter_supported)` makes the iss flag without an issuer unrepresentable."

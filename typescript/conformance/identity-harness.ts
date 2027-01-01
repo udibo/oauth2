@@ -177,6 +177,7 @@ interface External {
   require_iss?: boolean;
   uses_pkce?: boolean;
   scope_separator?: string;
+  token_endpoint_auth_method?: string;
   authorization_params?: Record<string, string>;
   audience?: string;
   azp?: "conditional" | "ignore";
@@ -230,6 +231,7 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "require_iss",
     "uses_pkce",
     "scope_separator",
+    "token_endpoint_auth_method",
     "authorization_params",
     "audience",
     "azp",
@@ -530,12 +532,24 @@ class State {
       fetch,
       clock,
     };
+    const authMethod =
+      config.token_endpoint_auth_method === undefined
+        ? {}
+        : {
+            tokenEndpointAuthMethod: config.token_endpoint_auth_method as
+              | "client_secret_basic"
+              | "client_secret_post",
+          };
     let provider: ExternalProvider;
     switch (config.provider) {
       case "oidc":
         if (typeof config.issuer !== "string")
           throw new Error("external.issuer goes with provider: oidc");
-        provider = oidcProvider({ ...common, issuer: config.issuer });
+        provider = oidcProvider({
+          ...common,
+          ...authMethod,
+          issuer: config.issuer,
+        });
         break;
       case "oauth2":
         if (
@@ -547,6 +561,7 @@ class State {
           );
         provider = oauth2Provider({
           ...common,
+          ...authMethod,
           clientSecret: config.client_secret ?? "",
           id: "oauth2",
           displayName: "Example",

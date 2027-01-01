@@ -1,5 +1,6 @@
 package com.udibo.oauth2.conformance;
 
+import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
@@ -54,6 +55,7 @@ final class IdentityHarnessExternal {
           "issuer",
           "client_id",
           "client_secret",
+          "token_endpoint_auth_method",
           "scopes",
           "max_transient_age_ms",
           "upstream",
@@ -192,6 +194,11 @@ final class IdentityHarnessExternal {
     @Nullable Secret clientSecret =
         config.get("client_secret") instanceof String secret ? Secret.of(secret) : null;
     @Nullable List<String> scopes = strings(config.get("scopes"));
+    if (config.get("token_endpoint_auth_method") != null
+        && !List.of("oidc", "oauth2").contains(provider)) {
+      throw new IdentityHarness.BadConfig(
+          "token_endpoint_auth_method goes with provider: oidc or oauth2");
+    }
     ExternalProvider built;
     try {
       built =
@@ -272,6 +279,19 @@ final class IdentityHarnessExternal {
     return value;
   }
 
+  private static @Nullable ClientAuthMethod authMethod(Map<String, @Nullable Object> config) {
+    Object value = config.get("token_endpoint_auth_method");
+    if (value == null) {
+      return null;
+    }
+    for (ClientAuthMethod method : ClientAuthMethod.values()) {
+      if (method.value().equals(value)) {
+        return method;
+      }
+    }
+    throw new IdentityHarness.BadConfig("token_endpoint_auth_method " + value + " is not served");
+  }
+
   private static ExternalProvider oidc(
       Map<String, @Nullable Object> config,
       String clientId,
@@ -285,6 +305,10 @@ final class IdentityHarnessExternal {
         OidcProvider.builder(issuer, clientId).clock(clock).transport(http);
     if (clientSecret != null) {
       builder.clientSecret(clientSecret);
+    }
+    ClientAuthMethod method = authMethod(config);
+    if (method != null) {
+      builder.tokenEndpointAuthMethod(method);
     }
     if (scopes != null) {
       builder.scopes(scopes);
@@ -347,6 +371,10 @@ final class IdentityHarnessExternal {
             .usesPkce(Boolean.TRUE.equals(config.get("uses_pkce")))
             .mapProfile(IdentityHarnessExternal::harnessProfile)
             .transport(http);
+    ClientAuthMethod method = authMethod(config);
+    if (method != null) {
+      builder.tokenEndpointAuthMethod(method);
+    }
     if (config.get("userinfo_endpoint") instanceof String userInfo) {
       builder.userInfoEndpoint(userInfo);
     }

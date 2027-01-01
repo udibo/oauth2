@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 use bytes::Bytes;
 use http::{HeaderValue, Method, Request, Response};
 use serde_json::{Map, Value};
+use udibo_oauth2::basic_auth::try_parse_basic_auth;
 use udibo_oauth2::client::{IdTokenClaimRules, IdTokenRejectedKind, check_id_token_claims};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
@@ -52,10 +53,116 @@ pub(crate) fn sanitize_provider_text(value: &str) -> String {
         .collect()
 }
 
+/// Shorter values are left alone: replacing them would garble the message.
+const MIN_REDACTED_CHARS: usize = 8;
+
+/// The credentials one request carried, to keep out of the error messages
+/// that quote the provider's answer.
+#[derive(Default)]
+pub(crate) struct SentCredentials(Vec<String>);
+
+impl SentCredentials {
+    pub(crate) fn add(&mut self, credential: &str) {
+        if credential.chars().count() < MIN_REDACTED_CHARS {
+            return;
+        }
+        let form: String = url::form_urlencoded::byte_serialize(credential.as_bytes()).collect();
+        let percent = [
+            ("+", "%20"),
+            ("%7E", "~"),
+            ("%21", "!"),
+            ("%27", "'"),
+            ("%28", "("),
+            ("%29", ")"),
+        ]
+        .iter()
+        .fold(form.clone(), |text, (from, to)| text.replace(from, to));
+        self.0.extend([
+            credential.to_owned(),
+            lower_case_escapes(&form),
+            lower_case_escapes(&percent),
+            form,
+            percent,
+            credential.replace('/', "\\/"),
+        ]);
+    }
+
+    /// Adds the payload of a `Basic` header and the secret inside it.
+    pub(crate) fn add_basic(&mut self, authorization: &str) {
+        self.add(
+            authorization
+                .strip_prefix("Basic ")
+                .unwrap_or(authorization),
+        );
+        if let Some(basic) = try_parse_basic_auth(Some(authorization)) {
+            self.add(&basic.pass);
+        }
+    }
+
+    /// `text` with each credential replaced, plain or encoded, and one the
+    /// length cap cut short at the end of it.
+    pub(crate) fn redact(&self, text: &str) -> String {
+        let mut text = self.0.iter().fold(text.to_owned(), |text, credential| {
+            text.replace(credential.as_str(), REDACTED)
+        });
+        let cut = self.0.iter().filter_map(|credential| {
+            credential
+                .char_indices()
+                .skip(MIN_REDACTED_CHARS)
+                .map(|(end, _)| end)
+                .take_while(|&end| end <= text.len())
+                .filter(|&end| text.ends_with(&credential[..end]))
+                .max()
+        });
+        if let Some(cut) = cut.max() {
+            text.truncate(text.len() - cut);
+            text.push_str(REDACTED);
+        }
+        text
+    }
+
+    /// Whether `error` quotes a credential, which makes it unfit to attach
+    /// as a source.
+    pub(crate) fn quoted_in(&self, error: &OAuth2Error) -> bool {
+        let code = error.code();
+        [Some(code.as_str()), error.description(), error.uri()]
+            .into_iter()
+            .flatten()
+            .any(|text| self.redact(text) != text)
+    }
+}
+
+const REDACTED: &str = "[REDACTED]";
+
+/// `%2F` as `%2f`, which some providers write.
+fn lower_case_escapes(encoded: &str) -> String {
+    let mut escape = 0;
+    encoded
+        .chars()
+        .map(|character| {
+            if character == '%' {
+                escape = 2;
+                return character;
+            }
+            if escape == 0 {
+                return character;
+            }
+            escape -= 1;
+            character.to_ascii_lowercase()
+        })
+        .collect()
+}
+
 /// An OAuth 2.0 error as `code: description`, bounded.
 pub(crate) fn describe_oauth2_error(error: &OAuth2Error) -> String {
-    let code = sanitize_provider_text(error.code().as_str());
-    let description = sanitize_provider_text(error.description().unwrap_or_default());
+    describe_oauth2_error_without(error, &SentCredentials::default())
+}
+
+/// [`describe_oauth2_error`] with the credentials the request carried
+/// replaced.
+pub(crate) fn describe_oauth2_error_without(error: &OAuth2Error, sent: &SentCredentials) -> String {
+    let code = sanitize_provider_text(&sent.redact(error.code().as_str()));
+    let description = sanitize_provider_text(&sent.redact(error.description().unwrap_or_default()));
     if description.is_empty() || description == code {
         code
     } else {
@@ -163,7 +270,12 @@ pub(crate) async fn get(
 
 /// `: <body>` for an error message, bounded, or empty for a blank body.
 pub(crate) fn error_body_suffix(body: &[u8]) -> String {
-    let snippet = sanitize_provider_text(&String::from_utf8_lossy(body));
+    error_body_suffix_without(body, &SentCredentials::default())
+}
+
+/// [`error_body_suffix`] with the credentials the request carried replaced.
+pub(crate) fn error_body_suffix_without(body: &[u8], sent: &SentCredentials) -> String {
+    let snippet = sanitize_provider_text(&sent.redact(&String::from_utf8_lossy(body)));
     if snippet.is_empty() {
         String::new()
     } else {

@@ -532,7 +532,9 @@ lists its own `events`. A `same_answer` step is the scenario's last step.
 
 Scenarios in `identity-scenarios/external-*.yaml` configure one provider
 with `configure.external` (`provider`, `issuer`, `client_id`,
-`client_secret`?, `scopes`?, `max_transient_age_ms`?).
+`client_secret`?, `scopes`?, `max_transient_age_ms`?). `oidc` and `oauth2`
+also take `token_endpoint_auth_method`? (`client_secret_basic` or
+`client_secret_post`); without it the harness leaves the library's default.
 
 `provider: oidc` builds the library's OpenID Connect connector from
 `issuer`. `provider: oauth2` builds its generic OAuth 2.0 connector with id

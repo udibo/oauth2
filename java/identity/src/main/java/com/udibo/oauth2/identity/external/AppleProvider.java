@@ -161,6 +161,7 @@ public final class AppleProvider implements ExternalProvider {
             APPLE_ID,
             "Apple",
             APPLE_TOKEN_URL,
+            null,
             form,
             "id_token",
             "An \"invalid_client\" here means the client-secret JWT is wrong — check the team id,"

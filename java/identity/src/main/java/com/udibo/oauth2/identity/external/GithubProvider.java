@@ -114,6 +114,7 @@ public final class GithubProvider implements ExternalProvider {
             PROVIDER,
             "GitHub",
             GITHUB_TOKEN_URL,
+            null,
             form,
             "access_token",
             "Check that clientId/clientSecret match the GitHub OAuth App and try again.",

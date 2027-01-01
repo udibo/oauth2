@@ -611,7 +611,7 @@ final class IdentityHarness implements LockoutStoreInterface
         $this->links = new ScenarioLinks($this);
         $this->external = null;
         if (isset($input->external)) {
-            self::options($input->external, ['provider','audience','team_id','key_id','private_key','issuer','client_id','client_secret','scopes','max_transient_age_ms','upstream','authorization_endpoint','token_endpoint','userinfo_endpoint','azp','require_iss','uses_pkce','scope_separator','authorization_params']);
+            self::options($input->external, ['provider','audience','team_id','key_id','private_key','issuer','client_id','client_secret','token_endpoint_auth_method','scopes','max_transient_age_ms','upstream','authorization_endpoint','token_endpoint','userinfo_endpoint','azp','require_iss','uses_pkce','scope_separator','authorization_params']);
             if (!in_array($input->external->provider, ['oauth2','github','discord','oidc','google','apple','microsoft'], true)) {
                 throw new InvalidArgumentException('Unsupported provider');
             }

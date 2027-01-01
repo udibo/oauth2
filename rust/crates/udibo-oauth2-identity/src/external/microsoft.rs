@@ -293,6 +293,7 @@ impl ExternalProvider for MicrosoftProvider {
                 provider: ID,
                 display_name: "Microsoft",
                 endpoint: doc.token_endpoint.as_deref().unwrap_or_default(),
+                authorization: None,
                 form,
                 required_field: "id_token",
                 http_error_hint: "Check the client credentials and redirect URI.",

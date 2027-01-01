@@ -18,13 +18,14 @@ import (
 // externalConfig is one external provider and client, reached only through
 // fake upstreams.
 type externalConfig struct {
-	Provider          string            `json:"provider"`
-	Issuer            *string           `json:"issuer"`
-	ClientID          string            `json:"client_id"`
-	ClientSecret      *string           `json:"client_secret"`
-	Scopes            []string          `json:"scopes"`
-	MaxTransientAgeMS *int64            `json:"max_transient_age_ms"`
-	Upstream          map[string]string `json:"upstream"`
+	Provider          string                  `json:"provider"`
+	Issuer            *string                 `json:"issuer"`
+	ClientID          string                  `json:"client_id"`
+	ClientSecret      *string                 `json:"client_secret"`
+	Scopes            []string                `json:"scopes"`
+	AuthMethod        oauth2.ClientAuthMethod `json:"token_endpoint_auth_method"`
+	MaxTransientAgeMS *int64                  `json:"max_transient_age_ms"`
+	Upstream          map[string]string       `json:"upstream"`
 
 	AuthorizationEndpoint *string           `json:"authorization_endpoint"`
 	TokenEndpoint         *string           `json:"token_endpoint"`
@@ -106,6 +107,9 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			return nil, err
 		}
 	}
+	if c.AuthMethod != "" && c.Provider != "oidc" && c.Provider != "oauth2" {
+		return nil, errors.New("token_endpoint_auth_method goes with provider: oidc or oauth2")
+	}
 	var provider external.Provider
 	var err error
 	switch c.Provider {
@@ -113,7 +117,7 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 		if c.Issuer == nil {
 			return nil, errors.New("external.issuer goes with provider: oidc")
 		}
-		provider, err = external.NewOIDCProvider(external.OIDCOptions{Issuer: *c.Issuer, ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport})
+		provider, err = external.NewOIDCProvider(external.OIDCOptions{Issuer: *c.Issuer, ClientID: c.ClientID, ClientSecret: secret, TokenEndpointAuthMethod: c.AuthMethod, Scopes: c.Scopes, Clock: h.now, Transport: transport})
 	case "oauth2":
 		if c.AuthorizationEndpoint == nil || c.TokenEndpoint == nil {
 			return nil, errors.New("provider: oauth2 needs authorization_endpoint and token_endpoint")
@@ -121,7 +125,7 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 		if c.RequireISS && c.Issuer == nil {
 			return nil, errors.New("require_iss goes with issuer")
 		}
-		o := external.OAuth2Options{ID: "oauth2", DisplayName: "Example", AuthorizationEndpoint: *c.AuthorizationEndpoint, TokenEndpoint: *c.TokenEndpoint, ClientID: c.ClientID, ClientSecret: secret, DefaultScopes: []string{"profile", "email"}, ScopeSeparator: c.ScopeSeparator, UsesPKCE: c.UsesPKCE, AuthorizationParams: c.AuthorizationParams, RequireIssuer: c.RequireISS, MapProfile: harnessProfile, Transport: transport}
+		o := external.OAuth2Options{ID: "oauth2", DisplayName: "Example", AuthorizationEndpoint: *c.AuthorizationEndpoint, TokenEndpoint: *c.TokenEndpoint, ClientID: c.ClientID, ClientSecret: secret, TokenEndpointAuthMethod: c.AuthMethod, DefaultScopes: []string{"profile", "email"}, ScopeSeparator: c.ScopeSeparator, UsesPKCE: c.UsesPKCE, AuthorizationParams: c.AuthorizationParams, RequireIssuer: c.RequireISS, MapProfile: harnessProfile, Transport: transport}
 		if c.Scopes != nil {
 			o.DefaultScopes = c.Scopes
 		}

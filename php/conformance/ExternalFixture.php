@@ -7,7 +7,7 @@ use Udibo\OAuth2\Client\MemoryDiscoveryCache;
 use Nyholm\Psr7\{Factory\Psr17Factory,Uri};
 use Psr\Http\Message\{RequestInterface,ResponseInterface};
 use Udibo\OAuth2\{Secret,Text};
-use Udibo\OAuth2\Client\{ClientHttp,NetworkGuardInterface};
+use Udibo\OAuth2\Client\{ClientAuthentication,ClientHttp,NetworkGuardInterface};
 use Udibo\OAuth2\Identity\{GithubProvider,DiscordProvider,ExternalAuthFlow,ExternalProviderInterface,OAuth2Provider,OAuth2ProfileMapping,StoredExternalAuthTransient};
 use Udibo\OAuth2\Store\Database;
 
@@ -93,6 +93,10 @@ final class ExternalFixture implements NetworkGuardInterface
         if ($c->provider === 'apple') {
             return new \Udibo\OAuth2\Identity\AppleProvider($c->client_id, $http, $this->clock, $c->team_id, $c->key_id, new Secret($c->private_key), scopes: $c->scopes ?? ['name','email'], jwksCache: $this->keys);
         }
+        $method = isset($c->token_endpoint_auth_method) ? ClientAuthentication::from($c->token_endpoint_auth_method) : null;
+        if ($method !== null && !in_array($c->provider, ['oidc','oauth2'], true)) {
+            throw new InvalidArgumentException('token_endpoint_auth_method goes with oidc or oauth2');
+        }
         $secret = new Secret($c->client_secret ?? '');
         if ($c->provider === 'microsoft') {
             return new \Udibo\OAuth2\Identity\MicrosoftProvider($c->audience ?? '', $c->client_id, $http, $this->clock, $secret, scopes: $c->scopes ?? ['openid','email','profile'], discoveryCache: $this->discovery, jwksCache: $this->keys);
@@ -105,7 +109,7 @@ final class ExternalFixture implements NetworkGuardInterface
             if ($c->provider === 'google') {
                 return GoogleProvider::create($c->client_id, $secret, $http, $this->clock, ...$options);
             }
-            return new OidcProvider($c->issuer, $c->client_id, $http, $this->clock, isset($c->client_secret) ? $secret : null, ...$options);
+            return new OidcProvider($c->issuer, $c->client_id, $http, $this->clock, isset($c->client_secret) ? $secret : null, ...$options, authentication: $method);
         }
         if ($c->provider === 'github') {
             return new GithubProvider($c->client_id, $secret, $http, ...(isset($c->scopes) ? [$c->scopes] : []));
@@ -122,7 +126,7 @@ final class ExternalFixture implements NetworkGuardInterface
             $text = fn($field) => is_string($profile->$field ?? null) ? $profile->$field : null;
             return new OAuth2ProfileMapping($subject, ($profile->email_verified ?? null) === true, $text('email'), $text('name'), $text('given_name'), $text('family_name'), $text('picture'));
         };
-        return new OAuth2Provider('oauth2', 'Example', $c->authorization_endpoint, $c->token_endpoint, $c->client_id, $secret, $map, $http, $c->scopes ?? ['profile','email'], $c->userinfo_endpoint ?? null, $c->issuer ?? null, $c->require_iss ?? false, $c->uses_pkce ?? false, $c->scope_separator ?? ' ', (array) ($c->authorization_params ?? []));
+        return new OAuth2Provider('oauth2', 'Example', $c->authorization_endpoint, $c->token_endpoint, $c->client_id, $secret, $map, $http, $c->scopes ?? ['profile','email'], $c->userinfo_endpoint ?? null, $c->issuer ?? null, $c->require_iss ?? false, $c->uses_pkce ?? false, $c->scope_separator ?? ' ', (array) ($c->authorization_params ?? []), authentication: $method ?? ClientAuthentication::Post);
     }
     private function save(string $document): string
     {

@@ -47,6 +47,10 @@ module Udibo
         }.freeze
         private_constant :RESERVED, :SCOPES
 
+        # How the two generic providers send the client secret unless told otherwise.
+        AUTH_METHODS = { "oidc" => "client_secret_basic", "oauth2" => "client_secret_post" }.freeze
+        private_constant :AUTH_METHODS
+
         # Ten minutes, measured from start to the callback with the injected clock.
         DEFAULT_MAX_TRANSIENT_AGE_MS = 600_000
 
@@ -82,14 +86,18 @@ module Udibo
         # Pin the provider before sending a browser to it. Generic OAuth requires
         # a mapper returning string-keyed profile members including subject.
         # The mapper receives profile: and tokens: with standard credentials wrapped.
+        # For "oidc" and "oauth2", token_endpoint_auth_method chooses how the client
+        # secret reaches the token endpoint: "client_secret_basic" sends it only in
+        # an HTTP Basic header (the "oidc" default) and "client_secret_post" only in
+        # the form (the "oauth2" default). It needs a client_secret.
         # A custom provider implements _ExternalProvider. It must verify the provider
         # response, including any ID token signature, issuer, audience, expiry and nonce.
         # @example
         #   Udibo::OAuth2::Identity::ExternalAuthFlow.new(provider: "oidc", issuer: "https://id.example.org",
         #                                                 client_id: "app")
-        def initialize(provider:, client_id:, client_secret: nil, issuer: nil, authorization_endpoint: nil,
-                       token_endpoint: nil, userinfo_endpoint: nil, require_iss: false, uses_pkce: false,
-                       authorization_params: {}, scopes: nil, scope_separator: " ",
+        def initialize(provider:, client_id:, client_secret: nil, token_endpoint_auth_method: nil, issuer: nil,
+                       authorization_endpoint: nil, token_endpoint: nil, userinfo_endpoint: nil, require_iss: false,
+                       uses_pkce: false, authorization_params: {}, scopes: nil, scope_separator: " ",
                        max_transient_age_ms: DEFAULT_MAX_TRANSIENT_AGE_MS,
                        apple_client_secret: nil, apple_expires_in: AppleClientSecret::DEFAULT_TTL,
                        team_id: nil, key_id: nil, private_key: nil, azp: "conditional", profile_mapper: nil,
@@ -120,6 +128,14 @@ module Udibo
           raise ExternalError, "configuration" unless %w[conditional ignore].include?(@azp)
           raise ExternalError, "configuration" unless @authorization.all? { |k, v| text?(k) && v.is_a?(String) }
           raise ExternalError, "configuration" if @secret && (!@secret.is_a?(Secret) || @secret.expose.empty?)
+
+          default_method = AUTH_METHODS[provider]
+          if token_endpoint_auth_method &&
+             !(default_method && @secret && AUTH_METHODS.value?(token_endpoint_auth_method))
+            raise ExternalError, "configuration"
+          end
+
+          @basic = provider == "google" || (token_endpoint_auth_method || default_method) == "client_secret_basic"
 
           adapter = @adapter
           if adapter
@@ -409,7 +425,7 @@ module Udibo
         def exchange(config, record, code)
           form = { "grant_type" => "authorization_code", "code" => code, "redirect_uri" => record.fetch("redirectUri") }
           form["code_verifier"] = record.fetch("codeVerifier") if @pkce
-          if %w[oidc google].include?(@provider) && @secret
+          if @basic && @secret
             authorization = Basic.encode(@client, @secret)
           else
             form["client_id"] = @client

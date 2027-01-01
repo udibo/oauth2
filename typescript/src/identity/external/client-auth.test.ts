@@ -168,6 +168,33 @@ describe("a provider that echoes the client secret in its refusal", () => {
   );
 });
 
+describe("a provider error that quotes the client secret past the length cap", () => {
+  const padding = "x".repeat(300);
+  it.each([
+    ["cut short", { error_description: `${"x".repeat(185)}${clientSecret}` }],
+    ["in error_uri", { error_uri: `https://idp.test/e?s=${clientSecret}` }],
+    ["beyond the cap", { error_description: `${padding}${clientSecret}` }],
+  ])("keeps it out of the error and its cause when %s", async (_, answer) => {
+    const { signIn } = harness("oidc", undefined, () =>
+      Response.json({ error: "invalid_client", ...answer }, { status: 401 }),
+    );
+
+    const error = await rejection(signIn, ExternalAuthError);
+
+    expect(inspect(error, { depth: null })).not.toContain(
+      clientSecret.slice(0, 8),
+    );
+  });
+
+  it("keeps the cause when it quotes no credential", async () => {
+    const { signIn } = harness("oidc", undefined, () =>
+      Response.json({ error: "invalid_client" }, { status: 401 }),
+    );
+
+    expect((await rejection(signIn, ExternalAuthError)).cause).toBeDefined();
+  });
+});
+
 describe("tokenEndpointAuthMethod", () => {
   it.each(["oauth2", "oidc"] as const)(
     "refuses a method the %s connector cannot send",

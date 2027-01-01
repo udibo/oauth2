@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pickle
+import time
+import traceback
 from collections.abc import Callable, Mapping
 
 import pytest
@@ -23,6 +25,7 @@ from udibo.oauth2.identity.external import (
     oauth2_provider,
     oidc_provider,
 )
+from udibo.oauth2.identity.external._shared import SentCredentials
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport
 
@@ -202,3 +205,107 @@ def test_oidc_refuses_an_unknown_azp_policy() -> None:
     with pytest.raises(ExternalAuthError) as caught:
         oidc_provider(issuer="https://sso.example", client_id="c", azp="sometimes")  # type: ignore[arg-type]
     assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
+
+
+def test_refuses_an_unknown_token_endpoint_auth_method() -> None:
+    with pytest.raises(ExternalAuthError) as oidc:
+        oidc_provider(
+            issuer="https://sso.example",
+            client_id="c",
+            client_secret="s",
+            token_endpoint_auth_method="none",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ExternalAuthError) as plain:
+        oauth2_provider(
+            id="acme",
+            display_name="Acme",
+            authorization_endpoint="https://acme.example/authorize",
+            token_endpoint="https://acme.example/token",
+            client_id="c",
+            client_secret="s",
+            token_endpoint_auth_method="none",  # type: ignore[arg-type]
+            map_profile=by_id,
+            default_scopes=(),
+        )
+    with pytest.raises(ExternalAuthError, match="needs a client_secret") as public:
+        oidc_provider(
+            issuer="https://sso.example",
+            client_id="c",
+            token_endpoint_auth_method="client_secret_post",
+        )
+    assert oidc.value.code is plain.value.code is ExternalAuthErrorCode.CONFIGURATION
+    assert public.value.code is ExternalAuthErrorCode.CONFIGURATION
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"error_description": "no client has acme-secret"},
+        {"error_description": "no client has acme%2dsecret, sent Basic YzphY21lLXNlY3JldA=="},
+        {"error_description": "x" * 189 + " acme-secret"},
+        {"error_description": "x" * 300 + " acme-secret"},
+        {"error_uri": "https://sso.example/e?s=acme-secret"},
+    ],
+)
+async def test_oidc_keeps_an_echoed_secret_out_of_the_whole_exception_chain(
+    answer: dict[str, str],
+) -> None:
+    def refuse(_request: Request) -> Response:
+        return json_response({"error": "invalid_client", **answer}, 401)
+
+    transport = RouteTransport(
+        {**discovery_routes("https://sso.example"), "https://sso.example/token": refuse}
+    )
+    provider = oidc_provider(
+        issuer="https://sso.example",
+        client_id="c",
+        client_secret="acme-secret",
+        transport=transport,
+    )
+    with pytest.raises(ExternalAuthError) as caught:
+        await provider.fetch_profile(CALLBACK)
+    assert "acme-sec" not in "".join(traceback.format_exception(caught.value))
+    cause = caught.value.__cause__ or caught.value.__context__
+    assert cause is None or "acme-sec" not in repr(getattr(cause, "error_uri", None))
+
+
+async def test_oauth2_keeps_an_echoed_basic_header_out_of_the_error() -> None:
+    def refuse(request: Request) -> Response:
+        sent = request.header("authorization")
+        return json_response({"error": "invalid_client", "error_description": f"got {sent}"}, 401)
+
+    provider = oauth2_provider(
+        id="acme",
+        display_name="Acme",
+        client_id="c",
+        client_secret="acme-secret",
+        authorization_endpoint="https://acme.example/authorize",
+        token_endpoint="https://acme.example/token",
+        token_endpoint_auth_method="client_secret_basic",
+        map_profile=by_id,
+        default_scopes=(),
+        transport=RouteTransport({"https://acme.example/token": refuse}),
+    )
+    with pytest.raises(ExternalAuthError, match=r"got Basic \[REDACTED\]"):
+        await provider.fetch_profile(CALLBACK)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "abc~def+ghij/kl",
+        "abc%7Edef%2Bghij%2Fkl",
+        "abc~def%2Bghij%2Fkl",
+        "abc~def%2bghij%2fkl",
+        "abc~def+ghij\\/kl",
+    ],
+)
+def test_redacts_a_credential_however_the_provider_writes_it(written: str) -> None:
+    assert SentCredentials("abc~def+ghij/kl").redact(f"sent {written}.") == "sent [REDACTED]."
+
+
+def test_redacts_quickly_when_the_callback_code_is_very_long() -> None:
+    sent = SentCredentials("/" * 100_000)
+    started = time.perf_counter()
+    sent.redact("x" * 200)
+    assert time.perf_counter() - started < 1

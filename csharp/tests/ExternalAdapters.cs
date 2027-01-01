@@ -45,6 +45,31 @@ public sealed class ExternalAdapters
     }
 
     [Fact]
+    public void SecretMethodsNeedASecretAndAMethodThatSendsIt()
+    {
+        static void Refused(Func<object> create) => Assert.Equal(ExternalAuthErrorCode.Configuration, Assert.Throws<ExternalAuthException>(create).Code);
+        var open = new OidcProviderOptions { Issuer = "https://idp.example", ClientId = "app" };
+        var plain = new OAuth2ProviderOptions
+        {
+            Id = "example",
+            DisplayName = "Example",
+            ClientId = "app",
+            ClientSecret = new("test"),
+            AuthorizationEndpoint = "https://idp.example/auth",
+            TokenEndpoint = "https://idp.example/token",
+            DefaultScopes = Scope.Parse("profile"),
+            MapProfile = (_, _) => throw new InvalidOperationException(),
+        };
+        _ = new OAuth2Provider(plain);
+        Refused(() => new OidcProvider(open with { AuthenticationMethod = ClientAuthenticationMethod.ClientSecretPost }));
+        foreach (var method in new[] { ClientAuthenticationMethod.None, ClientAuthenticationMethod.Parse("private_key_jwt"), default })
+        {
+            Refused(() => new OidcProvider(open with { ClientSecret = new("test"), AuthenticationMethod = method }));
+            Refused(() => new OAuth2Provider(plain with { AuthenticationMethod = method }));
+        }
+    }
+
+    [Fact]
     public async Task StoredTransientRequiresExplicitExportAsync()
     {
         var clock = new ManualClock(DateTimeOffset.UnixEpoch);

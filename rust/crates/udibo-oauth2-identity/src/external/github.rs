@@ -222,6 +222,7 @@ impl ExternalProvider for GithubProvider {
                 provider: "github",
                 display_name: "GitHub",
                 endpoint: GITHUB_TOKEN_URL,
+                authorization: None,
                 form,
                 required_field: "access_token",
                 http_error_hint: "Check that clientId/clientSecret match the GitHub OAuth App and \
