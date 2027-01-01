@@ -93,6 +93,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.14.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.14.1) (2027-01-01)
+
+### Bug fixes
+
+- keep access tokens out of failed profile errors (#1971) (ebe54860)
+
 ## [0.14.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.14.0) (2027-01-01)
 
 ### Features
