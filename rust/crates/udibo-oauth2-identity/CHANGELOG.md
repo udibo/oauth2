@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.15.0...udibo-oauth2-identity-v0.16.0) - 2027-01-01
+
+### Added
+
+- choose how sign-in connectors send the client secret in every port ([#1968](https://github.com/udibo/oauth2/pull/1968))
+
 ## [0.15.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.14.0...udibo-oauth2-identity-v0.15.0) - 2026-12-30
 
 ### Other
