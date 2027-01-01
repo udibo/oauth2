@@ -110,6 +110,7 @@ impl SentCredentials {
                 .char_indices()
                 .skip(MIN_REDACTED_CHARS)
                 .map(|(end, _)| end)
+                .take_while(|&end| end <= text.len())
                 .filter(|&end| text.ends_with(&credential[..end]))
                 .max()
         });

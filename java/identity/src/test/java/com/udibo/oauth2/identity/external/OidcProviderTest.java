@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.ClientAuthMethod;
@@ -350,6 +351,12 @@ class OidcProviderTest {
             "abc~def+ghij\\/kl")) {
       assertEquals("sent [REDACTED].", sent.redact("sent " + written + "."));
     }
+  }
+
+  @Test
+  void redactsQuicklyWhenTheCallbackCodeIsVeryLong() {
+    SentCredentials sent = new SentCredentials().with("/".repeat(100_000));
+    assertTimeoutPreemptively(Duration.ofSeconds(2), () -> sent.redact("x".repeat(200)));
   }
 
   @Test

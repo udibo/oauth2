@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+import time
 import traceback
 from collections.abc import Callable, Mapping
 
@@ -301,3 +302,10 @@ async def test_oauth2_keeps_an_echoed_basic_header_out_of_the_error() -> None:
 )
 def test_redacts_a_credential_however_the_provider_writes_it(written: str) -> None:
     assert SentCredentials("abc~def+ghij/kl").redact(f"sent {written}.") == "sent [REDACTED]."
+
+
+def test_redacts_quickly_when_the_callback_code_is_very_long() -> None:
+    sent = SentCredentials("/" * 100_000)
+    started = time.perf_counter()
+    sent.redact("x" * 200)
+    assert time.perf_counter() - started < 1

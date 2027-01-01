@@ -71,7 +71,9 @@ final class SentCredentials {
     }
     int cut = 0;
     for (String value : values) {
-      for (int length = value.length() - 1; length >= MIN_REDACTED_LENGTH; length--) {
+      for (int length = Math.min(value.length() - 1, redacted.length());
+          length >= MIN_REDACTED_LENGTH;
+          length--) {
         if (redacted.endsWith(value.substring(0, length))) {
           cut = Math.max(cut, length);
           break;

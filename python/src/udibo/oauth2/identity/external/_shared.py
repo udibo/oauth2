@@ -133,7 +133,7 @@ class SentCredentials:
             (
                 length
                 for value in self._values
-                for length in range(_MIN_REDACTED_LENGTH, len(value))
+                for length in range(_MIN_REDACTED_LENGTH, min(len(value), len(text) + 1))
                 if text.endswith(value[:length])
             ),
             default=0,
