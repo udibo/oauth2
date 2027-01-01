@@ -26,7 +26,7 @@ With Gradle:
 
 ```kotlin
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.13.2"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.14.0"))
   implementation("com.udibo:udibo-oauth2-servlet")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -40,7 +40,7 @@ With Maven:
     <dependency>
       <groupId>com.udibo</groupId>
       <artifactId>udibo-oauth2-bom</artifactId>
-      <version>0.13.2</version>
+      <version>0.14.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -183,7 +183,7 @@ plugins { java }
 repositories { mavenCentral() }
 dependencies {
     testImplementation(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
-    testImplementation(platform("com.udibo:udibo-oauth2-bom:0.13.2"))
+    testImplementation(platform("com.udibo:udibo-oauth2-bom:0.14.0"))
     testImplementation("com.udibo:udibo-oauth2-identity")
     testImplementation("com.udibo:udibo-oauth2-spring-boot-starter")
     testImplementation("com.udibo:udibo-oauth2-testing")
