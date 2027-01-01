@@ -1,3 +1,9 @@
+## [0.142.0](https://github.com/udibo/oauth2/compare/0.141.1...0.142.0) (2027-01-01)
+
+### Features
+
+* choose how sign-in connectors send the client secret in every port ([#1968](https://github.com/udibo/oauth2/issues/1968)) ([8f0f1f8](https://github.com/udibo/oauth2/commit/8f0f1f82b73b11264aa3898026cb91be64bc2383)), closes [#1956](https://github.com/udibo/oauth2/issues/1956) [#1955](https://github.com/udibo/oauth2/issues/1955)
+
 ## [0.141.1](https://github.com/udibo/oauth2/compare/0.141.0...0.141.1) (2026-12-31)
 
 ### Bug Fixes
