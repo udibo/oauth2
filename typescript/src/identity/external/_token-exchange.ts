@@ -162,8 +162,8 @@ export async function runTokenExchange(
   if (readError) {
     throw fail(
       `the ${displayName} token endpoint response could not be read ` +
-        `(${describeError(readError)}).`,
-      { cause: readError },
+        `(${describeWithout(readError, sent)}).`,
+      causeWithout(readError, sent),
     );
   }
   if (body.oversized) {

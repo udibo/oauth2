@@ -90,6 +90,7 @@ def _spellings(credential: str) -> tuple[str, ...]:
     """Return the ways a provider may write back a credential it received."""
     form = form_url_encode(credential)
     percent = quote(credential, safe="!'()*~")
+    python_repr = credential.replace("\\", "\\\\")
     return (
         credential,
         form,
@@ -99,6 +100,8 @@ def _spellings(credential: str) -> tuple[str, ...]:
             for encoded in (form, percent)
         ),
         credential.replace("/", "\\/"),
+        python_repr,
+        python_repr.replace("'", "\\'"),
     )
 
 

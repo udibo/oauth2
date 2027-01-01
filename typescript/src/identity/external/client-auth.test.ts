@@ -348,6 +348,28 @@ it.each(["fetchProfile", "revokeTokens"] as const)(
   },
 );
 
+it("drops the cause of an unfinished token answer that holds the secret", async () => {
+  const { signIn } = harness(
+    "oauth2",
+    undefined,
+    () =>
+      new Response(
+        new ReadableStream({
+          pull: (controller) => {
+            controller.error(
+              Object.assign(new TypeError("terminated"), {
+                data: `garbage ${clientSecret}`,
+              }),
+            );
+          },
+        }),
+      ),
+  );
+  const error = await rejection(signIn, ExternalAuthError);
+  expect(error.message).toContain("could not be read");
+  expect(error.cause).toBeUndefined();
+});
+
 it("keeps an echoed Authorization header out of a failed GitHub revocation", async () => {
   const provider = githubProvider({
     clientId,

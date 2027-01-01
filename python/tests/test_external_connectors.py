@@ -320,6 +320,14 @@ async def test_oauth2_keeps_an_echoed_credential_out_of_a_failed_profile_request
         await provider.fetch_profile(CALLBACK)
 
 
+class GarbledError(Exception):
+    """An error that shows less than it holds, as aiohttp's ``ClientResponseError`` does."""
+
+    def __str__(self) -> str:
+        """Show the reason alone."""
+        return "garbled"
+
+
 @pytest.mark.parametrize("failing", ["token", "me"])
 @pytest.mark.parametrize("shown", ["in the message", "in the arguments"])
 async def test_oauth2_drops_a_transport_error_that_holds_a_credential(
@@ -328,7 +336,7 @@ async def test_oauth2_drops_a_transport_error_that_holds_a_credential(
     def garbled(request: Request) -> Response:
         held = request.header("authorization") or request.body
         text = f"bad status line {held!r}" if shown == "in the message" else "bad status line"
-        raise TransportError(text) from ValueError("garbled", {"request": held})
+        raise TransportError(text) from GarbledError("garbled", {"request": held})
 
     def answer(_request: Request) -> Response:
         return json_response({"access_token": "acme-access-token"}, 200)
@@ -396,6 +404,16 @@ async def test_oauth2_keeps_the_body_of_an_unreadable_profile_out_of_the_excepti
 )
 def test_redacts_a_credential_however_the_provider_writes_it(written: str) -> None:
     assert SentCredentials("abc~def+ghij/kl").redact(f"sent {written}.") == "sent [REDACTED]."
+
+
+@pytest.mark.parametrize("credential", ["at\\live\\0123", "at'live\\0123", "at'live\\0123\"45"])
+def test_redacts_a_credential_inside_a_python_repr(credential: str) -> None:
+    shown = repr({"authorization": f"Bearer {credential}"})
+    redacted = SentCredentials(credential).redact(shown)
+    assert redacted.strip("{}") in (
+        "'authorization': 'Bearer [REDACTED]'",
+        "'authorization': \"Bearer [REDACTED]\"",
+    )
 
 
 def test_redacts_quickly_when_the_callback_code_is_very_long() -> None:
