@@ -18,10 +18,11 @@ import {
 } from "../../client/_http.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import {
+  causeWithout,
   describeError,
+  describeWithout,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
-  quotesSent,
   redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
@@ -88,6 +89,11 @@ export async function runTokenExchange(
   const fail = (message: string, options?: ErrorOptions) =>
     new ExternalAuthError(provider, "provider_error", message, options);
 
+  const sent = [
+    ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
+    ...headerCredentials(input.authorization),
+  ];
+
   let res: Response;
   try {
     res = await input.fetch(input.endpoint, {
@@ -108,8 +114,8 @@ export async function runTokenExchange(
   } catch (error) {
     throw fail(
       `could not reach the ${displayName} token endpoint ` +
-        `(${describeError(error)}). Try again.`,
-      { cause: error },
+        `(${describeWithout(error, sent)}). Try again.`,
+      causeWithout(error, sent),
     );
   }
 
@@ -123,10 +129,6 @@ export async function runTokenExchange(
     );
   }
 
-  const sent = [
-    ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
-    ...headerCredentials(input.authorization),
-  ];
   const withoutCredentials = (text: string) => redactSent(text, sent);
 
   let body: BoundedBody = { text: "", oversized: false };
@@ -160,8 +162,8 @@ export async function runTokenExchange(
   if (readError) {
     throw fail(
       `the ${displayName} token endpoint response could not be read ` +
-        `(${describeError(readError)}).`,
-      { cause: readError },
+        `(${describeWithout(readError, sent)}).`,
+      causeWithout(readError, sent),
     );
   }
   if (body.oversized) {
@@ -180,7 +182,7 @@ export async function runTokenExchange(
       `the ${displayName} token endpoint returned ` +
         `${withoutCredentials(describeMediaType(res))} that was not valid JSON ` +
         `(${describeError(error, withoutCredentials)}).`,
-      quotesSent(error, sent) ? undefined : { cause: error },
+      causeWithout(error, sent),
     );
   }
   if (!isJsonObject(parsed)) {

@@ -129,6 +129,12 @@ final class TokenExchange {
               + ").",
           e);
     }
+    SentCredentials sent = new SentCredentials().withBasic(authorization);
+    for (Map.Entry<String, String> field : form) {
+      if (CREDENTIAL_PARAMS.contains(field.getKey())) {
+        sent.with(field.getValue());
+      }
+    }
     HttpResponse response;
     try {
       response = transport.send(request, limits());
@@ -151,15 +157,9 @@ final class TokenExchange {
           "could not reach the "
               + displayName
               + " token endpoint ("
-              + describe(e)
+              + sanitizeProviderText(sent.redact(describe(e)))
               + "). Try again.",
-          e);
-    }
-    SentCredentials sent = new SentCredentials().withBasic(authorization);
-    for (Map.Entry<String, String> field : form) {
-      if (CREDENTIAL_PARAMS.contains(field.getKey())) {
-        sent.with(field.getValue());
-      }
+          sent.quotedIn(e) ? null : e);
     }
     int status = response.status();
     if (status >= 300 && status <= 399) {

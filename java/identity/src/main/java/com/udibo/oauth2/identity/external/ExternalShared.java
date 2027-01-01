@@ -268,12 +268,10 @@ final class ExternalShared {
     return transport.send(builder.build(), limits());
   }
 
-  /** {@code : <body>} for an error message, bounded, or empty for a blank body. */
-  static String errorBodySuffix(byte[] body) {
-    return errorBodySuffix(body, SentCredentials.NONE);
-  }
-
-  /** {@link #errorBodySuffix(byte[])} with the credentials the request carried replaced. */
+  /**
+   * {@code : <body>} for an error message, bounded, with the credentials the request carried
+   * replaced, or empty for a blank body.
+   */
   static String errorBodySuffix(byte[] body, SentCredentials sent) {
     String snippet = sanitizeProviderText(sent.redact(new String(body, StandardCharsets.UTF_8)));
     return snippet.isEmpty() ? "" : ": " + snippet;
@@ -295,10 +293,12 @@ final class ExternalShared {
 
   /**
    * A failure reading {@code source}, as {@code provider_error}. An interruption is rethrown as it
-   * is.
+   * is. {@code sent} holds the credentials the request carried, kept out of the error and its
+   * cause.
    */
   static ExternalAuthException readFailed(
-      String provider, String source, Exception error, int maxBytes) throws InterruptedException {
+      String provider, String source, Exception error, int maxBytes, SentCredentials sent)
+      throws InterruptedException {
     if (error instanceof InterruptedException interrupted) {
       throw interrupted;
     }
@@ -309,9 +309,12 @@ final class ExternalShared {
                 + " response exceeded "
                 + maxBytes
                 + " bytes — refusing to parse a response this large."
-            : "could not reach " + source + " (" + describe(error) + "). Try again.";
+            : "could not reach " + source + " (" + sent.redact(describe(error)) + "). Try again.";
     return new ExternalAuthException(
-        provider, ExternalAuthErrorCode.PROVIDER_ERROR, message, error);
+        provider,
+        ExternalAuthErrorCode.PROVIDER_ERROR,
+        message,
+        sent.quotedIn(error) ? null : error);
   }
 
   /** A string member, or {@code null}. */

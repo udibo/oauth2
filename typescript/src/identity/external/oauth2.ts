@@ -282,6 +282,7 @@ export function oauth2Provider(
     accessToken: Secret,
   ): Promise<Record<string, unknown>> {
     const source = `the ${options.displayName} profile endpoint`;
+    const sent = [accessToken.expose(), clientSecret.expose()];
     const res = await fetchWithBearer(
       fetchImpl,
       {
@@ -293,7 +294,7 @@ export function oauth2Provider(
       source,
     );
     if (!res.ok) {
-      const detail = await readErrorBody(res);
+      const detail = await readErrorBody(res, sent);
       throw new ExternalAuthError(
         id,
         "provider_error",
@@ -302,7 +303,10 @@ export function oauth2Provider(
           `identity scope is requested.`,
       );
     }
-    return (await readProviderJson(res, id, source)) as Record<string, unknown>;
+    return (await readProviderJson(res, id, source, sent)) as Record<
+      string,
+      unknown
+    >;
   }
 
   async function connect(input: ExternalProfileInput): Promise<{

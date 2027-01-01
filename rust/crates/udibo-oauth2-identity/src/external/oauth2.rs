@@ -13,8 +13,8 @@ use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::HttpClient;
 
 use super::shared::{
-    assert_authorization_response_issuer, describe, error_body_suffix, get, is_provider_url,
-    read_failed, with_query_params,
+    SentCredentials, assert_authorization_response_issuer, describe, error_body_suffix, get,
+    is_provider_url, read_failed, with_query_params,
 };
 use super::token_exchange::{TokenExchange, run_token_exchange};
 use super::{
@@ -336,11 +336,14 @@ impl OAuth2Provider {
         .await
         .map_err(|error| read_failed(&self.id, &source, error))?;
         if !response.status().is_success() {
+            let mut sent = SentCredentials::default();
+            sent.add(access_token.expose_secret());
+            sent.add(self.client_secret.expose_secret());
             return Err(fail(format!(
                 "profile endpoint responded with HTTP {}{}. The access token was issued but \
                  lacks profile access — ensure the identity scope is requested.",
                 response.status().as_u16(),
-                error_body_suffix(response.body())
+                error_body_suffix(response.body(), &sent)
             )));
         }
         match serde_json::from_slice::<Value>(response.body()) {

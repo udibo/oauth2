@@ -116,7 +116,7 @@ final class ProviderKeySet {
     try {
       response = transport.send(request, new HttpLimits(JWKS_REQUEST_TIMEOUT, MAX_JWKS_BYTES));
     } catch (Exception e) {
-      throw ExternalShared.readFailed(provider, source, e, MAX_JWKS_BYTES);
+      throw ExternalShared.readFailed(provider, source, e, MAX_JWKS_BYTES, SentCredentials.NONE);
     }
     if (!isSuccess(response.status())) {
       throw rejected(source + " responded with HTTP " + response.status() + ".");

@@ -322,6 +322,7 @@ public final class OAuth2Provider implements ExternalProvider {
   private Map<String, @Nullable Object> fetchUserInfo(String url, OAuth2TokenResult tokens)
       throws ExternalAuthException, InterruptedException {
     String source = "the " + displayName + " profile endpoint";
+    SentCredentials sent = new SentCredentials().with(tokens.accessToken()).with(clientSecret);
     HttpResponse response;
     try {
       response =
@@ -334,7 +335,7 @@ public final class OAuth2Provider implements ExternalProvider {
                   "accept",
                   "application/json"));
     } catch (Exception e) {
-      throw readFailed(id, source, e, MAX_PROVIDER_RESPONSE_BYTES);
+      throw readFailed(id, source, e, MAX_PROVIDER_RESPONSE_BYTES, sent);
     }
     if (!isSuccess(response.status())) {
       throw new ExternalAuthException(
@@ -342,7 +343,7 @@ public final class OAuth2Provider implements ExternalProvider {
           ExternalAuthErrorCode.PROVIDER_ERROR,
           "profile endpoint responded with HTTP "
               + response.status()
-              + errorBodySuffix(response.body())
+              + errorBodySuffix(response.body(), sent)
               + ". The access token was issued but lacks profile access — ensure the identity"
               + " scope is requested.");
     }
