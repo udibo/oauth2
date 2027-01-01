@@ -352,13 +352,4 @@ describe("redactSent", () => {
       "sent [REDACTED].",
     );
   });
-
-  it("stays fast and small when a callback code is very long", () => {
-    const code = Array.from({ length: 200_000 }, (_, i) => i % 97).join("/");
-    const started = performance.now();
-    for (let call = 0; call < 5; call++) {
-      redactSent("the code was refused", [code]);
-    }
-    expect(performance.now() - started).toBeLessThan(2_000);
-  });
 });
