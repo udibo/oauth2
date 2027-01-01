@@ -21,6 +21,7 @@ import {
   describeError,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
+  quotesSent,
   redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
@@ -122,11 +123,11 @@ export async function runTokenExchange(
     );
   }
 
-  const withoutCredentials = (text: string) =>
-    redactSent(text, [
-      ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
-      ...headerCredentials(input.authorization),
-    ]);
+  const sent = [
+    ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
+    ...headerCredentials(input.authorization),
+  ];
+  const withoutCredentials = (text: string) => redactSent(text, sent);
 
   let body: BoundedBody = { text: "", oversized: false };
   let readError: unknown;
@@ -178,8 +179,8 @@ export async function runTokenExchange(
     throw fail(
       `the ${displayName} token endpoint returned ` +
         `${describeMediaType(res)} that was not valid JSON ` +
-        `(${describeError(error)}).`,
-      { cause: error },
+        `(${describeError(error, withoutCredentials)}).`,
+      quotesSent(error, sent) ? undefined : { cause: error },
     );
   }
   if (!isJsonObject(parsed)) {

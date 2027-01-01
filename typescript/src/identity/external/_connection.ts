@@ -59,8 +59,7 @@ export function readExternalTokens(
     )
   ) {
     throw fail(
-      `the token response's token_type is ` +
-        `"${sanitizeProviderText(String(raw.token_type))}", and only bearer ` +
+      `the token response's token_type is not "Bearer", and only bearer ` +
         `tokens can be used without a key this connector does not hold.`,
     );
   }

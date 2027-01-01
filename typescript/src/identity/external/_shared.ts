@@ -403,25 +403,35 @@ const MIN_REDACTED_LENGTH = 8;
 
 /**
  * Replaces each credential we sent in text a provider answered with, plain or
- * encoded, so an error message never carries one back. A credential the
- * length cap cut short at the end of the text is replaced too.
+ * encoded, so an error message never carries one back. A piece of one is
+ * replaced too: a length cap or a JSON parser's excerpt can cut it anywhere.
  */
 export function redactSent(
   text: string,
   credentials: Iterable<string | undefined>,
 ): string {
-  let redacted = text;
-  let cut = 0;
+  const pieces = new Set<string>();
   for (const credential of credentials) {
-    if (credential === undefined || credential.length < MIN_REDACTED_LENGTH) {
-      continue;
-    }
+    if (credential === undefined) continue;
     for (const spelling of spellings(credential)) {
-      redacted = redacted.replaceAll(spelling, REDACTED);
-      cut = Math.max(cut, cutLength(redacted, spelling));
+      for (let end = MIN_REDACTED_LENGTH; end <= spelling.length; end++) {
+        pieces.add(spelling.slice(end - MIN_REDACTED_LENGTH, end));
+      }
     }
   }
-  return cut === 0 ? redacted : redacted.slice(0, -cut) + REDACTED;
+  let redacted = "";
+  let kept = 0;
+  for (let start = 0; start + MIN_REDACTED_LENGTH <= text.length; start++) {
+    if (!pieces.has(text.slice(start, start + MIN_REDACTED_LENGTH))) continue;
+    let end = start + MIN_REDACTED_LENGTH;
+    while (pieces.has(text.slice(end + 1 - MIN_REDACTED_LENGTH, end + 1))) {
+      end++;
+    }
+    redacted += text.slice(kept, start) + REDACTED;
+    kept = end;
+    start = end - 1;
+  }
+  return redacted + text.slice(kept);
 }
 
 /**
@@ -450,6 +460,7 @@ const REDACTED = "[REDACTED]";
 
 /** The ways a provider may write back a credential it received. */
 function spellings(credential: string): string[] {
+  if (credential.length < MIN_REDACTED_LENGTH) return [];
   const form = new URLSearchParams({ v: credential })
     .toString()
     .slice("v=".length);
@@ -466,16 +477,4 @@ function spellings(credential: string): string[] {
 
 function lowerCaseEscapes(encoded: string): string {
   return encoded.replaceAll(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase());
-}
-
-/** How much of the end of `text` is the start of `spelling`; 0 when too short to tell. */
-function cutLength(text: string, spelling: string): number {
-  for (
-    let length = Math.min(text.length, spelling.length - 1);
-    length >= MIN_REDACTED_LENGTH;
-    length--
-  ) {
-    if (text.endsWith(spelling.slice(0, length))) return length;
-  }
-  return 0;
 }
