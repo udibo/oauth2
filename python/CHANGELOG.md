@@ -93,6 +93,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.14.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.14.0) (2027-01-01)
+
+### Features
+
+- choose how sign-in connectors send the client secret in every port (#1968) (8f0f1f82)
+
 ## [0.13.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.13.1) (2026-12-31)
 
 ### Bug fixes
