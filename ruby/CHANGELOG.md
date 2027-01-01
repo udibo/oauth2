@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0
+
+- feat: choose how sign-in connectors send the client secret in every port (#1968)
+
 ## 0.12.1
 
 - fix(java,ruby,python): serve cached signing keys while one request refreshes them (#1952)
