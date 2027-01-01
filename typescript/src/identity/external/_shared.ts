@@ -410,21 +410,24 @@ export function redactSent(
   text: string,
   credentials: Iterable<string | undefined>,
 ): string {
-  const pieces = new Set<string>();
+  const inText = new Set(pieces(text));
+  if (inText.size === 0) return text;
+  const sent = new Set<string>();
   for (const credential of credentials) {
     if (credential === undefined) continue;
     for (const spelling of spellings(credential)) {
-      for (let end = MIN_REDACTED_LENGTH; end <= spelling.length; end++) {
-        pieces.add(spelling.slice(end - MIN_REDACTED_LENGTH, end));
+      for (const piece of pieces(spelling)) {
+        if (inText.has(piece)) sent.add(piece);
       }
     }
   }
+  if (sent.size === 0) return text;
   let redacted = "";
   let kept = 0;
   for (let start = 0; start + MIN_REDACTED_LENGTH <= text.length; start++) {
-    if (!pieces.has(text.slice(start, start + MIN_REDACTED_LENGTH))) continue;
+    if (!sent.has(text.slice(start, start + MIN_REDACTED_LENGTH))) continue;
     let end = start + MIN_REDACTED_LENGTH;
-    while (pieces.has(text.slice(end + 1 - MIN_REDACTED_LENGTH, end + 1))) {
+    while (sent.has(text.slice(end + 1 - MIN_REDACTED_LENGTH, end + 1))) {
       end++;
     }
     redacted += text.slice(kept, start) + REDACTED;
@@ -458,21 +461,26 @@ export function quotesSent(
 
 const REDACTED = "[REDACTED]";
 
+function* pieces(text: string): Generator<string> {
+  for (let end = MIN_REDACTED_LENGTH; end <= text.length; end++) {
+    yield text.slice(end - MIN_REDACTED_LENGTH, end);
+  }
+}
+
 /** The ways a provider may write back a credential it received. */
-function spellings(credential: string): string[] {
-  if (credential.length < MIN_REDACTED_LENGTH) return [];
+function spellings(credential: string): Set<string> {
   const form = new URLSearchParams({ v: credential })
     .toString()
     .slice("v=".length);
   const percent = encodeURIComponent(credential);
-  return [
+  return new Set([
     credential,
     form,
     percent,
     lowerCaseEscapes(form),
     lowerCaseEscapes(percent),
     credential.replaceAll("/", String.raw`\/`),
-  ];
+  ]);
 }
 
 function lowerCaseEscapes(encoded: string): string {
