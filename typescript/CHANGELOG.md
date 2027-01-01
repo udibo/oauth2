@@ -1,3 +1,9 @@
+## [0.142.2](https://github.com/udibo/oauth2/compare/0.142.1...0.142.2) (2027-01-01)
+
+### Bug Fixes
+
+* **identity:** keep access tokens out of failed profile errors ([#1971](https://github.com/udibo/oauth2/issues/1971)) ([ebe5486](https://github.com/udibo/oauth2/commit/ebe54860f230a5b0698eb155332b594ebd33e12f)), closes [#1970](https://github.com/udibo/oauth2/issues/1970)
+
 ## [0.142.1](https://github.com/udibo/oauth2/compare/0.142.0...0.142.1) (2027-01-01)
 
 ### Bug Fixes
