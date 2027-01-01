@@ -403,25 +403,79 @@ const MIN_REDACTED_LENGTH = 8;
 
 /**
  * Replaces each credential we sent in text a provider answered with, plain or
- * form-encoded, so an error message never carries one back.
+ * encoded, so an error message never carries one back. A credential the
+ * length cap cut short at the end of the text is replaced too.
  */
 export function redactSent(
   text: string,
   credentials: Iterable<string | undefined>,
 ): string {
   let redacted = text;
+  let cut = 0;
   for (const credential of credentials) {
     if (credential === undefined || credential.length < MIN_REDACTED_LENGTH) {
       continue;
     }
-    redacted = redacted
-      .replaceAll(credential, "[REDACTED]")
-      .replaceAll(formEncoded(credential), "[REDACTED]")
-      .replaceAll(encodeURIComponent(credential), "[REDACTED]");
+    for (const spelling of spellings(credential)) {
+      redacted = redacted.replaceAll(spelling, REDACTED);
+      cut = Math.max(cut, cutLength(redacted, spelling));
+    }
   }
-  return redacted;
+  return cut === 0 ? redacted : redacted.slice(0, -cut) + REDACTED;
 }
 
-function formEncoded(value: string): string {
-  return new URLSearchParams({ v: value }).toString().slice("v=".length);
+/**
+ * Whether an error, or any error that caused it, quotes a credential we sent,
+ * which makes it unfit to attach as a cause.
+ */
+export function quotesSent(
+  error: unknown,
+  credentials: readonly (string | undefined)[],
+): boolean {
+  const quoted = (text: unknown) =>
+    typeof text === "string" && redactSent(text, credentials) !== text;
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (quoted(current.message)) return true;
+    if (
+      isOAuth2Error(current) &&
+      Object.values(current.extensions).some(quoted)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const REDACTED = "[REDACTED]";
+
+/** The ways a provider may write back a credential it received. */
+function spellings(credential: string): string[] {
+  const form = new URLSearchParams({ v: credential })
+    .toString()
+    .slice("v=".length);
+  const percent = encodeURIComponent(credential);
+  return [
+    credential,
+    form,
+    percent,
+    lowerCaseEscapes(form),
+    lowerCaseEscapes(percent),
+    credential.replaceAll("/", String.raw`\/`),
+  ];
+}
+
+function lowerCaseEscapes(encoded: string): string {
+  return encoded.replaceAll(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase());
+}
+
+/** How much of the end of `text` is the start of `spelling`; 0 when too short to tell. */
+function cutLength(text: string, spelling: string): number {
+  for (
+    let length = Math.min(text.length, spelling.length - 1);
+    length >= MIN_REDACTED_LENGTH;
+    length--
+  ) {
+    if (text.endsWith(spelling.slice(0, length))) return length;
+  }
+  return 0;
 }

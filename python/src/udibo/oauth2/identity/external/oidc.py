@@ -342,17 +342,18 @@ class _OidcProvider(ClosingConnector):
                 auth_request_storage=storage,
             )
         except Exception as error:
-            described = describe_error(error, self._sent_credentials(callback))
+            sent = self._sent_credentials(callback)
             failure = ExternalAuthError(
                 self.id,
                 ExternalAuthErrorCode.PROVIDER_ERROR,
-                f"token exchange failed ({described}). {_token_exchange_hint(error)}",
+                f"token exchange failed ({describe_error(error, sent)}). "
+                f"{_token_exchange_hint(error)}",
             )
-            if described == describe_error(error):
+            if not sent.quoted_in(error):
                 raise failure from error
         else:
             return dict(result.raw)
-        # Raised outside the handler: the caught error quotes the provider's answer as it came.
+        # Raised outside the handler, which would chain the error that quotes a credential.
         raise failure
 
     def _sent_credentials(self, callback: ExternalProfileInput) -> SentCredentials:

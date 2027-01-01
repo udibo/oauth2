@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from types import TracebackType
 from typing import Final, Self, cast
+from urllib.parse import quote
 
 from ada_url import URLSearchParams
 
@@ -82,6 +83,24 @@ def id_token_clock_tolerance(provider: str, tolerance: timedelta) -> float:
 _MIN_REDACTED_LENGTH: Final = 8
 """Shorter values are left alone: replacing them would garble the message."""
 
+_REDACTED: Final = "[REDACTED]"
+
+
+def _spellings(credential: str) -> tuple[str, ...]:
+    """Return the ways a provider may write back a credential it received."""
+    form = form_url_encode(credential)
+    percent = quote(credential, safe="!'()*~")
+    return (
+        credential,
+        form,
+        percent,
+        *(
+            re.sub(r"%[0-9A-F]{2}", lambda escape: escape[0].lower(), encoded)
+            for encoded in (form, percent)
+        ),
+        credential.replace("/", "\\/"),
+    )
+
 
 class SentCredentials:
     """The credentials one request carried, kept out of errors that quote the provider's answer."""
@@ -97,20 +116,44 @@ class SentCredentials:
             *credentials,
         ]
         self._values = tuple(
-            form
+            spelling
             for value in values
             if value is not None and len(value) >= _MIN_REDACTED_LENGTH
-            for form in (value, form_url_encode(value), form_url_encode(value).replace("+", "%20"))
+            for spelling in _spellings(value)
         )
 
     def redact(self, text: str) -> str:
-        """Replace each credential in ``text``, plain or percent-encoded.
+        """Replace each credential in ``text``, plain or encoded.
 
-        Call it before :func:`sanitize_provider_text`, whose cut could split one.
+        One the length cap cut short at the end of ``text`` is replaced too.
         """
         for value in self._values:
-            text = text.replace(value, "[REDACTED]")
-        return text
+            text = text.replace(value, _REDACTED)
+        cut = max(
+            (
+                length
+                for value in self._values
+                for length in range(_MIN_REDACTED_LENGTH, len(value))
+                if text.endswith(value[:length])
+            ),
+            default=0,
+        )
+        return text[:-cut] + _REDACTED if cut else text
+
+    def quoted_in(self, error: BaseException) -> bool:
+        """Whether ``error``, or one that caused it, quotes a credential.
+
+        Such an error is unfit to chain.
+        """
+        current: BaseException | None = error
+        while current is not None:
+            texts = [str(current)]
+            if isinstance(current, OAuth2Error):
+                texts += [str(current.code), current.message, current.error_uri or ""]
+            if any(self.redact(text) != text for text in texts):
+                return True
+            current = current.__cause__ or current.__context__
+        return False
 
 
 NO_CREDENTIALS: Final = SentCredentials()

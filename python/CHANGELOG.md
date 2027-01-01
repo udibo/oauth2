@@ -8,6 +8,9 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 sign-in connector can send its client secret in an HTTP Basic header or in the
 token request body. The defaults stay as they were.
 
+A sign-in error no longer quotes the client secret when the provider repeats
+it in another encoding, past the length cap or in `error_uri`.
+
 Permission check failures now retain the upstream status, error identifier and numeric Retry-After delay without forwarding them to callers of the protected API.
 
 The porting guide corrects the installation extras and the keyword-only scope in BFF authentication.

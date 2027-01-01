@@ -506,3 +506,18 @@ fn callback_urls_also_allow_http_on_localhost_subdomains() {
         assert!(!is_callback_url(value), "{value}");
     }
 }
+
+#[test]
+fn redacts_a_credential_however_the_provider_writes_it() {
+    let mut sent = SentCredentials::default();
+    sent.add("abc~def+ghij/kl");
+    for written in [
+        "abc~def+ghij/kl",
+        "abc%7Edef%2Bghij%2Fkl",
+        "abc~def%2Bghij%2Fkl",
+        "abc~def%2bghij%2fkl",
+        "abc~def+ghij\\/kl",
+    ] {
+        assert_eq!(sent.redact(&format!("sent {written}.")), "sent [REDACTED].");
+    }
+}

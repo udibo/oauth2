@@ -67,8 +67,24 @@ impl SentCredentials {
             return;
         }
         let form: String = url::form_urlencoded::byte_serialize(credential.as_bytes()).collect();
-        let percent = form.replace('+', "%20");
-        self.0.extend([credential.to_owned(), form, percent]);
+        let percent = [
+            ("+", "%20"),
+            ("%7E", "~"),
+            ("%21", "!"),
+            ("%27", "'"),
+            ("%28", "("),
+            ("%29", ")"),
+        ]
+        .iter()
+        .fold(form.clone(), |text, (from, to)| text.replace(from, to));
+        self.0.extend([
+            credential.to_owned(),
+            lower_case_escapes(&form),
+            lower_case_escapes(&percent),
+            form,
+            percent,
+            credential.replace('/', "\\/"),
+        ]);
     }
 
     /// Adds the payload of a `Basic` header and the secret inside it.
@@ -83,13 +99,57 @@ impl SentCredentials {
         }
     }
 
-    /// `text` with each credential replaced, plain or percent-encoded. Call
-    /// it before [`sanitize_provider_text`], whose cut could split one.
+    /// `text` with each credential replaced, plain or encoded, and one the
+    /// length cap cut short at the end of it.
     pub(crate) fn redact(&self, text: &str) -> String {
-        self.0.iter().fold(text.to_owned(), |text, credential| {
-            text.replace(credential.as_str(), "[REDACTED]")
-        })
+        let mut text = self.0.iter().fold(text.to_owned(), |text, credential| {
+            text.replace(credential.as_str(), REDACTED)
+        });
+        let cut = self.0.iter().filter_map(|credential| {
+            credential
+                .char_indices()
+                .skip(MIN_REDACTED_CHARS)
+                .map(|(end, _)| end)
+                .filter(|&end| text.ends_with(&credential[..end]))
+                .max()
+        });
+        if let Some(cut) = cut.max() {
+            text.truncate(text.len() - cut);
+            text.push_str(REDACTED);
+        }
+        text
     }
+
+    /// Whether `error` quotes a credential, which makes it unfit to attach
+    /// as a source.
+    pub(crate) fn quoted_in(&self, error: &OAuth2Error) -> bool {
+        let code = error.code();
+        [Some(code.as_str()), error.description(), error.uri()]
+            .into_iter()
+            .flatten()
+            .any(|text| self.redact(text) != text)
+    }
+}
+
+const REDACTED: &str = "[REDACTED]";
+
+/// `%2F` as `%2f`, which some providers write.
+fn lower_case_escapes(encoded: &str) -> String {
+    let mut escape = 0;
+    encoded
+        .chars()
+        .map(|character| {
+            if character == '%' {
+                escape = 2;
+                return character;
+            }
+            if escape == 0 {
+                return character;
+            }
+            escape -= 1;
+            character.to_ascii_lowercase()
+        })
+        .collect()
 }
 
 /// An OAuth 2.0 error as `code: description`, bounded.

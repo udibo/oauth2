@@ -430,7 +430,8 @@ impl OidcProvider {
                     )
                     .with_source(error);
             }
-            let described = describe_oauth2_error_without(&error, &self.sent_credentials(input));
+            let sent = self.sent_credentials(input);
+            let described = describe_oauth2_error_without(&error, &sent);
             let failure = self.fail(
                 ExternalAuthErrorCode::ProviderError,
                 format!(
@@ -438,11 +439,10 @@ impl OidcProvider {
                     token_exchange_hint(&error)
                 ),
             );
-            if described == describe_oauth2_error(&error) {
-                failure.with_source(error)
-            } else {
-                // The source quotes the provider's answer as it came.
+            if sent.quoted_in(&error) {
                 failure
+            } else {
+                failure.with_source(error)
             }
         })
     }

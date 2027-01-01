@@ -437,7 +437,7 @@ scenarios:
       - upstream:
           "POST https://idp.test/token":
             status: 401
-            json: { error: invalid_client, error_description: "no client has harness+client/secret, sent Basic aGFybmVzcytjbGllbnQ6aGFybmVzcyUyQmNsaWVudCUyRnNlY3JldA==" }
+            json: { error: invalid_client, error_description: "no client has harness+client/secret or harness%2Bclient%2Fsecret, sent Basic aGFybmVzcytjbGllbnQ6aGFybmVzcyUyQmNsaWVudCUyRnNlY3JldA==" }
       - call: external.finish
         args: { params: *callback, transient: "${transient}" }
         expect: { error: { code: provider_error }, events: [], upstream: [*basic-token-request] }

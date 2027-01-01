@@ -28,6 +28,7 @@ import {
   assertIdTokenClaims,
   type AzpPolicy,
   describeError,
+  quotesSent,
   redactSent,
   idTokenClockTolerance,
   isProviderUrl,
@@ -285,20 +286,18 @@ export function oidcProvider(
       );
       return raw;
     } catch (error) {
-      const described = describeError(error, (text) =>
-        redactSent(text, [
-          clientSecret?.expose(),
-          ...headerCredentials(clientAuth().authorization),
-          input.code,
-          input.codeVerifier,
-        ]),
-      );
+      const sent = [
+        clientSecret?.expose(),
+        ...headerCredentials(clientAuth().authorization),
+        input.code,
+        input.codeVerifier,
+      ];
+      const described = describeError(error, (text) => redactSent(text, sent));
       throw new ExternalAuthError(
         id,
         "provider_error",
         `token exchange failed (${described}). ` + tokenExchangeHint(error),
-        // The cause quotes the provider's answer as it came.
-        described === describeError(error) ? { cause: error } : undefined,
+        quotesSent(error, sent) ? undefined : { cause: error },
       );
     }
   }

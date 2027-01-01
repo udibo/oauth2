@@ -137,6 +137,12 @@ public final class OidcProvider implements ExternalProvider {
     }
     ClientAuthMethod authMethod = builder.authMethod;
     if (authMethod != null) {
+      if (authMethod == ClientAuthMethod.NONE) {
+        throw new ExternalAuthException(
+            id,
+            ExternalAuthErrorCode.CONFIGURATION,
+            "tokenEndpointAuthMethod must be CLIENT_SECRET_BASIC or CLIENT_SECRET_POST.");
+      }
       client.tokenEndpointAuthMethod(authMethod);
     }
     DiscoveryCache cache = builder.discoveryCache;
@@ -403,14 +409,14 @@ public final class OidcProvider implements ExternalProvider {
               .withBasic(clientSecret == null ? null : BasicAuth.encode(clientId, clientSecret))
               .with(input.code())
               .with(verifier);
-      String described = describeUpstream(e, sent);
-      // The cause quotes the provider's answer as it came.
-      boolean quotesCredentials = !described.equals(describeUpstream(e, SentCredentials.NONE));
       throw new ExternalAuthException(
           id,
           ExternalAuthErrorCode.PROVIDER_ERROR,
-          "token exchange failed (" + described + "). " + tokenExchangeHint(e.code()),
-          quotesCredentials ? null : e);
+          "token exchange failed ("
+              + describeUpstream(e, sent)
+              + "). "
+              + tokenExchangeHint(e.code()),
+          sent.quotedIn(e) ? null : e);
     } catch (IllegalArgumentException e) {
       throw new ExternalAuthException(
           id,
@@ -621,8 +627,8 @@ public final class OidcProvider implements ExternalProvider {
      * ClientAuthMethod#CLIENT_SECRET_BASIC}; choose {@link ClientAuthMethod#CLIENT_SECRET_POST} for
      * a provider that refuses HTTP Basic. It needs a {@link #clientSecret}.
      *
-     * @param method the method; {@link #build} refuses {@link ClientAuthMethod#NONE} with a secret,
-     *     and the others without one
+     * @param method the method; {@link #build} refuses {@link ClientAuthMethod#NONE}, and the
+     *     others without a client secret
      * @return this builder
      */
     public Builder tokenEndpointAuthMethod(ClientAuthMethod method) {
