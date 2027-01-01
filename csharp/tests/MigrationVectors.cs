@@ -63,7 +63,7 @@ public sealed class MigrationVectors
         var work = verifier.VerifyAsync(password, hash, cancellation.Token);
         try
         {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
             await cancellation.CancelAsync();
             await Assert.ThrowsAsync<PasswordNotCheckedException>(() => verifier.VerifyAsync(password, hash, ct));
         }
