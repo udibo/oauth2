@@ -6,6 +6,7 @@
  * `/api/organizations`, and the account API under `/api/account` — and what it
  * answers the application itself: the `client_credentials` grant, and
  * `GET /api/resource-grants` under the application's own machine token.
+ * Set `supportsLookup` to test `POST /api/check/lookup` as well.
  *
  * It runs against `createFakeTenant` from `@udibo/oauth2/testing` and against the
  * real identity service in Udibo's own repository, so the fake an app tests
@@ -21,7 +22,7 @@
  *
  * declare function startSeededTenant(): Promise<TenantContractFixture>;
  *
- * runTenantContractTests({ setup: startSeededTenant });
+ * runTenantContractTests({ setup: startSeededTenant, supportsLookup: true });
  * ```
  *
  * @module
@@ -200,6 +201,12 @@ export interface TenantContractProfile {
 export interface TenantContractOptions {
   /** Overrides the top-level `describe` name. */
   describeName?: string;
+  /**
+   * Set for tenants that implement `POST /api/check/lookup`. Adds lookup
+   * grants, paging and refusal checks, including the machine-token refusal.
+   * Omit for tenants that only implement single and batch checks.
+   */
+  supportsLookup?: boolean;
   /** Builds the tenant once for the whole suite. */
   setup(): Promise<TenantContractFixture> | TenantContractFixture;
 }
@@ -220,6 +227,7 @@ interface Introspection {
  * safe as long as nothing else uses that namespace.
  */
 export function runTenantContractTests(options: TenantContractOptions): void {
+  const { supportsLookup } = options;
   describe(options.describeName ?? "Udibo Identity tenant contract", () => {
     let tenant: TenantContractFixture;
     let metadata: {
@@ -549,6 +557,173 @@ export function runTenantContractTests(options: TenantContractOptions): void {
         assert(answer.status === 400, `answered ${answer.status}`);
       });
     });
+
+    if (supportsLookup) {
+      describe("POST /api/check/lookup", () => {
+        const path = "/api/check/lookup";
+        const resource = { type: "contract_lookup_document" };
+        const permission = "contract:other";
+        const documents = [
+          "direct",
+          "overlap",
+          "\uE000",
+          "📄",
+          "someone-else",
+          "unjoined",
+          "different-permission",
+          "ungranted",
+        ];
+
+        beforeAll(async () => {
+          const user = { type: "user", id: people.member } as const;
+          const team = {
+            type: "organization",
+            id: organizations.home,
+          } as const;
+          const grant = (
+            id: string,
+            subject: { type: "user" | "organization"; id: string },
+            key = permission,
+          ) =>
+            tenant.grant({
+              resource: { ...resource, id },
+              subject,
+              permissions: [key],
+            });
+          await grant("📄", team);
+          await grant("overlap", user);
+          await grant("overlap", team);
+          await grant("\uE000", team);
+          await grant("direct", user);
+          await grant("someone-else", { type: "user", id: people.outsider });
+          await grant("unjoined", {
+            type: "organization",
+            id: organizations.unjoined,
+          });
+          await grant("different-permission", user, "contract:tenant");
+          await tenant.grant({
+            resource: { type: "contract_document", id: "another-type" },
+            subject: user,
+            permissions: [permission],
+          });
+        });
+
+        it.each([
+          {
+            name: "no resource access even with the permission in the active organization",
+            person: "solo",
+            permission,
+            tenantWide: false,
+            pages: [[]],
+          },
+          {
+            name: "overlapping direct and organization grants in UTF-8 order",
+            person: "member",
+            permission,
+            tenantWide: false,
+            pages: [
+              ["direct", "overlap"],
+              ["\uE000", "📄"],
+            ],
+          },
+          {
+            name: "tenant-wide access including documents without a grant",
+            person: "member",
+            permission: "contract:tenant",
+            tenantWide: true,
+            pages: [["different-permission"]],
+          },
+        ] as const)(
+          "agrees with /api/check for $name",
+          async ({ person, permission, tenantWide, pages }) => {
+            const subject = people[person];
+            const { access_token } = await tenant.signIn(
+              subject,
+              organizations.other,
+            );
+            const listed = new Set<string>();
+            let cursor: string | undefined;
+            for (const [index, ids] of pages.entries()) {
+              const reply = await call<{
+                ids: string[];
+                nextCursor: string | null;
+              }>(access_token, "POST", path, {
+                permission,
+                resource,
+                limit: 2,
+                cursor,
+              });
+              expect(reply.status, JSON.stringify(reply.body)).toStrictEqual(
+                200,
+              );
+              expect(reply.body).toStrictEqual({
+                subject,
+                resource,
+                permission,
+                tenantWide,
+                ids,
+                nextCursor:
+                  index + 1 === pages.length
+                    ? null
+                    : expect.stringMatching(/.+/),
+              });
+              for (const id of reply.body.ids) {
+                expect(listed.has(id), id).toBe(false);
+                listed.add(id);
+              }
+              cursor = reply.body.nextCursor ?? undefined;
+            }
+            for (const id of documents) {
+              const decision = await call(access_token, "POST", "/api/check", {
+                permissions: [permission],
+                resource: { ...resource, id },
+              });
+              expect(decision.status, id).toStrictEqual(200);
+              expect(decision.body.results, id).toStrictEqual({
+                [permission]: tenantWide || listed.has(id),
+              });
+            }
+          },
+        );
+
+        it("refuses anonymous requests and invalid lookup fields", async () => {
+          const body = { permission, resource };
+          const anonymous = await call(null, "POST", path, body);
+          expect(anonymous.status).toStrictEqual(401);
+          const { access_token } = await tenant.signIn(people.member);
+          for (const [fields, field] of [
+            [{ subject: people.outsider }, "subject"],
+            [{ resource: { ...resource, id: "direct" } }, "resource.id"],
+            [{ permission: "" }, "permission"],
+            [{ permission: [permission] }, "permission"],
+            [{ permission: "p".repeat(256) }, "permission"],
+            [{ permission: "contract:\u0000" }, "permission"],
+            [{ permission: "contract:\uD800" }, "permission"],
+            [{ resource: null }, "resource"],
+            [{ resource: { type: "contract_unregistered" } }, "resource.type"],
+            [{ resource: { type: "r".repeat(65) } }, "resource.type"],
+            [{ limit: 0 }, "limit"],
+            [{ limit: 1.5 }, "limit"],
+            [{ limit: 1001 }, "limit"],
+            [{ cursor: "not base64url!" }, "cursor"],
+            [{ cursor: "YQ==" }, "cursor"],
+            [{ cursor: "AA" }, "cursor"],
+            [{ cursor: "_w" }, "cursor"],
+            [{ cursor: null }, "cursor"],
+            [{ cursor: "" }, "cursor"],
+          ] as const) {
+            const reply = await call(access_token, "POST", path, {
+              ...body,
+              ...fields,
+            });
+            expect(reply.status, JSON.stringify(fields)).toStrictEqual(400);
+            expect(Object.keys(reply.body.fieldErrors ?? {})).toStrictEqual([
+              field,
+            ]);
+          }
+        });
+      });
+    }
 
     interface Reply<T> {
       status: number;
@@ -2616,6 +2791,14 @@ export function runTenantContractTests(options: TenantContractOptions): void {
         });
         expect(batch.status).toStrictEqual(403);
         expect(batch.body.reason).toStrictEqual("machine_token");
+        if (supportsLookup) {
+          const lookup = await call(readerToken, "POST", "/api/check/lookup", {
+            permission: "contract:read",
+            resource: { type: "contract_document" },
+          });
+          expect(lookup.status).toStrictEqual(403);
+          expect(lookup.body.reason).toStrictEqual("machine_token");
+        }
         for (const path of ["/api/memberships", "/api/account"]) {
           const reply = await call<{ reason?: string }>(
             readerToken,

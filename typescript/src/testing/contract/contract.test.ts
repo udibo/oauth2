@@ -487,6 +487,7 @@ runLockoutStoreContractTests({
 
 runTenantContractTests({
   describeName: "createFakeTenant satisfies the Udibo Identity tenant contract",
+  supportsLookup: true,
   setup: async () => {
     const client = { id: "contract-app", secret: "contract-secret" };
     const redirectUri = "http://app.localhost/callback";

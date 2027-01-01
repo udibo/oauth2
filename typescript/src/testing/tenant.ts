@@ -30,6 +30,7 @@ import {
   InvalidRequestError,
 } from "../errors.ts";
 import { safeReturnTo } from "../utils/url.ts";
+import { base64urlDecode, base64urlEncode } from "../utils/crypto.ts";
 
 import {
   MemoryAuthorizationCodeService,
@@ -271,8 +272,8 @@ export interface FakeTenantOptions {
  * A stand-in for a Udibo Identity tenant, for testing an app that signs in against one
  * without running the identity service. It answers the tenant's protocol
  * surface — discovery, authorize, token, introspection, UserInfo, JWKS — the
- * caller's own `GET /api/memberships`, the two authorization questions,
- * `POST /api/check` and `POST /api/check/batch`, the organization API under
+ * caller's own `GET /api/memberships`, `POST /api/check`,
+ * `POST /api/check/batch` and `POST /api/check/lookup`, the organization API under
  * `/api/organizations`, and the account API under `/api/account`, with the
  * same shapes and refusals a real tenant uses. To the app itself it answers
  * the `client_credentials` grant, for a client registered with it, and
@@ -335,8 +336,8 @@ export interface FakeTenant {
   /** Registers a resource type, so `/api/check` accepts it. */
   registerResourceType(type: string): void;
   /**
-   * Adds a resource grant, which `/api/check` answers from and
-   * `GET /api/resource-grants` lists.
+   * Adds a resource grant, which the check, batch and lookup endpoints
+   * answer from and `GET /api/resource-grants` lists.
    */
   grant(grant: FakeTenantGrant): void;
   /**
@@ -376,6 +377,8 @@ const PATHS = {
 const MAX_PERMISSIONS = 50;
 const MAX_REGISTERED_PERMISSIONS = 500;
 const MAX_BATCH_IDS = 100;
+const DEFAULT_LOOKUP_LIMIT = 100;
+const MAX_LOOKUP_LIMIT = 1000;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const METADATA_MAX_BYTES = 16 * 1024;
@@ -741,6 +744,40 @@ function iso(date: Date | null): string | null {
   return date ? date.toISOString() : null;
 }
 
+function lookupName(value: unknown, max: number): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= max &&
+    !value.includes("\0") &&
+    value.isWellFormed()
+  );
+}
+
+function lookupAfter(cursor: unknown): Uint8Array | undefined {
+  if (typeof cursor !== "string" || !cursor || cursor.length > 1024) return;
+  try {
+    const bytes = base64urlDecode(cursor);
+    if (base64urlEncode(bytes) !== cursor) return;
+    const id = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes);
+    if (id.length > RESOURCE_ID_MAX_LENGTH || ASCII_CONTROL_CHARACTERS.test(id))
+      return;
+    return bytes;
+  } catch {
+    return;
+  }
+}
+
+function compareBytes(left: Uint8Array, right: Uint8Array): number {
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i] - right[i];
+  }
+  return left.length - right.length;
+}
+
 function encodeCursor(id: string, direction: "next" | "prev"): string {
   return btoa(JSON.stringify({ id, direction }));
 }
@@ -1095,15 +1132,16 @@ export async function createFakeTenant(
     };
   };
 
+  const holdsGrant = (userId: string, grant: ResourceGrant) =>
+    grant.subject.type === "user"
+      ? grant.subject.id === userId
+      : isMember(grant.subject.id, userId);
+
   const resourcePermissions = (userId: string, type: string, id: string) => {
     const held = permissionsIn(userId);
     for (const grant of grants) {
       if (grant.resource.type !== type || grant.resource.id !== id) continue;
-      const admits =
-        grant.subject.type === "user"
-          ? grant.subject.id === userId
-          : isMember(grant.subject.id, userId);
-      if (admits)
+      if (holdsGrant(userId, grant))
         grant.permissions.filter(registered).forEach((p) => held.add(p));
     }
     return held;
@@ -1194,6 +1232,99 @@ export async function createFakeTenant(
           answer(asked, resourcePermissions(caller.user.id, type, id)),
         ]),
       ),
+    });
+  };
+
+  const checkLookup = async (request: Request): Promise<Response> => {
+    const caller = await authenticated(request, personOnly);
+    if (caller instanceof Response) return caller;
+    const body = await jsonBody(request);
+    if (!isRecord(body)) return problem(400, "Invalid check request");
+    const { permission, resource, limit = DEFAULT_LOOKUP_LIMIT, cursor } = body;
+    for (const name of Object.keys(body)) {
+      if (!["permission", "resource", "limit", "cursor"].includes(name)) {
+        return invalid(name.slice(0, 200), "Unexpected lookup field.");
+      }
+      if (name === "resource" && isRecord(resource)) {
+        const extra = Object.keys(resource).find((key) => key !== "type");
+        if (extra !== undefined) {
+          return invalid(
+            `resource.${extra}`.slice(0, 200),
+            "Only the resource type is required.",
+          );
+        }
+      }
+    }
+    if (!lookupName(permission, 255)) {
+      return invalid(
+        "permission",
+        "Name one permission of 1 to 255 characters.",
+      );
+    }
+    if (!isRecord(resource))
+      return invalid("resource", "A resource is required.");
+    const { type } = resource;
+    if (!lookupName(type, RESOURCE_TYPE_MAX_LENGTH)) {
+      return invalid(
+        "resource.type",
+        "A resource type of 1 to 64 characters is required.",
+      );
+    }
+    if (
+      typeof limit !== "number" ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > MAX_LOOKUP_LIMIT
+    ) {
+      return invalid(
+        "limit",
+        `Ask for between 1 and ${MAX_LOOKUP_LIMIT} ids at a time.`,
+      );
+    }
+    const after = cursor === undefined ? undefined : lookupAfter(cursor);
+    if (cursor !== undefined && !after) {
+      return invalid(
+        "cursor",
+        "That cursor is not from this lookup. Start again without it.",
+      );
+    }
+    if (!resourceTypes.has(type)) {
+      return invalid(
+        "resource.type",
+        `No resource type "${type}" is registered for this tenant.`,
+      );
+    }
+
+    const subject = caller.user.id;
+    const ids = new Set<string>();
+    if (registered(permission)) {
+      for (const grant of grants) {
+        if (
+          grant.resource.type === type &&
+          grant.permissions.includes(permission) &&
+          holdsGrant(subject, grant)
+        ) {
+          ids.add(grant.resource.id);
+        }
+      }
+    }
+    const encoder = new TextEncoder();
+    const remaining = Array.from(ids, (id) => ({
+      id,
+      bytes: encoder.encode(id),
+    }))
+      .filter(({ bytes }) => !after || compareBytes(bytes, after) > 0)
+      .sort((a, b) => compareBytes(a.bytes, b.bytes));
+    return Response.json({
+      subject,
+      resource: { type },
+      permission,
+      tenantWide: permissionsIn(subject).has(permission),
+      ids: remaining.slice(0, limit).map(({ id }) => id),
+      nextCursor:
+        remaining.length > limit
+          ? base64urlEncode(remaining[limit - 1].bytes)
+          : null,
     });
   };
 
@@ -2383,6 +2514,7 @@ export async function createFakeTenant(
     "GET /api/memberships": memberships,
     "POST /api/check": check,
     "POST /api/check/batch": checkBatch,
+    "POST /api/check/lookup": checkLookup,
     "GET /api/resource-grants": listResourceGrants,
   };
 

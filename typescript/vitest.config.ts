@@ -35,6 +35,7 @@ const config: ViteUserConfig = defineConfig({
           name: "scripts",
           include: [
             "scripts/**/*.test.ts",
+            "examples/*.test.ts",
             "conformance/**/*.test.ts",
             "codemods/**/*.test.ts",
           ],
