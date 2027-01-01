@@ -30,6 +30,8 @@ module Udibo::OAuth2::Identity
     @provider: String
     @client: String
     @secret: untyped
+    AUTH_METHODS: Hash[String, String]
+    @basic: bool
     @clock: untyped
     @transport: untyped
     @mapper: untyped
@@ -46,7 +48,7 @@ module Udibo::OAuth2::Identity
     @issuer: untyped
     @fixed: data?
     @apple: _AppleFactory?
-    def initialize: (provider: String | _ExternalProvider, client_id: String, ?client_secret: secret?, ?issuer: String?, ?audience: String?,
+    def initialize: (provider: String | _ExternalProvider, client_id: String, ?client_secret: secret?, ?token_endpoint_auth_method: String?, ?issuer: String?, ?audience: String?,
                      ?discovery_cache: Udibo::OAuth2::MemoryDiscoveryCache?,
                      ?authorization_endpoint: String?, ?token_endpoint: String?, ?userinfo_endpoint: String?,
                      ?require_iss: bool, ?uses_pkce: bool, ?authorization_params: Hash[String, String],

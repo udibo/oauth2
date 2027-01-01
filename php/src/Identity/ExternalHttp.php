@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Udibo\OAuth2\Identity;
 
-use Udibo\OAuth2\{Pkce,Secret,Text};
-use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\{BasicAuth,Pkce,Secret,Text};
+use Udibo\OAuth2\Client\{ClientAuthentication,ClientHttp};
 
 /** @internal Bounded requests shared by external provider connectors. */
 final readonly class ExternalHttp
@@ -83,19 +83,35 @@ final readonly class ExternalHttp
             throw new ExternalAuthError($this->provider, ExternalAuthErrorCode::ProviderError, true, $form === null ? "Unable to read the provider response. Check the endpoint and transport." : "Token exchange failed. Check the endpoint and application credentials.");
         }
     }
-    public function exchange(string $endpoint, #[\SensitiveParameter] ExternalProfileInput $callback, string $clientId, #[\SensitiveParameter] ?Secret $secret, string $field = 'access_token', bool $github = false): \stdClass
+    /** Refuse a method that sends no secret, or one chosen without a secret to send. */
+    public static function method(string $provider, ClientAuthentication $method, #[\SensitiveParameter] ?Secret $secret): void
     {
-        $body = ['grant_type' => 'authorization_code','code' => $callback->code->expose(),'redirect_uri' => $callback->redirectUri,'client_id' => $clientId];
+        if ($method === ClientAuthentication::None || $secret === null) {
+            throw new ExternalAuthError($provider, ExternalAuthErrorCode::Configuration);
+        }
+    }
+    /** @return array{array<string,string>,?Secret} Form fields and the Basic header; without a secret, only the client id. */
+    public static function authenticate(ClientAuthentication $method, string $clientId, #[\SensitiveParameter] ?Secret $secret): array
+    {
+        if ($secret === null) {
+            return [['client_id' => $clientId], null];
+        }
+        return $method === ClientAuthentication::Basic
+            ? [[], (new BasicAuth($clientId, $secret))->encode()]
+            : [['client_id' => $clientId,'client_secret' => $secret->expose()], null];
+    }
+    public function exchange(string $endpoint, #[\SensitiveParameter] ExternalProfileInput $callback, string $clientId, #[\SensitiveParameter] ?Secret $secret, string $field = 'access_token', bool $github = false, ClientAuthentication $method = ClientAuthentication::Post): \stdClass
+    {
+        $body = ['grant_type' => 'authorization_code','code' => $callback->code->expose(),'redirect_uri' => $callback->redirectUri];
         if ($github) {
             unset($body['grant_type']);
         }
-        if ($secret !== null) {
-            $body['client_secret'] = $secret->expose();
-        }
+        [$credentials, $basic] = self::authenticate($method, $clientId, $secret);
+        $body += $credentials;
         if ($callback->codeVerifier !== null) {
             $body['code_verifier'] = $callback->codeVerifier->expose();
         }
-        $tokens = $this->json($endpoint, $body);
+        $tokens = $this->json($endpoint, $body, basic: $basic);
         if (!$tokens instanceof \stdClass || isset($tokens->error) || !is_string($tokens->$field ?? null) || $tokens->$field === '' || $tokens->$field === Secret::PLACEHOLDER) {
             throw new ExternalAuthError($this->provider, ExternalAuthErrorCode::ProviderError, true);
         }
