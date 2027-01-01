@@ -31,8 +31,10 @@ public sealed record OidcProviderOptions
     public required string Issuer { get; init; }
     /// <summary>Client identifier that must appear in the audience.</summary>
     public required string ClientId { get; init; }
-    /// <summary>Basic client credential. Omit for a public client.</summary>
+    /// <summary>Client credential. Omit for a public client.</summary>
     public Secret? ClientSecret { get; init; }
+    /// <summary>Send the credential in an HTTP Basic header, the default, or the request form for a provider that refuses Basic. Needs a client secret.</summary>
+    public ClientAuthenticationMethod? AuthenticationMethod { get; init; }
     /// <summary>Requested OpenID permissions.</summary>
     public Scope Scopes { get; init; } = Scope.Parse("openid email profile");
     /// <summary>How to check the authorized party.</summary>
@@ -76,6 +78,7 @@ public sealed partial class OidcProvider : IExternalProvider
         this.directory = directory;
         var uri = ExternalAuthFlow.Endpoint(Id, options.Issuer);
         if (uri.Query.Length > 0 || options.ClientSecret?.Expose().Length == 0) throw Configuration();
+        if (options.AuthenticationMethod is { } method && (options.ClientSecret is null || !ProviderHttp.SendsSecret(method))) throw Configuration();
         root = new Uri(Trim(options.Issuer) + "/");
         http = options.HttpClient ?? ProviderHttp.PublicClient;
         transport = new(http, options.Clock, null);
@@ -155,7 +158,7 @@ public sealed partial class OidcProvider : IExternalProvider
         var meta = await DiscoverAsync(ct).ConfigureAwait(false);
         if (directory != null) return await MicrosoftAsync(meta, transient, code, issuer, ct).ConfigureAwait(false);
         ProviderHttp.CheckIssuer(Id, meta.Issuer, issuer, meta.Required);
-        var client = new TokenEndpointClient(transport, options.Clock, meta.Endpoints.Token ?? throw Configuration(), options.ClientId, options.ClientSecret, options.ClientSecret is null ? ClientAuthenticationMethod.None : ClientAuthenticationMethod.ClientSecretBasic, null);
+        var client = new TokenEndpointClient(transport, options.Clock, meta.Endpoints.Token ?? throw Configuration(), options.ClientId, options.ClientSecret, options.AuthenticationMethod ?? (options.ClientSecret is null ? ClientAuthenticationMethod.None : ClientAuthenticationMethod.ClientSecretBasic), null);
         PendingTokens tokens;
         try
         {

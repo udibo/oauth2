@@ -962,6 +962,8 @@ Udibo.OAuth2.Identity.OAuth2Provider.UsesNonce.get -> bool
 Udibo.OAuth2.Identity.OAuth2Provider.UsesPkce.get -> bool
 Udibo.OAuth2.Identity.OAuth2ProviderOptions
 Udibo.OAuth2.Identity.OAuth2ProviderOptions.<Clone>$() -> Udibo.OAuth2.Identity.OAuth2ProviderOptions!
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthenticationMethod.get -> Udibo.OAuth2.ClientAuthenticationMethod
+Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthenticationMethod.init -> void
 Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationEndpoint.get -> string!
 Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationEndpoint.init -> void
 Udibo.OAuth2.Identity.OAuth2ProviderOptions.AuthorizationParameters.get -> System.Collections.Immutable.ImmutableDictionary<string!, string!>!
@@ -1063,6 +1065,8 @@ Udibo.OAuth2.Identity.OidcProvider.UsesNonce.get -> bool
 Udibo.OAuth2.Identity.OidcProvider.UsesPkce.get -> bool
 Udibo.OAuth2.Identity.OidcProviderOptions
 Udibo.OAuth2.Identity.OidcProviderOptions.<Clone>$() -> Udibo.OAuth2.Identity.OidcProviderOptions!
+Udibo.OAuth2.Identity.OidcProviderOptions.AuthenticationMethod.get -> Udibo.OAuth2.ClientAuthenticationMethod?
+Udibo.OAuth2.Identity.OidcProviderOptions.AuthenticationMethod.init -> void
 Udibo.OAuth2.Identity.OidcProviderOptions.AuthorizedParty.get -> Udibo.OAuth2.Identity.AzpPolicy
 Udibo.OAuth2.Identity.OidcProviderOptions.AuthorizedParty.init -> void
 Udibo.OAuth2.Identity.OidcProviderOptions.ClientId.get -> string!

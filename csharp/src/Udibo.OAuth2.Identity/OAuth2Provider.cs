@@ -69,8 +69,10 @@ public sealed record OAuth2ProviderOptions
     public string? UserInfoEndpoint { get; init; }
     /// <summary>Registered client identifier.</summary>
     public required string ClientId { get; init; }
-    /// <summary>Client credential submitted in the token request body.</summary>
+    /// <summary>Client credential sent as <see cref="AuthenticationMethod"/> says.</summary>
     public required Secret ClientSecret { get; init; }
+    /// <summary>Send the credential in the request form or, for a provider that reads it only from there, an HTTP Basic header. Other methods are refused.</summary>
+    public ClientAuthenticationMethod AuthenticationMethod { get; init; } = ClientAuthenticationMethod.ClientSecretPost;
     /// <summary>Map the profile and sensitive token document. Never log either argument or copy tokens to the profile.</summary>
     public required OAuth2ProfileMapper MapProfile { get; init; }
     /// <summary>Default profile permissions.</summary>
@@ -126,13 +128,15 @@ internal static class ProviderHttp
         catch (Exception) when (!ct.IsCancellationRequested) { throw Refused(id); }
 #pragma warning restore CA1031
     }
-    internal static async Task<JsonObject> TokenAsync(HttpClient http, TimeProvider clock, string id, Uri endpoint, Dictionary<string, string> form, CancellationToken ct)
+    internal static async Task<JsonObject> TokenAsync(HttpClient http, TimeProvider clock, string id, Uri endpoint, Dictionary<string, string> form, CancellationToken ct, Secret? basic = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new FormUrlEncodedContent(form) };
+        if (basic is not null) request.Headers.Authorization = AuthenticationHeaderValue.Parse(basic.Expose());
         var result = await ReadAsync(http, clock, id, request, ct).ConfigureAwait(false);
         if (result is not JsonObject json || !string.IsNullOrEmpty(Text(json["error"]))) throw Refused(id);
         return json;
     }
+    internal static bool SendsSecret(ClientAuthenticationMethod method) => method == ClientAuthenticationMethod.ClientSecretBasic || method == ClientAuthenticationMethod.ClientSecretPost;
     internal static Secret Credential(string id, JsonNode? node)
     {
         if (Text(node) is not { Length: > 0 } text || text == Secret.Placeholder || text.Any(char.IsControl)) throw Refused(id);
@@ -192,7 +196,7 @@ public sealed class OAuth2Provider : IExternalProvider
         token = ExternalAuthFlow.Endpoint(Id, options.TokenEndpoint);
         if (options.UserInfoEndpoint is { } url) profile = ExternalAuthFlow.Endpoint(Id, url);
         if (options.Issuer is { } issuer) ExternalAuthFlow.Endpoint(Id, issuer);
-        if (options.RequireIssuer && options.Issuer is null || string.IsNullOrEmpty(options.ClientId) || string.IsNullOrEmpty(options.ClientSecret?.Expose()) || options.MapProfile is null || options.DefaultScopes is null ||
+        if (options.RequireIssuer && options.Issuer is null || string.IsNullOrEmpty(options.ClientId) || string.IsNullOrEmpty(options.ClientSecret?.Expose()) || !ProviderHttp.SendsSecret(options.AuthenticationMethod) || options.MapProfile is null || options.DefaultScopes is null ||
             ProviderHttp.Query(authorize).Concat(options.AuthorizationParameters).Any(pair => pair.Key is "client_secret" or "code_verifier" or "access_token" or "code_challenge" or "code_challenge_method" or "nonce"))
             throw new ExternalAuthException(Id, ExternalAuthErrorCode.Configuration);
     }
@@ -222,9 +226,15 @@ public sealed class OAuth2Provider : IExternalProvider
         ExternalAuthFlow.Validate(this, transient);
         if (code.Expose().Length == 0) throw new ExternalAuthException(Id, ExternalAuthErrorCode.InvalidCallback);
         ProviderHttp.CheckIssuer(Id, options.Issuer, issuer, options.RequireIssuer);
-        var form = new Dictionary<string, string>(StringComparer.Ordinal) { ["grant_type"] = "authorization_code", ["client_id"] = options.ClientId, ["client_secret"] = options.ClientSecret.Expose(), ["redirect_uri"] = transient.RedirectUri, ["code"] = code.Expose() };
+        var form = new Dictionary<string, string>(StringComparer.Ordinal) { ["grant_type"] = "authorization_code", ["redirect_uri"] = transient.RedirectUri, ["code"] = code.Expose() };
+        var basic = options.AuthenticationMethod == ClientAuthenticationMethod.ClientSecretBasic ? new BasicAuth(options.ClientId, options.ClientSecret).Encode() : null;
+        if (basic is null)
+        {
+            form["client_id"] = options.ClientId;
+            form["client_secret"] = options.ClientSecret.Expose();
+        }
         if (transient.CodeVerifier is { } verifier) form["code_verifier"] = verifier.Expose();
-        var tokens = await ProviderHttp.TokenAsync(http, options.Clock, Id, token, form, cancellationToken).ConfigureAwait(false);
+        var tokens = await ProviderHttp.TokenAsync(http, options.Clock, Id, token, form, cancellationToken, basic).ConfigureAwait(false);
         var access = ProviderHttp.Credential(Id, tokens["access_token"]);
         var raw = profile is null ? tokens : await ProviderHttp.GetAsync(http, options.Clock, Id, profile, access, cancellationToken).ConfigureAwait(false) as JsonObject ?? throw ProviderHttp.Refused(Id);
         var mapped = options.MapProfile(raw, new(access, tokens));
