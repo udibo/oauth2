@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.0
+
+- feat: choose how sign-in connectors send the client secret in every port (#1968)
+
 ## 0.8.0
 
 - refactor(csharp)!: remove unused endpoint and routing options (#1939)
