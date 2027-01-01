@@ -1,3 +1,9 @@
+## [0.142.1](https://github.com/udibo/oauth2/compare/0.142.0...0.142.1) (2027-01-01)
+
+### Bug Fixes
+
+* **identity:** keep an echoed client secret out of unusual connector errors ([#1969](https://github.com/udibo/oauth2/issues/1969)) ([c6d0885](https://github.com/udibo/oauth2/commit/c6d08854a6113de2159f70dac986bd804ce07cff)), closes [#1968](https://github.com/udibo/oauth2/issues/1968) [#1957](https://github.com/udibo/oauth2/issues/1957)
+
 ## [0.142.0](https://github.com/udibo/oauth2/compare/0.141.1...0.142.0) (2027-01-01)
 
 ### Features
