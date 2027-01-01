@@ -435,6 +435,22 @@ describe("every workflow", () => {
     }
   });
 
+  it("pushes each Composer mirror with that mirror's own deploy key", () => {
+    const php = parse(read("../.github/workflows/php-release.yml")) as Workflow;
+    const push = php.jobs.release!.steps.find((step) =>
+      step.run?.includes("php/scripts/split.sh"),
+    )!;
+    expect(push.env).toEqual({
+      KEY_core: "${{ secrets.PHP_MIRROR_KEY }}",
+      KEY_laravel: "${{ secrets.PHP_LARAVEL_MIRROR_KEY }}",
+      KEY_symfony: "${{ secrets.PHP_SYMFONY_MIRROR_KEY }}",
+      TAG: "${{ needs.version.outputs.tag }}",
+    });
+    expect(push.run).toContain("ssh -i $ssh/$package ");
+    expect(push.run).toContain("-o StrictHostKeyChecking=yes");
+    expect(push.run).not.toContain("https://github.com");
+  });
+
   it("publishes to PyPI and Maven Central only from a dispatched run, so a tag push starts no second one", () => {
     for (const file of ["java-release.yml", "python-release.yml"]) {
       const { on } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
