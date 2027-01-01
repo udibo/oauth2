@@ -15,6 +15,7 @@ from udibo.oauth2 import _json
 from udibo.oauth2.client._http import sanitize_provider_text
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.identity.external._shared import (
+    SentCredentials,
     describe_error,
     error_body_suffix,
     json_object,
@@ -41,20 +42,20 @@ class _Reported:
     uri: str
 
 
-def _reported(value: object) -> _Reported | None:
+def _reported(value: object, sent: SentCredentials) -> _Reported | None:
     body = json_object(value)
     if body is None:
         return None
     code_value = body.get("error")
-    code = sanitize_provider_text(code_value if isinstance(code_value, str) else "")
+    code = sanitize_provider_text(sent.redact(code_value if isinstance(code_value, str) else ""))
     if not code:
         return None
     description_value = body.get("error_description")
     description = sanitize_provider_text(
-        description_value if isinstance(description_value, str) else ""
+        sent.redact(description_value if isinstance(description_value, str) else "")
     )
     uri_value = body.get("error_uri")
-    uri = sanitize_provider_text(uri_value if isinstance(uri_value, str) else "")
+    uri = sanitize_provider_text(sent.redact(uri_value if isinstance(uri_value, str) else ""))
     return _Reported(
         code=code,
         description=f" ({description})" if description else "",
@@ -96,11 +97,14 @@ async def run_token_exchange(
     required_field: str,
     http_error_hint: str,
     token_error_hint: Callable[[str | None], str],
+    authorization: str | None = None,
 ) -> TokenExchangeResult:
     """Post the code and return a token response object carrying ``required_field``.
 
-    A redirect is refused rather than followed, so the client credentials in
-    ``body`` never reach another host.
+    ``authorization`` is the header of a client that authenticates there
+    rather than in ``body``. A redirect is refused rather than followed, so
+    the client credentials never reach another host, and an error that quotes
+    the provider leaves out the credentials this request carried.
 
     Raises:
         ExternalAuthError: ``PROVIDER_ERROR`` for every failure.
@@ -110,13 +114,20 @@ async def run_token_exchange(
     def fail(message: str) -> ExternalAuthError:
         return ExternalAuthError(provider, ExternalAuthErrorCode.PROVIDER_ERROR, message)
 
+    headers = [
+        ("accept", "application/json"),
+        ("content-type", "application/x-www-form-urlencoded"),
+    ]
+    if authorization is not None:
+        headers.append(("authorization", authorization))
+    sent = SentCredentials(
+        *(body.get(name) for name in ("client_secret", "code", "code_verifier")),
+        authorization=authorization,
+    )
     request = Request(
         method="POST",
         url=endpoint,
-        headers=(
-            ("accept", "application/json"),
-            ("content-type", "application/x-www-form-urlencoded"),
-        ),
+        headers=tuple(headers),
         body=utf8_encode(str(body)),
     )
     response = await send_to_provider(
@@ -132,7 +143,7 @@ async def run_token_exchange(
             f"would leak them. Point the connector at the {display_name} token endpoint directly."
         )
     if not response.ok:
-        reported = _reported(_parsed_or_none(response))
+        reported = _reported(_parsed_or_none(response), sent)
         if reported is not None:
             raise fail(
                 f'token endpoint responded with HTTP {response.status}: "{reported.code}"'
@@ -141,7 +152,7 @@ async def run_token_exchange(
             )
         raise fail(
             f"token endpoint responded with HTTP {response.status}"
-            f"{error_body_suffix(response)}. {http_error_hint}"
+            f"{error_body_suffix(response, sent)}. {http_error_hint}"
         )
     try:
         parsed = _json.loads(utf8_decode(response.body))
@@ -156,7 +167,7 @@ async def run_token_exchange(
             f"the {display_name} token endpoint returned {_describe_json(parsed)} where a JSON "
             "object was required."
         )
-    reported = _reported(token_response)
+    reported = _reported(token_response, sent)
     value = token_response.get(required_field)
     if (
         reported is not None

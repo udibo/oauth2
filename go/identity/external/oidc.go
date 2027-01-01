@@ -21,10 +21,14 @@ import (
 type OIDCOptions struct {
 	ID, DisplayName, Issuer, ClientID string
 	ClientSecret                      oauth2.Secret
-	Scopes                            []string
-	Clock                             oauth2.Clock
-	DiscoveryCache                    oauth2.DiscoveryCache
-	Transport                         http.RoundTripper
+	// TokenEndpointAuthMethod is how ClientSecret reaches the token endpoint:
+	// oauth2.AuthClientSecretBasic (the default) or oauth2.AuthClientSecretPost,
+	// for a provider that refuses HTTP Basic. It needs a ClientSecret.
+	TokenEndpointAuthMethod oauth2.ClientAuthMethod
+	Scopes                  []string
+	Clock                   oauth2.Clock
+	DiscoveryCache          oauth2.DiscoveryCache
+	Transport               http.RoundTripper
 	// AllowCrossClientIdentity ignores azp while still checking the signature,
 	// issuer and audience. It supports providers with multiple related clients.
 	AllowCrossClientIdentity bool
@@ -55,7 +59,12 @@ func NewOIDCProvider(o OIDCOptions) (Provider, error) {
 	if !httpsURL(o.Issuer) {
 		return nil, &Error{o.ID, Configuration, "configure an HTTPS OIDC issuer"}
 	}
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, DiscoveryCache: o.DiscoveryCache, Clock: o.Clock, HTTPClient: &http.Client{Transport: o.Transport}, IDTokenClockTolerance: o.ClockTolerance})
+	if o.TokenEndpointAuthMethod != "" {
+		if err := checkAuthMethod(o.ID, o.TokenEndpointAuthMethod, o.ClientSecret); err != nil {
+			return nil, err
+		}
+	}
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret, TokenEndpointAuthMethod: o.TokenEndpointAuthMethod, DiscoveryCache: o.DiscoveryCache, Clock: o.Clock, HTTPClient: &http.Client{Transport: o.Transport}, IDTokenClockTolerance: o.ClockTolerance})
 	if err != nil {
 		return nil, &Error{o.ID, Configuration, "invalid OIDC client configuration"}
 	}

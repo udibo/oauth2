@@ -164,6 +164,7 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "issuer",
         "client_id",
         "client_secret",
+        "token_endpoint_auth_method",
         "scopes",
         "max_transient_age_ms",
         "upstream",
@@ -237,6 +238,8 @@ def _oauth2_provider(config: JsonObject, transport: _UpstreamTransport) -> Exter
             _str(k): _str(v) for k, v in cast("dict[object, object]", params).items()
         },
     }
+    if config.get("token_endpoint_auth_method") is not None:
+        oauth2_options["token_endpoint_auth_method"] = config["token_endpoint_auth_method"]
     if config.get("userinfo_endpoint") is not None:
         oauth2_options["user_info_endpoint"] = _str(config["userinfo_endpoint"])
     if config.get("scopes") is not None:
@@ -934,6 +937,8 @@ class State:
         self, config: JsonObject, transport: _UpstreamTransport
     ) -> ExternalConnector:
         kind = config.get("provider")
+        if config.get("token_endpoint_auth_method") is not None and kind not in ("oidc", "oauth2"):
+            raise ValueError("token_endpoint_auth_method goes with provider: oidc or oauth2")
         if kind == "oidc":
             return self._oidc_provider(config, transport)
         if kind == "apple":
@@ -988,6 +993,8 @@ class State:
         }
         if config.get("client_secret") is not None:
             options["client_secret"] = _str(config["client_secret"])
+        if config.get("token_endpoint_auth_method") is not None:
+            options["token_endpoint_auth_method"] = config["token_endpoint_auth_method"]
         if config.get("scopes") is not None:
             options["scopes"] = [_str(scope) for scope in config["scopes"]]
         return oidc_provider(**options)

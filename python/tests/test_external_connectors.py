@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+import traceback
 from collections.abc import Callable, Mapping
 
 import pytest
@@ -202,3 +203,46 @@ def test_oidc_refuses_an_unknown_azp_policy() -> None:
     with pytest.raises(ExternalAuthError) as caught:
         oidc_provider(issuer="https://sso.example", client_id="c", azp="sometimes")  # type: ignore[arg-type]
     assert caught.value.code is ExternalAuthErrorCode.CONFIGURATION
+
+
+def test_refuses_an_unknown_token_endpoint_auth_method() -> None:
+    with pytest.raises(ExternalAuthError) as oidc:
+        oidc_provider(
+            issuer="https://sso.example",
+            client_id="c",
+            client_secret="s",
+            token_endpoint_auth_method="none",  # type: ignore[arg-type]
+        )
+    with pytest.raises(ExternalAuthError) as plain:
+        oauth2_provider(
+            id="acme",
+            display_name="Acme",
+            authorization_endpoint="https://acme.example/authorize",
+            token_endpoint="https://acme.example/token",
+            client_id="c",
+            client_secret="s",
+            token_endpoint_auth_method="none",  # type: ignore[arg-type]
+            map_profile=by_id,
+            default_scopes=(),
+        )
+    assert oidc.value.code is plain.value.code is ExternalAuthErrorCode.CONFIGURATION
+
+
+async def test_oidc_keeps_an_echoed_secret_out_of_the_whole_exception_chain() -> None:
+    def refuse(_request: Request) -> Response:
+        return json_response(
+            {"error": "invalid_client", "error_description": "no client has acme-secret"}, 401
+        )
+
+    transport = RouteTransport(
+        {**discovery_routes("https://sso.example"), "https://sso.example/token": refuse}
+    )
+    provider = oidc_provider(
+        issuer="https://sso.example",
+        client_id="c",
+        client_secret="acme-secret",
+        transport=transport,
+    )
+    with pytest.raises(ExternalAuthError, match=r"no client has \[REDACTED\]") as caught:
+        await provider.fetch_profile(CALLBACK)
+    assert "acme-secret" not in "".join(traceback.format_exception(caught.value))

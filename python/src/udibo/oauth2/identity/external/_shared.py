@@ -15,6 +15,7 @@ from ada_url import URLSearchParams
 from udibo.oauth2 import _json
 from udibo.oauth2._id_token_claims import id_token_claims_problem
 from udibo.oauth2._url import parse_url
+from udibo.oauth2.basic_auth import try_parse_basic_auth
 from udibo.oauth2.client._checks import authorization_response_issuer_problem
 from udibo.oauth2.client._http import sanitize_provider_text
 from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
@@ -23,7 +24,7 @@ from udibo.oauth2.http import Request, Response
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external.provider import ExternalAuthorizationUrlInput
 from udibo.oauth2.pkce import s256_challenge
-from udibo.oauth2.text import utf8_decode
+from udibo.oauth2.text import form_url_encode, utf8_decode
 from udibo.oauth2.transport import (
     AiohttpTransport,
     HttpLimits,
@@ -78,20 +79,58 @@ def id_token_clock_tolerance(provider: str, tolerance: timedelta) -> float:
     return tolerance.total_seconds()
 
 
-def describe_error(error: BaseException) -> str:
+_MIN_REDACTED_LENGTH: Final = 8
+"""Shorter values are left alone: replacing them would garble the message."""
+
+
+class SentCredentials:
+    """The credentials one request carried, kept out of errors that quote the provider's answer."""
+
+    __slots__ = ("_values",)
+
+    def __init__(self, *credentials: str | None, authorization: str | None = None) -> None:
+        """Hold ``credentials``, a ``Basic`` header's payload and the secret inside it."""
+        basic = try_parse_basic_auth(authorization)
+        values = [
+            authorization.removeprefix("Basic ") if authorization is not None else None,
+            basic.secret.expose() if basic is not None else None,
+            *credentials,
+        ]
+        self._values = tuple(
+            form
+            for value in values
+            if value is not None and len(value) >= _MIN_REDACTED_LENGTH
+            for form in (value, form_url_encode(value), form_url_encode(value).replace("+", "%20"))
+        )
+
+    def redact(self, text: str) -> str:
+        """Replace each credential in ``text``, plain or percent-encoded.
+
+        Call it before :func:`sanitize_provider_text`, whose cut could split one.
+        """
+        for value in self._values:
+            text = text.replace(value, "[REDACTED]")
+        return text
+
+
+NO_CREDENTIALS: Final = SentCredentials()
+
+
+def describe_error(error: BaseException, sent: SentCredentials = NO_CREDENTIALS) -> str:
     """Describe a caught error for a message, quoting an OAuth 2.0 error's code and message.
 
     An error a provider reported carries its ``error_description`` as the
     message; one the client raised carries its own reason, so a refused
-    discovery document or id_token says why.
+    discovery document or id_token says why. The credentials in ``sent`` are
+    replaced.
     """
     if isinstance(error, OAuth2Error):
-        code = sanitize_provider_text(str(error.code))
-        description = sanitize_provider_text(error.message)
+        code = sanitize_provider_text(sent.redact(str(error.code)))
+        description = sanitize_provider_text(sent.redact(error.message))
         return f"{code}: {description}" if description and description != code else code
     if isinstance(error, (TransportTimeoutError, TimeoutError)):
         return "timed out"
-    return sanitize_provider_text(str(error) or type(error).__name__)
+    return sanitize_provider_text(sent.redact(str(error)) or type(error).__name__)
 
 
 _LOOPBACK_PREFIX: Final = re.compile(
@@ -300,9 +339,9 @@ def json_object(value: object) -> dict[str, object] | None:
     return cast("dict[str, object]", value) if isinstance(value, dict) else None
 
 
-def error_body_suffix(response: Response) -> str:
+def error_body_suffix(response: Response, sent: SentCredentials = NO_CREDENTIALS) -> str:
     """A bounded one-line ``": <text>"`` for a failed response's body, or ``""``."""
-    snippet = sanitize_provider_text(utf8_decode(response.body))
+    snippet = sanitize_provider_text(sent.redact(utf8_decode(response.body)))
     return f": {snippet}" if snippet else ""
 
 
@@ -375,6 +414,29 @@ def assert_id_token_claims(
             if problem.code == "nonce_mismatch"
             else _PROVIDER_ERROR,
             problem.message,
+        )
+
+
+def assert_client_auth_method(provider: str, method: object, *, has_secret: bool) -> None:
+    """Refuse a ``token_endpoint_auth_method`` the connector cannot send.
+
+    Raises:
+        ExternalAuthError: ``CONFIGURATION`` for an unknown method, or one
+            named without a client secret.
+
+    """
+    if method not in ("client_secret_basic", "client_secret_post"):
+        raise ExternalAuthError(
+            provider,
+            ExternalAuthErrorCode.CONFIGURATION,
+            'token_endpoint_auth_method must be "client_secret_basic" or "client_secret_post".',
+        )
+    if not has_secret:
+        raise ExternalAuthError(
+            provider,
+            ExternalAuthErrorCode.CONFIGURATION,
+            "token_endpoint_auth_method needs a client_secret: a public client sends only its "
+            "client_id.",
         )
 
 
