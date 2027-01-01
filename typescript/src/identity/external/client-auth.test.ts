@@ -195,6 +195,63 @@ describe("a provider error that quotes the client secret past the length cap", (
   });
 });
 
+describe.each(["oauth2", "oidc"] as const)(
+  "an unusual answer that carries the client secret to the %s connector",
+  (connector) => {
+    const json = JSON.stringify({ message: `bad ${clientSecret}` });
+    it.each([
+      ["escapes its slashes", json.replaceAll("/", String.raw`\/`), 401],
+      ["starts with it and is not JSON", clientSecret, 200],
+      ["has it inside broken JSON", `{"a": 1, "b": ${clientSecret}}`, 200],
+      [
+        "has it as the token_type",
+        JSON.stringify({ access_token: "at-1", token_type: clientSecret }),
+        200,
+      ],
+    ])("never reaches an error when it %s", async (_, body, status) => {
+      const { provider, signIn } = harness(
+        connector,
+        undefined,
+        () =>
+          new Response(body, {
+            status,
+            headers: { "content-type": `text/${clientSecret}` },
+          }),
+      );
+
+      for (const attempt of [
+        signIn,
+        () => provider.refreshTokens(new Secret("refresh-1")),
+      ]) {
+        const outcome = await attempt().catch((error: unknown) => error);
+        expect(inspect(outcome, { depth: null })).not.toContain(
+          clientSecret.slice(0, 8),
+        );
+      }
+    });
+  },
+);
+
+it("still reads a refusal whose code looks like part of the secret", async () => {
+  const provider = oauth2Provider({
+    id: "acme",
+    displayName: "Acme",
+    clientId,
+    clientSecret: "test_invalid_client_secret",
+    authorizationEndpoint: `${ISSUER}/authorize`,
+    tokenEndpoint: `${ISSUER}/token`,
+    defaultScopes: [],
+    mapProfile: () => ({ subject: "person-1" }),
+    fetch: async () =>
+      Response.json({ error: "invalid_client" }, { status: 400 }),
+  });
+  const error = await rejection(
+    () => provider.refreshTokens(new Secret("refresh-1")),
+    ExternalAuthError,
+  );
+  expect(error.code).toBe("configuration");
+});
+
 describe("tokenEndpointAuthMethod", () => {
   it.each(["oauth2", "oidc"] as const)(
     "refuses a method the %s connector cannot send",
