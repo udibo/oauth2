@@ -271,6 +271,7 @@ class _OAuth2Provider(ClosingConnector):
 
     async def _user_info(self, endpoint: str, access_token: Secret) -> dict[str, object]:
         source = f"the {self.display_name} profile endpoint"
+        sent = SentCredentials(access_token.expose(), self._client_secret.expose())
         response = await send_to_provider(
             self._transport.get(),
             bearer_get(
@@ -282,9 +283,9 @@ class _OAuth2Provider(ClosingConnector):
             ),
             provider=self.id,
             source=source,
+            sent=sent,
         )
         if not response.ok:
-            sent = SentCredentials(access_token.expose(), self._client_secret.expose())
             raise ExternalAuthError(
                 self.id,
                 ExternalAuthErrorCode.PROVIDER_ERROR,

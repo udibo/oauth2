@@ -147,7 +147,7 @@ class SentCredentials:
         """
         current: BaseException | None = error
         while current is not None:
-            texts = [str(current)]
+            texts = [str(current), repr(current.args), repr(vars(current))]
             if isinstance(current, OAuth2Error):
                 texts += [str(current.code), current.message, current.error_uri or ""]
             if any(self.redact(text) != text for text in texts):
@@ -320,10 +320,12 @@ async def send_to_provider(
     *,
     provider: str,
     source: str,
+    sent: SentCredentials = NO_CREDENTIALS,
 ) -> Response:
     """Send ``request``, turning a failure into an ``ExternalAuthError``.
 
-    ``source`` names the endpoint, such as ``"the Acme profile endpoint"``.
+    ``source`` names the endpoint, such as ``"the Acme profile endpoint"``, and
+    ``sent`` holds the credentials ``request`` carries, kept out of the error.
 
     Raises:
         ExternalAuthError: ``PROVIDER_ERROR`` when the provider cannot be
@@ -345,11 +347,20 @@ async def send_to_provider(
             "parse a response this large.",
         ) from error
     except Exception as error:  # every other failure means unreachable
-        raise ExternalAuthError(
+        failure = ExternalAuthError(
             provider,
             _PROVIDER_ERROR,
-            f"could not reach {source} ({describe_error(error)}). Try again.",
-        ) from error
+            f"could not reach {source} ({describe_error(error, sent)}). Try again.",
+        )
+        if not sent.quoted_in(error):
+            raise failure from error
+    else:
+        return _within_cap(response, provider=provider, source=source)
+    # Raised outside the handler, which would chain the error that quotes a credential.
+    raise failure
+
+
+def _within_cap(response: Response, *, provider: str, source: str) -> Response:
     if len(response.body) > MAX_PROVIDER_RESPONSE_BYTES:
         raise ExternalAuthError(
             provider,
@@ -363,6 +374,9 @@ async def send_to_provider(
 def parse_provider_json(response: Response, *, provider: str, source: str) -> object:
     """Parse a provider response body as JSON.
 
+    The error has no cause: a ``JSONDecodeError`` holds the whole body, which
+    may echo a credential.
+
     Raises:
         ExternalAuthError: ``PROVIDER_ERROR`` when it is not valid JSON.
 
@@ -370,11 +384,12 @@ def parse_provider_json(response: Response, *, provider: str, source: str) -> ob
     try:
         return _json.loads(utf8_decode(response.body))
     except (ValueError, RecursionError) as error:
-        raise ExternalAuthError(
-            provider,
-            _PROVIDER_ERROR,
-            f"{source} returned a response that was not valid JSON ({describe_error(error)}).",
-        ) from error
+        reason = describe_error(error)
+    raise ExternalAuthError(
+        provider,
+        _PROVIDER_ERROR,
+        f"{source} returned a response that was not valid JSON ({reason}).",
+    )
 
 
 def json_object(value: object) -> dict[str, object] | None:

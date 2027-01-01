@@ -11,7 +11,8 @@ import { Secret } from "../../models/secret.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import { readBoundedBody } from "../../utils/_body.ts";
 import {
-  describeError,
+  causeWithout,
+  describeWithout,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
   redactSent,
@@ -240,8 +241,9 @@ export async function sendRevocation(
       provider,
       "provider_error",
       `could not reach the ${displayName} revocation endpoint ` +
-        `(${describeError(error)}). The token may still work. Try again.`,
-      { cause: error },
+        `(${describeWithout(error, request.credentials)}). ` +
+        `The token may still work. Try again.`,
+      causeWithout(error, request.credentials),
     );
   }
   const body = safeParse(await bodyText(res));

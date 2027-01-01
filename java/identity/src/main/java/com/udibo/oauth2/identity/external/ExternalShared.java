@@ -293,10 +293,12 @@ final class ExternalShared {
 
   /**
    * A failure reading {@code source}, as {@code provider_error}. An interruption is rethrown as it
-   * is.
+   * is. {@code sent} holds the credentials the request carried, kept out of the error and its
+   * cause.
    */
   static ExternalAuthException readFailed(
-      String provider, String source, Exception error, int maxBytes) throws InterruptedException {
+      String provider, String source, Exception error, int maxBytes, SentCredentials sent)
+      throws InterruptedException {
     if (error instanceof InterruptedException interrupted) {
       throw interrupted;
     }
@@ -307,9 +309,12 @@ final class ExternalShared {
                 + " response exceeded "
                 + maxBytes
                 + " bytes — refusing to parse a response this large."
-            : "could not reach " + source + " (" + describe(error) + "). Try again.";
+            : "could not reach " + source + " (" + sent.redact(describe(error)) + "). Try again.";
     return new ExternalAuthException(
-        provider, ExternalAuthErrorCode.PROVIDER_ERROR, message, error);
+        provider,
+        ExternalAuthErrorCode.PROVIDER_ERROR,
+        message,
+        sent.quotedIn(error) ? null : error);
   }
 
   /** A string member, or {@code null}. */

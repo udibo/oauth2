@@ -20,6 +20,7 @@ import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import {
   causeWithout,
   describeError,
+  describeWithout,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
   redactSent,
@@ -88,6 +89,11 @@ export async function runTokenExchange(
   const fail = (message: string, options?: ErrorOptions) =>
     new ExternalAuthError(provider, "provider_error", message, options);
 
+  const sent = [
+    ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
+    ...headerCredentials(input.authorization),
+  ];
+
   let res: Response;
   try {
     res = await input.fetch(input.endpoint, {
@@ -108,8 +114,8 @@ export async function runTokenExchange(
   } catch (error) {
     throw fail(
       `could not reach the ${displayName} token endpoint ` +
-        `(${describeError(error)}). Try again.`,
-      { cause: error },
+        `(${describeWithout(error, sent)}). Try again.`,
+      causeWithout(error, sent),
     );
   }
 
@@ -123,10 +129,6 @@ export async function runTokenExchange(
     );
   }
 
-  const sent = [
-    ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
-    ...headerCredentials(input.authorization),
-  ];
   const withoutCredentials = (text: string) => redactSent(text, sent);
 
   let body: BoundedBody = { text: "", oversized: false };

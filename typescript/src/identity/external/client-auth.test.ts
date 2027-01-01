@@ -315,6 +315,39 @@ describe("a profile request that fails", () => {
   );
 });
 
+it.each(["fetchProfile", "revokeTokens"] as const)(
+  "drops a failed fetch's cause in %s when it holds the raw answer with the secret",
+  async (call) => {
+    const provider = oauth2Provider({
+      id: "acme",
+      displayName: "Acme",
+      clientId,
+      clientSecret,
+      authorizationEndpoint: `${ISSUER}/authorize`,
+      tokenEndpoint: `${ISSUER}/token`,
+      revocationEndpoint: `${ISSUER}/revoke`,
+      defaultScopes: [],
+      mapProfile: () => ({ subject: "person-1" }),
+      fetch: async () => {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error("Parse Error"), {
+            data: `garbage ${clientSecret}`,
+          }),
+        });
+      },
+    });
+    const error = await rejection(
+      () =>
+        call === "fetchProfile"
+          ? provider.fetchProfile({ code: "code-1", redirectUri })
+          : provider.revokeTokens({ accessToken: new Secret("at-1") }),
+      ExternalAuthError,
+    );
+    expect(error.message).toContain("fetch failed");
+    expect(error.cause).toBeUndefined();
+  },
+);
+
 it("keeps an echoed Authorization header out of a failed GitHub revocation", async () => {
   const provider = githubProvider({
     clientId,

@@ -135,6 +135,7 @@ async def run_token_exchange(
         request,
         provider=provider,
         source=f"the {display_name} token endpoint",
+        sent=sent,
     )
     if 300 <= response.status < 400:
         raise fail(
@@ -154,13 +155,18 @@ async def run_token_exchange(
             f"token endpoint responded with HTTP {response.status}"
             f"{error_body_suffix(response, sent)}. {http_error_hint}"
         )
+    reason = None
+    parsed: object = None
     try:
         parsed = _json.loads(utf8_decode(response.body))
     except (ValueError, RecursionError) as error:
+        reason = describe_error(error)
+    if reason is not None:
+        # Raised outside the handler: a JSONDecodeError holds the whole body.
         raise fail(
             f"the {display_name} token endpoint returned {_media_type(response)} that was not "
-            f"valid JSON ({describe_error(error)})."
-        ) from error
+            f"valid JSON ({reason})."
+        )
     token_response = json_object(parsed)
     if token_response is None:
         raise fail(

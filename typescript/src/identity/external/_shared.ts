@@ -467,7 +467,9 @@ export function quotesSent(
   const quoted = (text: unknown) =>
     typeof text === "string" && redactSent(text, credentials) !== text;
   for (let current = error; current instanceof Error; current = current.cause) {
-    if (quoted(current.message)) return true;
+    if (quoted(current.message) || Object.values(current).some(quoted)) {
+      return true;
+    }
     if (
       isOAuth2Error(current) &&
       Object.values(current.extensions).some(quoted)
@@ -479,7 +481,7 @@ export function quotesSent(
 }
 
 /** {@link describeError} without the credentials in `sent`. */
-function describeWithout(
+export function describeWithout(
   error: unknown,
   sent: readonly (string | undefined)[],
 ): string {

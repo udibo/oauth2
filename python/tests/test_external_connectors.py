@@ -27,7 +27,7 @@ from udibo.oauth2.identity.external import (
 )
 from udibo.oauth2.identity.external._shared import SentCredentials
 from udibo.oauth2.secret import Secret
-from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport
+from udibo.oauth2.transport import AiohttpTransport, HttpLimits, HttpTransport, TransportError
 
 from ._external import (
     RouteTransport,
@@ -35,6 +35,7 @@ from ._external import (
     json_response,
     now_seconds,
     sign_test_id_token,
+    text_response,
 )
 
 CALLBACK = ExternalProfileInput(code=Secret("c"), redirect_uri="https://app.example/cb")
@@ -317,6 +318,70 @@ async def test_oauth2_keeps_an_echoed_credential_out_of_a_failed_profile_request
     )
     with pytest.raises(ExternalAuthError, match=r"no access for \[REDACTED\]"):
         await provider.fetch_profile(CALLBACK)
+
+
+@pytest.mark.parametrize("failing", ["token", "me"])
+@pytest.mark.parametrize("shown", ["in the message", "in the arguments"])
+async def test_oauth2_drops_a_transport_error_that_holds_a_credential(
+    failing: str, shown: str
+) -> None:
+    def garbled(request: Request) -> Response:
+        held = request.header("authorization") or request.body
+        text = f"bad status line {held!r}" if shown == "in the message" else "bad status line"
+        raise TransportError(text) from ValueError("garbled", {"request": held})
+
+    def answer(_request: Request) -> Response:
+        return json_response({"access_token": "acme-access-token"}, 200)
+
+    provider = oauth2_provider(
+        id="acme",
+        display_name="Acme",
+        client_id="c",
+        client_secret="acme-secret",
+        authorization_endpoint="https://acme.example/authorize",
+        token_endpoint="https://acme.example/token",
+        user_info_endpoint="https://acme.example/me",
+        map_profile=by_id,
+        default_scopes=(),
+        transport=RouteTransport(
+            {
+                "https://acme.example/token": garbled if failing == "token" else answer,
+                "https://acme.example/me": garbled,
+            }
+        ),
+    )
+    with pytest.raises(ExternalAuthError, match="bad status line") as caught:
+        await provider.fetch_profile(CALLBACK)
+    assert "acme-secret" not in str(caught.value)
+    assert "acme-access" not in str(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+async def test_oauth2_keeps_the_body_of_an_unreadable_profile_out_of_the_exception_chain() -> None:
+    provider = oauth2_provider(
+        id="acme",
+        display_name="Acme",
+        client_id="c",
+        client_secret="acme-secret",
+        authorization_endpoint="https://acme.example/authorize",
+        token_endpoint="https://acme.example/token",
+        user_info_endpoint="https://acme.example/me",
+        map_profile=by_id,
+        default_scopes=(),
+        transport=RouteTransport(
+            {
+                "https://acme.example/token": lambda _: json_response(
+                    {"access_token": "acme-access-token"}, 200
+                ),
+                "https://acme.example/me": lambda _: text_response("acme-access-token"),
+            }
+        ),
+    )
+    with pytest.raises(ExternalAuthError, match="not valid JSON") as caught:
+        await provider.fetch_profile(CALLBACK)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
 
 
 @pytest.mark.parametrize(

@@ -355,6 +355,31 @@ class ConnectorTest {
   }
 
   @Test
+  void aTransportFailureThatQuotesACredentialLosesItAndItsCause() {
+    ExternalAuthException profile =
+        providerError(() ->
+            generic(
+                    new FakeTransport()
+                        .json(200, "{\"access_token\":\"acme-access-token\"}")
+                        .fail(new java.io.IOException("bad status line acme-access-token")))
+                .build()
+                .fetchProfile(input(null)));
+    assertTrue(profile.getMessage().contains("bad status line [REDACTED]"), profile.getMessage());
+    assertNull(profile.getCause());
+    ExternalAuthException token =
+        providerError(() ->
+            generic(
+                    new FakeTransport()
+                        .fail(
+                            new java.io.IOException(
+                                "bad reply", new java.io.IOException(SECRET.expose()))))
+                .build()
+                .fetchProfile(input(null)));
+    assertTrue(token.getMessage().contains("(bad reply)"), token.getMessage());
+    assertNull(token.getCause());
+  }
+
+  @Test
   void anInterruptionIsNotAProviderError() {
     assertThrows(
         InterruptedException.class,

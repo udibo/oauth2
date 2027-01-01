@@ -233,7 +233,8 @@ public final class GithubProvider implements ExternalProvider {
                   "accept",
                   "application/vnd.github+json"));
     } catch (Exception e) {
-      throw readFailed(PROVIDER, url, e, MAX_PROVIDER_RESPONSE_BYTES);
+      throw readFailed(
+          PROVIDER, url, e, MAX_PROVIDER_RESPONSE_BYTES, new SentCredentials().with(accessToken));
     }
     if (!isSuccess(response.status())) {
       return null;
