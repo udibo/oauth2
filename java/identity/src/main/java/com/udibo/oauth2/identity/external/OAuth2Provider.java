@@ -342,7 +342,9 @@ public final class OAuth2Provider implements ExternalProvider {
           ExternalAuthErrorCode.PROVIDER_ERROR,
           "profile endpoint responded with HTTP "
               + response.status()
-              + errorBodySuffix(response.body())
+              + errorBodySuffix(
+                  response.body(),
+                  new SentCredentials().with(tokens.accessToken()).with(clientSecret))
               + ". The access token was issued but lacks profile access — ensure the identity"
               + " scope is requested.");
     }

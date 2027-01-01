@@ -340,6 +340,21 @@ class ConnectorTest {
   }
 
   @Test
+  void anEchoedCredentialStaysOutOfAFailedProfileRequest() {
+    for (String credential : List.of("acme-access-token", SECRET.expose())) {
+      ExternalAuthException refused =
+          providerError(() ->
+              generic(
+                      new FakeTransport()
+                          .json(200, "{\"access_token\":\"acme-access-token\"}")
+                          .json(403, "no access for " + credential))
+                  .build()
+                  .fetchProfile(input(null)));
+      assertTrue(refused.getMessage().contains("no access for [REDACTED]"), refused.getMessage());
+    }
+  }
+
+  @Test
   void anInterruptionIsNotAProviderError() {
     assertThrows(
         InterruptedException.class,

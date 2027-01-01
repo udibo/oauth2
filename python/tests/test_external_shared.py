@@ -21,6 +21,7 @@ from udibo.oauth2.client._http import PROVIDER_TEXT_MAX_LENGTH, sanitize_provide
 from udibo.oauth2.identity.external import AzpPolicy, ExternalAuthError, ExternalAuthErrorCode
 from udibo.oauth2.identity.external._shared import (
     ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
+    NO_CREDENTIALS,
     assert_authorization_response_issuer,
     assert_id_token_claims,
     describe_error,
@@ -107,17 +108,17 @@ class TestDescribeError:
 
 class TestErrorBodySuffix:
     def test_returns_the_trimmed_body_as_a_suffix(self) -> None:
-        assert error_body_suffix(text_response("  bad client  ")) == ": bad client"
+        assert error_body_suffix(text_response("  bad client  "), NO_CREDENTIALS) == ": bad client"
 
     @pytest.mark.parametrize("body", ["", "   \n "])
     def test_returns_an_empty_string_for_an_empty_or_blank_body(self, body: str) -> None:
-        assert error_body_suffix(text_response(body)) == ""
+        assert error_body_suffix(text_response(body), NO_CREDENTIALS) == ""
 
     def test_truncates_a_long_body_to_200_characters(self) -> None:
-        assert error_body_suffix(text_response("x" * 500)) == f": {'x' * 200}"
+        assert error_body_suffix(text_response("x" * 500), NO_CREDENTIALS) == f": {'x' * 200}"
 
     def test_decodes_invalid_utf8_with_replacement_characters(self) -> None:
-        assert error_body_suffix(text_response(b"bad \xff")) == ": bad �"
+        assert error_body_suffix(text_response(b"bad \xff"), NO_CREDENTIALS) == ": bad �"
 
 
 class TestStripTrailingSlash:

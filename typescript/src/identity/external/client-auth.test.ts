@@ -5,6 +5,7 @@ import { Secret } from "../../models/secret.ts";
 import { signTestIdToken, testJwks } from "./_test_id_token.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
+import { githubProvider } from "./github.ts";
 import { oauth2Provider } from "./oauth2.ts";
 import { oidcProvider } from "./oidc.ts";
 import type { ExternalConnectionProvider } from "./provider.ts";
@@ -204,6 +205,11 @@ describe.each(["oauth2", "oidc"] as const)(
       ["starts with it and is not JSON", clientSecret, 200],
       ["has it inside broken JSON", `{"a": 1, "b": ${clientSecret}}`, 200],
       [
+        "has it as the error code",
+        JSON.stringify({ error: clientSecret }),
+        401,
+      ],
+      [
         "has it as the token_type",
         JSON.stringify({ access_token: "at-1", token_type: clientSecret }),
         200,
@@ -231,6 +237,102 @@ describe.each(["oauth2", "oidc"] as const)(
     });
   },
 );
+
+describe("a profile request that fails", () => {
+  const accessToken = "at-live-0123/4567";
+  const connectors = {
+    oauth2: (fetchStub: typeof fetch) =>
+      oauth2Provider({
+        id: "acme",
+        displayName: "Acme",
+        clientId,
+        clientSecret,
+        authorizationEndpoint: `${ISSUER}/authorize`,
+        tokenEndpoint: `${ISSUER}/token`,
+        userInfoEndpoint: `${ISSUER}/me`,
+        defaultScopes: [],
+        mapProfile: () => ({ subject: "person-1" }),
+        fetch: fetchStub,
+      }),
+    github: (fetchStub: typeof fetch) =>
+      githubProvider({ clientId, clientSecret, fetch: fetchStub }),
+  };
+
+  async function failure(
+    connector: keyof typeof connectors,
+    token: string,
+    answer: (request: Request) => Response,
+  ): Promise<ExternalAuthError> {
+    const provider = connectors[connector](async (input, init) =>
+      new URL(input instanceof Request ? input.url : input).pathname.endsWith(
+        "token",
+      )
+        ? Response.json({ access_token: token, token_type: "bearer" })
+        : answer(new Request(input, init)),
+    );
+    return await rejection(
+      () =>
+        provider.fetchProfile({
+          code: "code-1",
+          redirectUri,
+          codeVerifier: "verifier-1",
+        }),
+      ExternalAuthError,
+    );
+  }
+
+  it.each([
+    ["oauth2", 403],
+    ["oauth2", 200],
+    ["github", 200],
+  ] as const)(
+    "keeps the echoed access token and client secret out of the %s error for HTTP %s",
+    async (connector, status) => {
+      for (const credential of [accessToken, clientSecret]) {
+        const error = await failure(
+          connector,
+          accessToken,
+          () => new Response(`${credential} is refused`, { status }),
+        );
+        const shown = inspect(error, { depth: null });
+        expect(shown).toContain("[REDACTED]");
+        expect(shown).not.toContain(credential.slice(0, 8));
+      }
+    },
+  );
+
+  it.each(["oauth2", "github"] as const)(
+    "keeps an access token that no header can hold out of the %s error",
+    async (connector) => {
+      const error = await failure(connector, `${accessToken}\u2713`, () =>
+        Response.json({ id: 1 }),
+      );
+      expect(error.message).toContain("could not reach");
+      expect(inspect(error, { depth: null })).not.toContain(
+        accessToken.slice(0, 8),
+      );
+    },
+  );
+});
+
+it("keeps an echoed Authorization header out of a failed GitHub revocation", async () => {
+  const provider = githubProvider({
+    clientId,
+    clientSecret,
+    fetch: async (input, init) => {
+      const { headers } = new Request(input, init);
+      return Response.json(
+        { message: `got ${headers.get("authorization")}` },
+        { status: 500 },
+      );
+    },
+  });
+  const error = await rejection(
+    () => provider.revokeTokens({ accessToken: new Secret("at-live-0123") }),
+    ExternalAuthError,
+  );
+  expect(error.message).toContain("got Basic [REDACTED]");
+});
 
 it("still reads a refusal whose code looks like part of the secret", async () => {
   const provider = oauth2Provider({

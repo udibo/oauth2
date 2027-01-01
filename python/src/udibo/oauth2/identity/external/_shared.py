@@ -382,7 +382,7 @@ def json_object(value: object) -> dict[str, object] | None:
     return cast("dict[str, object]", value) if isinstance(value, dict) else None
 
 
-def error_body_suffix(response: Response, sent: SentCredentials = NO_CREDENTIALS) -> str:
+def error_body_suffix(response: Response, sent: SentCredentials) -> str:
     """A bounded one-line ``": <text>"`` for a failed response's body, or ``""``."""
     snippet = sanitize_provider_text(sent.redact(utf8_decode(response.body)))
     return f": {snippet}" if snippet else ""

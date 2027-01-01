@@ -268,13 +268,9 @@ pub(crate) async fn get(
     http.send(request, limits()).await
 }
 
-/// `: <body>` for an error message, bounded, or empty for a blank body.
-pub(crate) fn error_body_suffix(body: &[u8]) -> String {
-    error_body_suffix_without(body, &SentCredentials::default())
-}
-
-/// [`error_body_suffix`] with the credentials the request carried replaced.
-pub(crate) fn error_body_suffix_without(body: &[u8], sent: &SentCredentials) -> String {
+/// `: <body>` for an error message, bounded, with the credentials the request
+/// carried replaced, or empty for a blank body.
+pub(crate) fn error_body_suffix(body: &[u8], sent: &SentCredentials) -> String {
     let snippet = sanitize_provider_text(&sent.redact(&String::from_utf8_lossy(body)));
     if snippet.is_empty() {
         String::new()

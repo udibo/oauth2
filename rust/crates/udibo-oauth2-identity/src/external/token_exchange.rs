@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use udibo_oauth2::transport::{HttpClient, HttpError};
 
 use super::shared::{
-    MAX_PROVIDER_RESPONSE_BYTES, SentCredentials, describe, error_body_suffix_without, limits,
+    MAX_PROVIDER_RESPONSE_BYTES, SentCredentials, describe, error_body_suffix, limits,
     sanitize_provider_text,
 };
 use super::{ExternalAuthError, ExternalAuthErrorCode};
@@ -190,7 +190,7 @@ pub(crate) async fn run_token_exchange(
         return Err(fail(format!(
             "token endpoint responded with HTTP {}{}. {}",
             status.as_u16(),
-            error_body_suffix_without(response.body(), &sent),
+            error_body_suffix(response.body(), &sent),
             input.http_error_hint
         )));
     }

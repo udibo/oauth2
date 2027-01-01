@@ -98,7 +98,8 @@ export const MAX_PROVIDER_RESPONSE_BYTES: number = 64 * 1024;
 /**
  * Reads `res`'s body as text, stopping and cancelling it past `maxBytes`
  * ({@link MAX_PROVIDER_RESPONSE_BYTES} unless given). `source` names the endpoint in the
- * error message, e.g. `"the Acme profile endpoint"`.
+ * error message, e.g. `"the Acme profile endpoint"`, and `sent` lists the
+ * credentials the request carried, to keep out of it.
  *
  * @throws {ExternalAuthError} `provider_error` when the body is larger than
  *   the cap or stops arriving.
@@ -108,6 +109,7 @@ export async function readProviderText(
   provider: string,
   source: string,
   maxBytes: number = MAX_PROVIDER_RESPONSE_BYTES,
+  sent: readonly (string | undefined)[] = [],
 ): Promise<string> {
   let bytes: Uint8Array | null;
   try {
@@ -116,8 +118,8 @@ export async function readProviderText(
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `${source} response could not be read (${describeError(error)}).`,
-      { cause: error },
+      `${source} response could not be read (${describeWithout(error, sent)}).`,
+      causeWithout(error, sent),
     );
   }
   if (!bytes) {
@@ -133,7 +135,8 @@ export async function readProviderText(
 
 /**
  * Requests a provider's JSON endpoint with a bearer token, refusing redirects.
- * `source` names the endpoint in the error message.
+ * `source` names the endpoint in the error message, which never quotes the
+ * token.
  *
  * @throws {ExternalAuthError} `provider_error` when the endpoint cannot be
  *   reached before the deadline.
@@ -144,11 +147,12 @@ export async function fetchWithBearer(
   provider: string,
   source: string,
 ): Promise<Response> {
+  const token = request.accessToken.expose();
   try {
     return await fetchImpl(request.url, {
       redirect: "error",
       headers: {
-        Authorization: `Bearer ${request.accessToken.expose()}`,
+        Authorization: `Bearer ${token}`,
         Accept: request.accept,
       },
       signal: packageDeadlineSignal(
@@ -159,14 +163,16 @@ export async function fetchWithBearer(
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `could not reach ${source} (${describeError(error)}). Try again.`,
-      { cause: error },
+      `could not reach ${source} (${describeWithout(error, [token])}). ` +
+        `Try again.`,
+      causeWithout(error, [token]),
     );
   }
 }
 
 /**
- * Parses `res`'s bounded body as JSON.
+ * Parses `res`'s bounded body as JSON. `sent` lists the credentials the request
+ * carried, to keep out of the error message.
  *
  * @throws {ExternalAuthError} `provider_error` when the body cannot be read
  *   ({@link readProviderText}) or is not valid JSON.
@@ -175,8 +181,15 @@ export async function readProviderJson(
   res: Response,
   provider: string,
   source: string,
+  sent: readonly (string | undefined)[] = [],
 ): Promise<unknown> {
-  const text = await readProviderText(res, provider, source);
+  const text = await readProviderText(
+    res,
+    provider,
+    source,
+    MAX_PROVIDER_RESPONSE_BYTES,
+    sent,
+  );
   try {
     return JSON.parse(text);
   } catch (error) {
@@ -184,8 +197,8 @@ export async function readProviderJson(
       provider,
       "provider_error",
       `${source} returned a response that was not valid JSON ` +
-        `(${describeError(error)}).`,
-      { cause: error },
+        `(${describeWithout(error, sent)}).`,
+      causeWithout(error, sent),
     );
   }
 }
@@ -193,14 +206,20 @@ export async function readProviderJson(
 /**
  * Reads a failed response's body into a bounded, single-line `": <text>"`
  * suffix to append to an error message, or `""` when the body is empty,
- * unreadable, or larger than {@link MAX_PROVIDER_RESPONSE_BYTES}. Consumes
+ * unreadable, or larger than {@link MAX_PROVIDER_RESPONSE_BYTES}. `sent` lists
+ * the credentials the request carried, to keep out of the suffix. Consumes
  * the body, so the caller must not read it again.
  */
-export async function readErrorBody(res: Response): Promise<string> {
+export async function readErrorBody(
+  res: Response,
+  sent: readonly (string | undefined)[] = [],
+): Promise<string> {
   try {
     const bytes = await readBoundedBody(res, MAX_PROVIDER_RESPONSE_BYTES);
     if (!bytes) return "";
-    const snippet = sanitizeProviderText(new TextDecoder().decode(bytes));
+    const snippet = sanitizeProviderText(
+      redactSent(new TextDecoder().decode(bytes), sent),
+    );
     return snippet ? `: ${snippet}` : "";
   } catch {
     return "";
@@ -457,6 +476,22 @@ export function quotesSent(
     }
   }
   return false;
+}
+
+/** {@link describeError} without the credentials in `sent`. */
+function describeWithout(
+  error: unknown,
+  sent: readonly (string | undefined)[],
+): string {
+  return describeError(error, (text) => redactSent(text, sent));
+}
+
+/** `error` as the cause of another, unless it quotes a credential in `sent`. */
+export function causeWithout(
+  error: unknown,
+  sent: readonly (string | undefined)[],
+): ErrorOptions | undefined {
+  return quotesSent(error, sent) ? undefined : { cause: error };
 }
 
 const REDACTED = "[REDACTED]";

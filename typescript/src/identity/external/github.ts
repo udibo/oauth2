@@ -20,6 +20,7 @@ import {
   refreshExternalTokens,
   sendRevocation,
 } from "./_connection.ts";
+import { headerCredentials } from "./_client-auth.ts";
 import { runTokenExchange } from "./_token-exchange.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
@@ -148,7 +149,10 @@ export function githubProvider(
       await res.body?.cancel();
       return null;
     }
-    return await readProviderJson(res, id, url);
+    return await readProviderJson(res, id, url, [
+      accessToken.expose(),
+      clientSecret.expose(),
+    ]);
   }
 
   async function connect(input: ExternalProfileInput): Promise<{
@@ -270,6 +274,10 @@ export function githubProvider(
     async revokeTokens(
       tokens: Pick<ExternalTokens, "accessToken" | "refreshToken">,
     ): Promise<boolean> {
+      const authorization = encodeBasicAuth(
+        options.clientId,
+        clientSecret.expose(),
+      );
       await sendRevocation({
         provider: id,
         displayName: "GitHub",
@@ -278,15 +286,15 @@ export function githubProvider(
         )}/token`,
         method: "DELETE",
         headers: {
-          Authorization: encodeBasicAuth(
-            options.clientId,
-            clientSecret.expose(),
-          ),
+          Authorization: authorization,
           Accept: "application/vnd.github+json",
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ access_token: tokens.accessToken.expose() }),
-        credentials: [tokens.accessToken.expose(), clientSecret.expose()],
+        credentials: [
+          tokens.accessToken.expose(),
+          ...headerCredentials(authorization),
+        ],
         notFoundMeansEnded: tokens.refreshToken === undefined,
         fetch: fetchImpl,
       });

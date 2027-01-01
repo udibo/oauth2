@@ -18,10 +18,10 @@ import {
 } from "../../client/_http.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import {
+  causeWithout,
   describeError,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
-  quotesSent,
   redactSent,
   sanitizeProviderText,
 } from "./_shared.ts";
@@ -180,7 +180,7 @@ export async function runTokenExchange(
       `the ${displayName} token endpoint returned ` +
         `${withoutCredentials(describeMediaType(res))} that was not valid JSON ` +
         `(${describeError(error, withoutCredentials)}).`,
-      quotesSent(error, sent) ? undefined : { cause: error },
+      causeWithout(error, sent),
     );
   }
   if (!isJsonObject(parsed)) {

@@ -27,8 +27,8 @@ import {
   assertAuthorizationResponseIssuer,
   assertIdTokenClaims,
   type AzpPolicy,
+  causeWithout,
   describeError,
-  quotesSent,
   redactSent,
   idTokenClockTolerance,
   isProviderUrl,
@@ -297,7 +297,7 @@ export function oidcProvider(
         id,
         "provider_error",
         `token exchange failed (${described}). ` + tokenExchangeHint(error),
-        quotesSent(error, sent) ? undefined : { cause: error },
+        causeWithout(error, sent),
       );
     }
   }

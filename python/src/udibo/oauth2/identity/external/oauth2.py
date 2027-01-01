@@ -18,6 +18,7 @@ from udibo.oauth2.basic_auth import encode_basic_auth
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
+    SentCredentials,
     assert_authorization_response_issuer,
     assert_client_auth_method,
     authorization_params,
@@ -283,12 +284,13 @@ class _OAuth2Provider(ClosingConnector):
             source=source,
         )
         if not response.ok:
+            sent = SentCredentials(access_token.expose(), self._client_secret.expose())
             raise ExternalAuthError(
                 self.id,
                 ExternalAuthErrorCode.PROVIDER_ERROR,
                 f"profile endpoint responded with HTTP {response.status}"
-                f"{error_body_suffix(response)}. The access token was issued but lacks profile "
-                "access — ensure the identity scope is requested.",
+                f"{error_body_suffix(response, sent)}. The access token was issued but lacks "
+                "profile access — ensure the identity scope is requested.",
             )
         profile = json_object(parse_provider_json(response, provider=self.id, source=source))
         if profile is None:

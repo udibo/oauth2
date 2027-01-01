@@ -290,6 +290,35 @@ async def test_oauth2_keeps_an_echoed_basic_header_out_of_the_error() -> None:
         await provider.fetch_profile(CALLBACK)
 
 
+@pytest.mark.parametrize("credential", ["acme-access-token", "acme-secret"])
+async def test_oauth2_keeps_an_echoed_credential_out_of_a_failed_profile_request(
+    credential: str,
+) -> None:
+    provider = oauth2_provider(
+        id="acme",
+        display_name="Acme",
+        client_id="c",
+        client_secret="acme-secret",
+        authorization_endpoint="https://acme.example/authorize",
+        token_endpoint="https://acme.example/token",
+        user_info_endpoint="https://acme.example/me",
+        map_profile=by_id,
+        default_scopes=(),
+        transport=RouteTransport(
+            {
+                "https://acme.example/token": lambda _: json_response(
+                    {"access_token": "acme-access-token"}, 200
+                ),
+                "https://acme.example/me": lambda _: json_response(
+                    {"message": f"no access for {credential}"}, 403
+                ),
+            }
+        ),
+    )
+    with pytest.raises(ExternalAuthError, match=r"no access for \[REDACTED\]"):
+        await provider.fetch_profile(CALLBACK)
+
+
 @pytest.mark.parametrize(
     "written",
     [
