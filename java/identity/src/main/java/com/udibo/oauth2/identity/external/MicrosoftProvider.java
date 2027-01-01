@@ -224,6 +224,7 @@ public final class MicrosoftProvider implements ExternalProvider {
             ID,
             displayName(),
             doc.token(),
+            null,
             form,
             "id_token",
             "Check the Microsoft client credentials and redirect URI.",

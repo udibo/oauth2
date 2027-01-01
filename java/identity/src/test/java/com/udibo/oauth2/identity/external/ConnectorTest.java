@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpHeaders;
@@ -174,6 +175,7 @@ class ConnectorTest {
             b -> b.tokenEndpoint("http://localhost.evil.example/token"),
             b -> b.tokenEndpoint("http://127.1/token"),
             b -> b.issuer("http://idp.example", false),
+            b -> b.tokenEndpointAuthMethod(ClientAuthMethod.NONE),
             b -> b.authorizationParam("client_secret", "x"),
             b -> b.authorizationParam("code_challenge_method", "plain"),
             b -> b.authorizationEndpoint("https://idp.example/authorize?nonce=n"));

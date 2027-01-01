@@ -270,7 +270,12 @@ final class ExternalShared {
 
   /** {@code : <body>} for an error message, bounded, or empty for a blank body. */
   static String errorBodySuffix(byte[] body) {
-    String snippet = sanitizeProviderText(new String(body, StandardCharsets.UTF_8));
+    return errorBodySuffix(body, SentCredentials.NONE);
+  }
+
+  /** {@link #errorBodySuffix(byte[])} with the credentials the request carried replaced. */
+  static String errorBodySuffix(byte[] body, SentCredentials sent) {
+    String snippet = sanitizeProviderText(sent.redact(new String(body, StandardCharsets.UTF_8)));
     return snippet.isEmpty() ? "" : ": " + snippet;
   }
 

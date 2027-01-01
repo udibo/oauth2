@@ -9,6 +9,8 @@ import static com.udibo.oauth2.identity.external.ExternalShared.stringMember;
 import static com.udibo.oauth2.identity.external.ExternalShared.stripTrailingSlash;
 import static com.udibo.oauth2.identity.external.ExternalShared.withQueryParams;
 
+import com.udibo.oauth2.BasicAuth;
+import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DiscoveryCache;
@@ -93,6 +95,7 @@ public final class OidcProvider implements ExternalProvider {
   private final String displayName;
   private final String issuer;
   private final String clientId;
+  private final @Nullable Secret clientSecret;
   private final List<String> defaultScopes;
   private final AzpPolicy azp;
   private final Duration clockTolerance;
@@ -106,6 +109,7 @@ public final class OidcProvider implements ExternalProvider {
     this.displayName = builder.displayName;
     this.issuer = builder.issuer;
     this.clientId = builder.clientId;
+    this.clientSecret = builder.clientSecret;
     assertSecureUrl(id, issuer);
     this.defaultScopes = builder.scopes;
     this.azp = builder.azp;
@@ -130,6 +134,10 @@ public final class OidcProvider implements ExternalProvider {
     Secret secret = builder.clientSecret;
     if (secret != null) {
       client.clientSecret(secret);
+    }
+    ClientAuthMethod authMethod = builder.authMethod;
+    if (authMethod != null) {
+      client.tokenEndpointAuthMethod(authMethod);
     }
     DiscoveryCache cache = builder.discoveryCache;
     if (cache != null) {
@@ -264,9 +272,9 @@ public final class OidcProvider implements ExternalProvider {
     }
   }
 
-  private static String describeUpstream(UpstreamOAuth2Exception error) {
-    String code = sanitizeProviderText(error.code().value());
-    String description = sanitizeProviderText(error.description().orElse(""));
+  private static String describeUpstream(UpstreamOAuth2Exception error, SentCredentials sent) {
+    String code = sanitizeProviderText(sent.redact(error.code().value()));
+    String description = sanitizeProviderText(sent.redact(error.description().orElse("")));
     return description.isEmpty() || description.equals(code) ? code : code + ": " + description;
   }
 
@@ -282,7 +290,7 @@ public final class OidcProvider implements ExternalProvider {
           "OIDC discovery failed for issuer \""
               + issuer
               + "\" ("
-              + describeUpstream(e)
+              + describeUpstream(e, SentCredentials.NONE)
               + "). Check that the issuer URL is correct and serves \""
               + stripTrailingSlash(issuer)
               + "/.well-known/openid-configuration\".",
@@ -390,11 +398,19 @@ public final class OidcProvider implements ExternalProvider {
       return client.exchangeAuthorizationCode(
           input.code().expose(), input.redirectUri(), verifier == null ? Secret.of("") : verifier);
     } catch (UpstreamOAuth2Exception e) {
+      SentCredentials sent =
+          new SentCredentials()
+              .withBasic(clientSecret == null ? null : BasicAuth.encode(clientId, clientSecret))
+              .with(input.code())
+              .with(verifier);
+      String described = describeUpstream(e, sent);
+      // The cause quotes the provider's answer as it came.
+      boolean quotesCredentials = !described.equals(describeUpstream(e, SentCredentials.NONE));
       throw new ExternalAuthException(
           id,
           ExternalAuthErrorCode.PROVIDER_ERROR,
-          "token exchange failed (" + describeUpstream(e) + "). " + tokenExchangeHint(e.code()),
-          e);
+          "token exchange failed (" + described + "). " + tokenExchangeHint(e.code()),
+          quotesCredentials ? null : e);
     } catch (IllegalArgumentException e) {
       throw new ExternalAuthException(
           id,
@@ -554,6 +570,7 @@ public final class OidcProvider implements ExternalProvider {
     private String id = "oidc";
     private String displayName = "OpenID Connect";
     private @Nullable Secret clientSecret;
+    private @Nullable ClientAuthMethod authMethod;
     private List<String> scopes = List.of("openid", "email", "profile");
     private AzpPolicy azp = AzpPolicy.CONDITIONAL;
     private @Nullable DiscoveryCache discoveryCache;
@@ -596,6 +613,20 @@ public final class OidcProvider implements ExternalProvider {
      */
     public Builder clientSecret(Secret clientSecret) {
       this.clientSecret = Objects.requireNonNull(clientSecret, "clientSecret");
+      return this;
+    }
+
+    /**
+     * How the client secret reaches the token endpoint. Defaults to {@link
+     * ClientAuthMethod#CLIENT_SECRET_BASIC}; choose {@link ClientAuthMethod#CLIENT_SECRET_POST} for
+     * a provider that refuses HTTP Basic. It needs a {@link #clientSecret}.
+     *
+     * @param method the method; {@link #build} refuses {@link ClientAuthMethod#NONE} with a secret,
+     *     and the others without one
+     * @return this builder
+     */
+    public Builder tokenEndpointAuthMethod(ClientAuthMethod method) {
+      this.authMethod = Objects.requireNonNull(method, "method");
       return this;
     }
 

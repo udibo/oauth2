@@ -21,7 +21,7 @@ final readonly class OidcProvider implements ExternalProviderInterface
     /**
      * Use a trusted issuer and caches isolated to the same network policy. Disable redirects on the HTTP transport.
      * @param list<string> $scopes Permissions to request unless overridden at start.
-     * @param null|ClientAuthentication $tokenEndpointAuthMethod How the client secret reaches the token endpoint, Basic by default. Choose Post for a provider that refuses Basic. It needs a client secret, and None is refused.
+     * @param null|ClientAuthentication $authentication How the client secret reaches the token endpoint, Basic by default. Choose Post for a provider that refuses Basic. It needs a client secret, and None is refused.
      */
     public function __construct(
         private string $issuer,
@@ -37,10 +37,10 @@ final readonly class OidcProvider implements ExternalProviderInterface
         int $clockToleranceSeconds = 120,
         ?DiscoveryCacheInterface $discoveryCache = null,
         ?CacheInterface $jwksCache = null,
-        private ?ClientAuthentication $tokenEndpointAuthMethod = null,
+        private ?ClientAuthentication $authentication = null,
     ) {
-        if ($tokenEndpointAuthMethod !== null) {
-            ExternalHttp::method($id, $tokenEndpointAuthMethod, $clientSecret);
+        if ($authentication !== null) {
+            ExternalHttp::method($id, $authentication, $clientSecret);
         }
         ExternalHttp::endpoint($id, $issuer);
         if (str_contains($issuer, '?') || $id === '' || $clientSecret?->expose() === '') {
@@ -129,7 +129,7 @@ final readonly class OidcProvider implements ExternalProviderInterface
             throw new ExternalAuthError($this->id, ExternalAuthErrorCode::InvalidCallback);
         }
         $form = ['grant_type' => 'authorization_code','code' => $callback->code->expose(),'redirect_uri' => $callback->redirectUri,'code_verifier' => $callback->codeVerifier->expose()];
-        [$credentials, $auth] = ExternalHttp::authenticate($this->tokenEndpointAuthMethod ?? ClientAuthentication::Basic, $this->clientId, $this->clientSecret);
+        [$credentials, $auth] = ExternalHttp::authenticate($this->authentication ?? ClientAuthentication::Basic, $this->clientId, $this->clientSecret);
         $result = $this->transport->json($this->field($meta, 'token_endpoint'), $form + $credentials, basic: $auth);
         if (!$result instanceof \stdClass || property_exists($result, 'error') || !is_string($result->id_token ?? null) || $result->id_token === '' || $result->id_token === Secret::PLACEHOLDER
             || !is_string($result->access_token ?? null) || $result->access_token === '' || $result->access_token === Secret::PLACEHOLDER

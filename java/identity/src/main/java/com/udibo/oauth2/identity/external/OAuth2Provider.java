@@ -10,6 +10,8 @@ import static com.udibo.oauth2.identity.external.ExternalShared.readFailed;
 import static com.udibo.oauth2.identity.external.ExternalShared.stringMember;
 import static com.udibo.oauth2.identity.external.ExternalShared.withQueryParams;
 
+import com.udibo.oauth2.BasicAuth;
+import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
@@ -25,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A plain OAuth 2.0 connector (no discovery, no ID token) whose profile comes from a user-info
  * endpoint or the token response, mapped by the application. The client authenticates with {@code
- * client_secret} in the form.
+ * client_secret} in the form, or as {@link Builder#tokenEndpointAuthMethod} says.
  *
  * {@snippet class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="oauth2-provider"}
  */
@@ -41,6 +43,7 @@ public final class OAuth2Provider implements ExternalProvider {
   private final @Nullable String userInfoEndpoint;
   private final String clientId;
   private final Secret clientSecret;
+  private final ClientAuthMethod authMethod;
   private final OAuth2ProfileMapper mapProfile;
   private final List<String> defaultScopes;
   private final String scopeSeparator;
@@ -58,6 +61,7 @@ public final class OAuth2Provider implements ExternalProvider {
     this.userInfoEndpoint = builder.userInfoEndpoint;
     this.clientId = required(builder.clientId, "client");
     this.clientSecret = required(builder.clientSecret, "client");
+    this.authMethod = builder.authMethod;
     this.mapProfile = required(builder.mapProfile, "mapProfile");
     this.defaultScopes = List.copyOf(builder.scopes);
     this.scopeSeparator = builder.scopeSeparator;
@@ -87,6 +91,12 @@ public final class OAuth2Provider implements ExternalProvider {
     checkUrl("tokenEndpoint", tokenEndpoint);
     checkUrl("userInfoEndpoint", userInfoEndpoint);
     checkUrl("issuer", issuer);
+    if (authMethod == ClientAuthMethod.NONE) {
+      throw new ExternalAuthException(
+          id,
+          ExternalAuthErrorCode.CONFIGURATION,
+          "tokenEndpointAuthMethod must be CLIENT_SECRET_BASIC or CLIENT_SECRET_POST.");
+    }
     java.util.Set<String> named = new java.util.HashSet<>();
     String query = java.net.URI.create(authorizationEndpoint).getRawQuery();
     if (query != null) {
@@ -282,8 +292,13 @@ public final class OAuth2Provider implements ExternalProvider {
     form.add(Map.entry("grant_type", "authorization_code"));
     form.add(Map.entry("code", input.code().expose()));
     form.add(Map.entry("redirect_uri", input.redirectUri()));
-    form.add(Map.entry("client_id", clientId));
-    form.add(Map.entry("client_secret", clientSecret.expose()));
+    String authorization = null;
+    if (authMethod == ClientAuthMethod.CLIENT_SECRET_BASIC) {
+      authorization = BasicAuth.encode(clientId, clientSecret);
+    } else {
+      form.add(Map.entry("client_id", clientId));
+      form.add(Map.entry("client_secret", clientSecret.expose()));
+    }
     Secret verifier = input.codeVerifier();
     if (verifier != null && !verifier.expose().isEmpty()) {
       form.add(Map.entry("code_verifier", verifier.expose()));
@@ -294,6 +309,7 @@ public final class OAuth2Provider implements ExternalProvider {
             id,
             displayName,
             tokenEndpoint,
+            authorization,
             form,
             "access_token",
             "Check that clientId/clientSecret and the redirect URI match the "
@@ -381,6 +397,7 @@ public final class OAuth2Provider implements ExternalProvider {
     private @Nullable String userInfoEndpoint;
     private @Nullable String clientId;
     private @Nullable Secret clientSecret;
+    private ClientAuthMethod authMethod = ClientAuthMethod.CLIENT_SECRET_POST;
     private @Nullable OAuth2ProfileMapper mapProfile;
     private List<String> scopes = List.of();
     private String scopeSeparator = " ";
@@ -430,7 +447,7 @@ public final class OAuth2Provider implements ExternalProvider {
     }
 
     /**
-     * The client credentials, sent in the token request form. Required.
+     * The client credentials, sent as {@link #tokenEndpointAuthMethod} says. Required.
      *
      * @param clientId the client id
      * @param clientSecret the client secret
@@ -439,6 +456,19 @@ public final class OAuth2Provider implements ExternalProvider {
     public Builder client(String clientId, Secret clientSecret) {
       this.clientId = Objects.requireNonNull(clientId, "clientId");
       this.clientSecret = Objects.requireNonNull(clientSecret, "clientSecret");
+      return this;
+    }
+
+    /**
+     * How the client secret reaches the token endpoint. Defaults to {@link
+     * ClientAuthMethod#CLIENT_SECRET_POST}; choose {@link ClientAuthMethod#CLIENT_SECRET_BASIC} for
+     * a provider that reads it only from an HTTP Basic header.
+     *
+     * @param method the method; {@link #build} refuses {@link ClientAuthMethod#NONE}
+     * @return this builder
+     */
+    public Builder tokenEndpointAuthMethod(ClientAuthMethod method) {
+      this.authMethod = Objects.requireNonNull(method, "method");
       return this;
     }
 
@@ -538,10 +568,11 @@ public final class OAuth2Provider implements ExternalProvider {
      * @throws IllegalStateException when the endpoints, client, or mapper are missing
      * @throws ExternalAuthException {@code configuration} when an endpoint or the issuer is not
      *     {@code https} (plain {@code http} only on {@code localhost}, {@code 127.0.0.1} or {@code
-     *     [::1]}) or carries user information or a fragment, or when the authorization endpoint's
-     *     query or {@link #authorizationParam} sets a credential or binding the connector owns
-     *     ({@code client_secret}, {@code code_verifier}, {@code access_token}, {@code
-     *     code_challenge}, {@code code_challenge_method}, {@code nonce})
+     *     [::1]}) or carries user information or a fragment, when {@link #tokenEndpointAuthMethod}
+     *     is {@link ClientAuthMethod#NONE}, or when the authorization endpoint's query or {@link
+     *     #authorizationParam} sets a credential or binding the connector owns ({@code
+     *     client_secret}, {@code code_verifier}, {@code access_token}, {@code code_challenge},
+     *     {@code code_challenge_method}, {@code nonce})
      */
     public OAuth2Provider build() throws ExternalAuthException {
       OAuth2Provider provider = new OAuth2Provider(this);

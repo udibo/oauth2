@@ -255,6 +255,15 @@ time checks enabled. The default clock tolerance is 120 seconds. Keep the
 `at_hash` check when the claim is present. Require the same `sub` in UserInfo and the
 ID token. Never transfer verification to an address from another source.
 
+**How the client secret is sent.** `OAuth2Provider` puts the client ID and
+secret in the token request body. For a provider that reads them only from an
+HTTP Basic header, set
+`.with_token_endpoint_auth_method(TokenEndpointAuthMethod::ClientSecretBasic)`.
+`OidcProvider` starts from Basic and takes the same choice through
+`OidcProviderOptions::with_token_endpoint_auth_method`, for a provider that
+accepts only the body. The configuration is refused when the method has no
+secret to send.
+
 ## The two routes
 
 Each provider needs a start route and a callback route. The start route keeps

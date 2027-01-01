@@ -156,7 +156,7 @@ final class ExternalAdapterTest extends TestCase
         $start = (new ExternalAuthFlow($provider, $clock))->start('https://app.test/callback');
         self::assertStringStartsWith('https://id.test/start?', $start->url->expose());
         self::assertSame(['/app/.well-known/oauth-authorization-server','/app/.well-known/openid-configuration'], $requested);
-        foreach ([fn() => new OidcProvider('https://id.test', 'web', $http, $clock, clockToleranceSeconds: -1),fn() => new OidcProvider('https://id.test', 'web', $http, $clock, new Secret('')),fn() => new OidcProvider('https://id.test', 'web', $http, $clock, new Secret('secret'), tokenEndpointAuthMethod: ClientAuthentication::None),fn() => $provider->buildAuthorizationUrl(new ExternalAuthorizationUrlInput('https://app.test/callback', new Secret('state'), []))] as $check) {
+        foreach ([fn() => new OidcProvider('https://id.test', 'web', $http, $clock, clockToleranceSeconds: -1),fn() => new OidcProvider('https://id.test', 'web', $http, $clock, new Secret('')),fn() => new OidcProvider('https://id.test', 'web', $http, $clock, new Secret('secret'), authentication: ClientAuthentication::None),fn() => $provider->buildAuthorizationUrl(new ExternalAuthorizationUrlInput('https://app.test/callback', new Secret('state'), []))] as $check) {
             try {
                 $check();
                 self::fail('Expected configuration failure');

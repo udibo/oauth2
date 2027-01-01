@@ -22,11 +22,11 @@ final readonly class OAuth2Provider implements ExternalProviderInterface
      * @param null|list<string> $scopes Application override, superseded by explicit scopes at start.
      * @param bool $authorizationResponseIssParameterSupported Require iss on every callback.
      * @param array<string,string> $authorizationParams
-     * @param ClientAuthentication $tokenEndpointAuthMethod How the client secret reaches the token endpoint. Choose Basic for a provider that reads it only from that header. None is refused.
+     * @param ClientAuthentication $authentication How the client secret reaches the token endpoint. Choose Basic for a provider that reads it only from that header. None is refused.
      */
-    public function __construct(private string $id, private string $displayName, private string $authorizationEndpoint, private string $tokenEndpoint, private string $clientId, #[\SensitiveParameter] private Secret $clientSecret, private \Closure $mapProfile, ClientHttp $http, array $defaultScopes = [], private ?string $userInfoEndpoint = null, private ?string $issuer = null, private bool $authorizationResponseIssParameterSupported = false, private bool $usesPkce = false, private string $scopeSeparator = ' ', array $authorizationParams = [], ?array $scopes = null, private ClientAuthentication $tokenEndpointAuthMethod = ClientAuthentication::Post)
+    public function __construct(private string $id, private string $displayName, private string $authorizationEndpoint, private string $tokenEndpoint, private string $clientId, #[\SensitiveParameter] private Secret $clientSecret, private \Closure $mapProfile, ClientHttp $http, array $defaultScopes = [], private ?string $userInfoEndpoint = null, private ?string $issuer = null, private bool $authorizationResponseIssParameterSupported = false, private bool $usesPkce = false, private string $scopeSeparator = ' ', array $authorizationParams = [], ?array $scopes = null, private ClientAuthentication $authentication = ClientAuthentication::Post)
     {
-        ExternalHttp::method($id, $tokenEndpointAuthMethod, $clientSecret);
+        ExternalHttp::method($id, $authentication, $clientSecret);
         foreach ([$authorizationEndpoint,$tokenEndpoint,$userInfoEndpoint,$issuer] as $url) {
             if ($url !== null) {
                 ExternalHttp::endpoint($id, $url);
@@ -86,7 +86,7 @@ final readonly class OAuth2Provider implements ExternalProviderInterface
         if (($callback->iss === null ? $this->authorizationResponseIssParameterSupported : $callback->iss !== $this->issuer) || ($this->usesPkce && $callback->codeVerifier === null)) {
             throw new ExternalAuthError($this->id, ExternalAuthErrorCode::InvalidCallback);
         }
-        $raw = $this->transport->exchange($this->tokenEndpoint, $callback, $this->clientId, $this->clientSecret, method: $this->tokenEndpointAuthMethod);
+        $raw = $this->transport->exchange($this->tokenEndpoint, $callback, $this->clientId, $this->clientSecret, method: $this->authentication);
         $tokens = new OAuth2TokenResult(new Secret(is_string($raw->access_token) ? $raw->access_token : throw new \LogicException('Expected checked token')), new Secret(json_encode($raw, JSON_THROW_ON_ERROR)));
         $profile = $this->userInfoEndpoint === null ? $raw : $this->transport->json($this->userInfoEndpoint, bearer: $tokens->accessToken);
         if (!$profile instanceof \stdClass) {

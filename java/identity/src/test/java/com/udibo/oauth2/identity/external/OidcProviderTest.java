@@ -315,6 +315,22 @@ class OidcProviderTest {
   }
 
   @Test
+  void anEchoedSecretStaysOutOfTheErrorAndItsCause() throws Exception {
+    FakeIdp idp = new FakeIdp();
+    idp.tokenStatus = 401;
+    idp.tokenBody =
+        "{\"error\":\"invalid_client\",\"error_description\":\"no client has acme-secret\"}";
+    OidcProvider acme =
+        OidcProvider.builder(ISSUER, "client")
+            .clientSecret(Secret.of("acme-secret"))
+            .transport(idp)
+            .build();
+    ExternalAuthException error = refused(acme, ExternalAuthErrorCode.PROVIDER_ERROR);
+    assertTrue(error.getMessage().contains("no client has [REDACTED]"), error.getMessage());
+    assertEquals(null, error.getCause());
+  }
+
+  @Test
   void refusesAnUnverifiableIdToken() throws Exception {
     FakeIdp unknownKey = new FakeIdp();
     unknownKey.published = new ArrayList<>(List.of("es256-b"));

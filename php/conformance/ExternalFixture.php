@@ -109,7 +109,7 @@ final class ExternalFixture implements NetworkGuardInterface
             if ($c->provider === 'google') {
                 return GoogleProvider::create($c->client_id, $secret, $http, $this->clock, ...$options);
             }
-            return new OidcProvider($c->issuer, $c->client_id, $http, $this->clock, isset($c->client_secret) ? $secret : null, ...$options, tokenEndpointAuthMethod: $method);
+            return new OidcProvider($c->issuer, $c->client_id, $http, $this->clock, isset($c->client_secret) ? $secret : null, ...$options, authentication: $method);
         }
         if ($c->provider === 'github') {
             return new GithubProvider($c->client_id, $secret, $http, ...(isset($c->scopes) ? [$c->scopes] : []));
@@ -126,7 +126,7 @@ final class ExternalFixture implements NetworkGuardInterface
             $text = fn($field) => is_string($profile->$field ?? null) ? $profile->$field : null;
             return new OAuth2ProfileMapping($subject, ($profile->email_verified ?? null) === true, $text('email'), $text('name'), $text('given_name'), $text('family_name'), $text('picture'));
         };
-        return new OAuth2Provider('oauth2', 'Example', $c->authorization_endpoint, $c->token_endpoint, $c->client_id, $secret, $map, $http, $c->scopes ?? ['profile','email'], $c->userinfo_endpoint ?? null, $c->issuer ?? null, $c->require_iss ?? false, $c->uses_pkce ?? false, $c->scope_separator ?? ' ', (array) ($c->authorization_params ?? []), tokenEndpointAuthMethod: $method ?? ClientAuthentication::Post);
+        return new OAuth2Provider('oauth2', 'Example', $c->authorization_endpoint, $c->token_endpoint, $c->client_id, $secret, $map, $http, $c->scopes ?? ['profile','email'], $c->userinfo_endpoint ?? null, $c->issuer ?? null, $c->require_iss ?? false, $c->uses_pkce ?? false, $c->scope_separator ?? ' ', (array) ($c->authorization_params ?? []), authentication: $method ?? ClientAuthentication::Post);
     }
     private function save(string $document): string
     {
