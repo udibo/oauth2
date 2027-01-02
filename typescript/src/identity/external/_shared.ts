@@ -98,7 +98,8 @@ export const MAX_PROVIDER_RESPONSE_BYTES: number = 64 * 1024;
 /**
  * Reads `res`'s body as text, stopping and cancelling it past `maxBytes`
  * ({@link MAX_PROVIDER_RESPONSE_BYTES} unless given). `source` names the endpoint in the
- * error message, e.g. `"the Acme profile endpoint"`.
+ * error message, e.g. `"the Acme profile endpoint"`, and `sent` lists the
+ * credentials the request carried, to keep out of it.
  *
  * @throws {ExternalAuthError} `provider_error` when the body is larger than
  *   the cap or stops arriving.
@@ -108,6 +109,7 @@ export async function readProviderText(
   provider: string,
   source: string,
   maxBytes: number = MAX_PROVIDER_RESPONSE_BYTES,
+  sent: readonly (string | undefined)[] = [],
 ): Promise<string> {
   let bytes: Uint8Array | null;
   try {
@@ -116,8 +118,8 @@ export async function readProviderText(
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `${source} response could not be read (${describeError(error)}).`,
-      { cause: error },
+      `${source} response could not be read (${describeWithout(error, sent)}).`,
+      causeWithout(error, sent),
     );
   }
   if (!bytes) {
@@ -133,7 +135,8 @@ export async function readProviderText(
 
 /**
  * Requests a provider's JSON endpoint with a bearer token, refusing redirects.
- * `source` names the endpoint in the error message.
+ * `source` names the endpoint in the error message, which never quotes the
+ * token.
  *
  * @throws {ExternalAuthError} `provider_error` when the endpoint cannot be
  *   reached before the deadline.
@@ -144,11 +147,12 @@ export async function fetchWithBearer(
   provider: string,
   source: string,
 ): Promise<Response> {
+  const token = request.accessToken.expose();
   try {
     return await fetchImpl(request.url, {
       redirect: "error",
       headers: {
-        Authorization: `Bearer ${request.accessToken.expose()}`,
+        Authorization: `Bearer ${token}`,
         Accept: request.accept,
       },
       signal: packageDeadlineSignal(
@@ -159,14 +163,16 @@ export async function fetchWithBearer(
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `could not reach ${source} (${describeError(error)}). Try again.`,
-      { cause: error },
+      `could not reach ${source} (${describeWithout(error, [token])}). ` +
+        `Try again.`,
+      causeWithout(error, [token]),
     );
   }
 }
 
 /**
- * Parses `res`'s bounded body as JSON.
+ * Parses `res`'s bounded body as JSON. `sent` lists the credentials the request
+ * carried, to keep out of the error message.
  *
  * @throws {ExternalAuthError} `provider_error` when the body cannot be read
  *   ({@link readProviderText}) or is not valid JSON.
@@ -175,8 +181,15 @@ export async function readProviderJson(
   res: Response,
   provider: string,
   source: string,
+  sent: readonly (string | undefined)[] = [],
 ): Promise<unknown> {
-  const text = await readProviderText(res, provider, source);
+  const text = await readProviderText(
+    res,
+    provider,
+    source,
+    MAX_PROVIDER_RESPONSE_BYTES,
+    sent,
+  );
   try {
     return JSON.parse(text);
   } catch (error) {
@@ -184,8 +197,8 @@ export async function readProviderJson(
       provider,
       "provider_error",
       `${source} returned a response that was not valid JSON ` +
-        `(${describeError(error)}).`,
-      { cause: error },
+        `(${describeWithout(error, sent)}).`,
+      causeWithout(error, sent),
     );
   }
 }
@@ -193,14 +206,20 @@ export async function readProviderJson(
 /**
  * Reads a failed response's body into a bounded, single-line `": <text>"`
  * suffix to append to an error message, or `""` when the body is empty,
- * unreadable, or larger than {@link MAX_PROVIDER_RESPONSE_BYTES}. Consumes
+ * unreadable, or larger than {@link MAX_PROVIDER_RESPONSE_BYTES}. `sent` lists
+ * the credentials the request carried, to keep out of the suffix. Consumes
  * the body, so the caller must not read it again.
  */
-export async function readErrorBody(res: Response): Promise<string> {
+export async function readErrorBody(
+  res: Response,
+  sent: readonly (string | undefined)[] = [],
+): Promise<string> {
   try {
     const bytes = await readBoundedBody(res, MAX_PROVIDER_RESPONSE_BYTES);
     if (!bytes) return "";
-    const snippet = sanitizeProviderText(new TextDecoder().decode(bytes));
+    const snippet = sanitizeProviderText(
+      redactSent(new TextDecoder().decode(bytes), sent),
+    );
     return snippet ? `: ${snippet}` : "";
   } catch {
     return "";
@@ -403,25 +422,104 @@ const MIN_REDACTED_LENGTH = 8;
 
 /**
  * Replaces each credential we sent in text a provider answered with, plain or
- * form-encoded, so an error message never carries one back.
+ * encoded, so an error message never carries one back. A piece of one is
+ * replaced too: a length cap or a JSON parser's excerpt can cut it anywhere.
  */
 export function redactSent(
   text: string,
   credentials: Iterable<string | undefined>,
 ): string {
-  let redacted = text;
+  const inText = new Set(pieces(text));
+  if (inText.size === 0) return text;
+  const sent = new Set<string>();
   for (const credential of credentials) {
-    if (credential === undefined || credential.length < MIN_REDACTED_LENGTH) {
-      continue;
+    if (credential === undefined) continue;
+    for (const spelling of spellings(credential)) {
+      for (const piece of pieces(spelling)) {
+        if (inText.has(piece)) sent.add(piece);
+      }
     }
-    redacted = redacted
-      .replaceAll(credential, "[REDACTED]")
-      .replaceAll(formEncoded(credential), "[REDACTED]")
-      .replaceAll(encodeURIComponent(credential), "[REDACTED]");
   }
-  return redacted;
+  if (sent.size === 0) return text;
+  let redacted = "";
+  let kept = 0;
+  for (let start = 0; start + MIN_REDACTED_LENGTH <= text.length; start++) {
+    if (!sent.has(text.slice(start, start + MIN_REDACTED_LENGTH))) continue;
+    let end = start + MIN_REDACTED_LENGTH;
+    while (sent.has(text.slice(end + 1 - MIN_REDACTED_LENGTH, end + 1))) {
+      end++;
+    }
+    redacted += text.slice(kept, start) + REDACTED;
+    kept = end;
+    start = end - 1;
+  }
+  return redacted + text.slice(kept);
 }
 
-function formEncoded(value: string): string {
-  return new URLSearchParams({ v: value }).toString().slice("v=".length);
+/**
+ * Whether an error, or any error that caused it, quotes a credential we sent,
+ * which makes it unfit to attach as a cause.
+ */
+export function quotesSent(
+  error: unknown,
+  credentials: readonly (string | undefined)[],
+): boolean {
+  const quoted = (text: unknown) =>
+    typeof text === "string" && redactSent(text, credentials) !== text;
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (quoted(current.message) || Object.values(current).some(quoted)) {
+      return true;
+    }
+    if (
+      isOAuth2Error(current) &&
+      Object.values(current.extensions).some(quoted)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** {@link describeError} without the credentials in `sent`. */
+export function describeWithout(
+  error: unknown,
+  sent: readonly (string | undefined)[],
+): string {
+  return describeError(error, (text) => redactSent(text, sent));
+}
+
+/** `error` as the cause of another, unless it quotes a credential in `sent`. */
+export function causeWithout(
+  error: unknown,
+  sent: readonly (string | undefined)[],
+): ErrorOptions | undefined {
+  return quotesSent(error, sent) ? undefined : { cause: error };
+}
+
+const REDACTED = "[REDACTED]";
+
+function* pieces(text: string): Generator<string> {
+  for (let end = MIN_REDACTED_LENGTH; end <= text.length; end++) {
+    yield text.slice(end - MIN_REDACTED_LENGTH, end);
+  }
+}
+
+/** The ways a provider may write back a credential it received. */
+function spellings(credential: string): Set<string> {
+  const form = new URLSearchParams({ v: credential })
+    .toString()
+    .slice("v=".length);
+  const percent = encodeURIComponent(credential);
+  return new Set([
+    credential,
+    form,
+    percent,
+    lowerCaseEscapes(form),
+    lowerCaseEscapes(percent),
+    credential.replaceAll("/", String.raw`\/`),
+  ]);
+}
+
+function lowerCaseEscapes(encoded: string): string {
+  return encoded.replaceAll(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase());
 }

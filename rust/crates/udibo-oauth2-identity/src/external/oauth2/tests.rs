@@ -299,6 +299,46 @@ mod exchange {
     use super::*;
 
     #[test]
+    fn keeps_an_echoed_access_token_and_client_secret_out_of_a_failed_profile_request() {
+        for credential in ["acme-token", "acme-client-secret"] {
+            let http = FakeHttp::new(move |sent| {
+                if sent.url == format!("{ISSUER}/oauth/token") {
+                    reply_json(200, &json!({ "access_token": "acme-token" }))
+                } else {
+                    reply_json(
+                        403,
+                        &json!({ "message": format!("no access for {credential}") }),
+                    )
+                }
+            });
+            let provider = OAuth2Provider::new(
+                "acme",
+                "Acme",
+                OAuth2Endpoints::new(
+                    format!("{ISSUER}/oauth/authorize"),
+                    format!("{ISSUER}/oauth/token"),
+                )
+                .with_user_info(format!("{ISSUER}/me")),
+                "acme-client-id",
+                "acme-client-secret",
+                by_user_id(),
+                http,
+            );
+            let flow = ExternalAuthFlow::new(Arc::new(provider));
+            let (_, transient) = start(&flow);
+            let error = block_on(flow.finish(
+                &format!("code=acme-code&state={}", transient.state),
+                &transient,
+            ))
+            .unwrap_err();
+            assert!(
+                error.to_string().contains("no access for [REDACTED]"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
     fn sends_the_pkce_verifier_and_maps_the_token_response_without_a_user_info_endpoint() {
         let http = token_only();
         let flow = ExternalAuthFlow::new(Arc::new(acme(Arc::clone(&http)).with_pkce(true)));

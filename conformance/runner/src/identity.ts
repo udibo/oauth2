@@ -956,7 +956,11 @@ async function startRun(target: string, scenario: IdentityScenario, ops: OpsFile
   let seen = 0;
   if (configure.external) {
     const { upstream_hosts: _hosts, ...external } = configure.external as Record<string, unknown>;
-    if (typeof external.client_secret === "string" && external.client_secret !== "") secrets.add(external.client_secret);
+    if (typeof external.client_secret === "string" && external.client_secret !== "") {
+      secrets.add(external.client_secret);
+      const pair = new URLSearchParams([[String(external.client_id), external.client_secret]]).toString().replace("=", ":");
+      secrets.add(Buffer.from(pair).toString("base64"));
+    }
     if (typeof external.private_key === "string") secrets.add(external.private_key);
     configure.external = { ...external, upstream: Object.fromEntries([...fakes].map(([host, fake]) => [host, fake.url])) };
   }

@@ -12,6 +12,7 @@ from ada_url import URLSearchParams
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
+    SentCredentials,
     assert_authorization_response_issuer,
     bearer_get,
     json_object,
@@ -185,6 +186,7 @@ class _GithubProvider(ClosingConnector):
             ),
             provider=self.id,
             source=url,
+            sent=SentCredentials(access_token.expose()),
         )
         if not response.ok:
             return None

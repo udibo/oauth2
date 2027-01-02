@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use serde_json::{Map, Value};
+use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::client::{
     AuthRequestRecord, AuthRequestStorage, DirectClient, DirectClientOptions, DiscoveryCache,
     ExchangeOptions, IdTokenRejected, IdTokenRejectedKind, MemoryAuthRequestStorage,
+    TokenEndpointAuthMethod,
 };
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::random_token;
@@ -23,9 +25,10 @@ use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use super::id_token_keys::{ProviderKeySet, assert_access_token_hash};
 use super::oauth2::string_member;
 use super::shared::{
-    AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
+    AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims, SentCredentials,
     assert_authorization_response_issuer, assert_id_token_claims, describe, describe_oauth2_error,
-    get, is_provider_url, sanitize_provider_text, strip_trailing_slash, with_query_params,
+    describe_oauth2_error_without, get, is_provider_url, sanitize_provider_text,
+    strip_trailing_slash, with_query_params,
 };
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
@@ -125,6 +128,7 @@ pub struct OidcProvider {
     display_name: String,
     issuer: String,
     client_id: String,
+    client_secret: Option<SecretString>,
     default_scopes: Vec<String>,
     azp: AzpPolicy,
     clock_tolerance: Duration,
@@ -155,6 +159,9 @@ pub struct OidcProviderOptions {
     pub display_name: Option<String>,
     /// The client secret; without one the client is public.
     pub client_secret: Option<SecretString>,
+    /// How the client secret reaches the token endpoint; an HTTP Basic
+    /// header unless set. Needs a `client_secret`.
+    pub token_endpoint_auth_method: Option<TokenEndpointAuthMethod>,
     /// The scopes requested when the caller names none.
     pub scopes: Option<Vec<String>>,
     /// How the ID token's `azp` is checked.
@@ -205,6 +212,16 @@ impl OidcProviderOptions {
         self
     }
 
+    /// How the client secret reaches the token endpoint: pass
+    /// [`TokenEndpointAuthMethod::ClientSecretPost`] for a provider that
+    /// refuses HTTP Basic. Without a client secret [`OidcProvider::new`]
+    /// refuses it.
+    #[must_use]
+    pub fn with_token_endpoint_auth_method(mut self, method: TokenEndpointAuthMethod) -> Self {
+        self.token_endpoint_auth_method = Some(method);
+        self
+    }
+
     /// The default scopes.
     #[must_use]
     pub fn with_scopes(mut self, scopes: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -247,7 +264,8 @@ impl OidcProvider {
     /// # Errors
     ///
     /// `configuration` when the issuer is not an absolute `https` URL
-    /// (`http` only on localhost).
+    /// (`http` only on localhost), or when a token endpoint auth method is
+    /// named without a client secret.
     pub fn new(
         issuer: impl Into<String>,
         client_id: impl Into<String>,
@@ -281,8 +299,11 @@ impl OidcProvider {
             .with_id_token_keys(key_set.shared())
             .with_id_token_azp(options.azp)
             .with_id_token_clock_tolerance(clock_tolerance);
-        if let Some(secret) = options.client_secret {
+        if let Some(secret) = options.client_secret.clone() {
             client_options = client_options.with_client_secret(secret);
+        }
+        if let Some(method) = options.token_endpoint_auth_method {
+            client_options = client_options.with_token_endpoint_auth_method(method);
         }
         if let Some(cache) = options.discovery_cache {
             client_options = client_options.with_discovery_cache(cache);
@@ -315,6 +336,7 @@ impl OidcProvider {
             id,
             issuer,
             client_id,
+            client_secret: options.client_secret,
             clock,
             http: secure,
             auth_requests,
@@ -408,16 +430,31 @@ impl OidcProvider {
                     )
                     .with_source(error);
             }
-            self.fail(
+            let sent = self.sent_credentials(input);
+            let described = describe_oauth2_error_without(&error, &sent);
+            let failure = self.fail(
                 ExternalAuthErrorCode::ProviderError,
                 format!(
-                    "token exchange failed ({}). {}",
-                    describe_oauth2_error(&error),
+                    "token exchange failed ({described}). {}",
                     token_exchange_hint(&error)
                 ),
-            )
-            .with_source(error)
+            );
+            if sent.quoted_in(&error) {
+                failure
+            } else {
+                failure.with_source(error)
+            }
         })
+    }
+
+    fn sent_credentials(&self, input: &ExternalProfileInput<'_>) -> SentCredentials {
+        let mut sent = SentCredentials::default();
+        if let Some(secret) = &self.client_secret {
+            sent.add_basic(&encode_basic_auth(&self.client_id, secret.expose_secret()));
+        }
+        sent.add(input.code);
+        sent.add(input.code_verifier.unwrap_or_default());
+        sent
     }
 
     fn missing_jwks_uri(&self) -> ExternalAuthError {

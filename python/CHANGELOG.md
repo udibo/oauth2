@@ -7,6 +7,13 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 The Udibo guide adds a runnable Python example that checks whether a caller
 can edit or delete a post and handles a temporary outage separately.
 
+`oauth2_provider` and `oidc_provider` accept `token_endpoint_auth_method`, so a
+sign-in connector can send its client secret in an HTTP Basic header or in the
+token request body. The defaults stay as they were.
+
+A sign-in error no longer quotes the client secret when the provider repeats
+it in another encoding, past the length cap or in `error_uri`.
+
 Permission check failures now retain the upstream status, error identifier and numeric Retry-After delay without forwarding them to callers of the protected API.
 
 The porting guide corrects the installation extras and the keyword-only scope in BFF authentication.
@@ -88,6 +95,18 @@ UserInfo request after a person signs in.
 
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
+
+## [0.14.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.14.1) (2027-01-01)
+
+### Bug fixes
+
+- keep access tokens out of failed profile errors (#1971) (ebe54860)
+
+## [0.14.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.14.0) (2027-01-01)
+
+### Features
+
+- choose how sign-in connectors send the client secret in every port (#1968) (8f0f1f82)
 
 ## [0.13.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.13.1) (2026-12-31)
 

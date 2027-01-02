@@ -11,7 +11,8 @@ import { Secret } from "../../models/secret.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import { readBoundedBody } from "../../utils/_body.ts";
 import {
-  describeError,
+  causeWithout,
+  describeWithout,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
   redactSent,
@@ -59,8 +60,7 @@ export function readExternalTokens(
     )
   ) {
     throw fail(
-      `the token response's token_type is ` +
-        `"${sanitizeProviderText(String(raw.token_type))}", and only bearer ` +
+      `the token response's token_type is not "Bearer", and only bearer ` +
         `tokens can be used without a key this connector does not hold.`,
     );
   }
@@ -241,16 +241,15 @@ export async function sendRevocation(
       provider,
       "provider_error",
       `could not reach the ${displayName} revocation endpoint ` +
-        `(${describeError(error)}). The token may still work. Try again.`,
-      { cause: error },
+        `(${describeWithout(error, request.credentials)}). ` +
+        `The token may still work. Try again.`,
+      causeWithout(error, request.credentials),
     );
   }
   const body = safeParse(await bodyText(res));
   const [code = "", description = ""] = isJsonObject(body)
     ? [body.error, body.error_description ?? body.message].map((value) =>
-        typeof value === "string"
-          ? sanitizeProviderText(redactSent(value, request.credentials))
-          : "",
+        typeof value === "string" ? value : "",
       )
     : [];
   if (res.ok && !code) return;
@@ -261,7 +260,10 @@ export async function sendRevocation(
   const refusedClient =
     res.status === 401 ||
     (res.status < 500 && CLIENT_REFUSED_CODES.includes(code));
-  const detail = [code, description].filter(Boolean).join(": ");
+  const detail = [code, description]
+    .map((text) => sanitizeProviderText(redactSent(text, request.credentials)))
+    .filter(Boolean)
+    .join(": ");
   throw new ExternalAuthError(
     provider,
     refusedClient ? "configuration" : "provider_error",

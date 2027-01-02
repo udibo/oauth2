@@ -2,6 +2,8 @@ package external
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -82,6 +84,22 @@ func TestNewFlowAndAppleKeyRefusals(t *testing.T) {
 	} {
 		if _, err := NewAppleClientSecretFactory(AppleClientSecretOptions{Clock: clock, ClientID: "web", TeamID: "TEAM123456", KeyID: "KEY1234567", PrivateKey: oauth2.MustSecret(key)}); err == nil {
 			t.Error(name)
+		}
+	}
+}
+
+func TestProvidersRefuseAnAuthMethodThatSendsNoSecret(t *testing.T) {
+	for _, method := range []oauth2.ClientAuthMethod{oauth2.AuthNone, "private_key_jwt"} {
+		_, oidc := NewOIDCProvider(OIDCOptions{Issuer: "https://idp.example", ClientID: "web", ClientSecret: oauth2.MustSecret("s"), TokenEndpointAuthMethod: method})
+		_, plain := NewOAuth2Provider(OAuth2Options{ID: "acme", ClientID: "web", ClientSecret: oauth2.MustSecret("s"), TokenEndpointAuthMethod: method, AuthorizationEndpoint: "https://idp.example/a", TokenEndpoint: "https://idp.example/t",
+			MapProfile: func(context.Context, map[string]json.RawMessage, TokenResult) (*Profile, error) {
+				return &Profile{}, nil
+			}})
+		for provider, err := range map[string]error{"oidc": oidc, "oauth2": plain} {
+			var refusal *Error
+			if !errors.As(err, &refusal) || refusal.Code != Configuration {
+				t.Error(provider, method, err)
+			}
 		}
 	}
 }

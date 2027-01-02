@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpHeaders;
@@ -174,6 +175,7 @@ class ConnectorTest {
             b -> b.tokenEndpoint("http://localhost.evil.example/token"),
             b -> b.tokenEndpoint("http://127.1/token"),
             b -> b.issuer("http://idp.example", false),
+            b -> b.tokenEndpointAuthMethod(ClientAuthMethod.NONE),
             b -> b.authorizationParam("client_secret", "x"),
             b -> b.authorizationParam("code_challenge_method", "plain"),
             b -> b.authorizationEndpoint("https://idp.example/authorize?nonce=n"));
@@ -335,6 +337,46 @@ class ConnectorTest {
                 .build()
                 .fetchProfile(input(null)));
     assertTrue(down.getMessage().contains("could not reach the Acme profile endpoint (reset)"));
+  }
+
+  @Test
+  void anEchoedCredentialStaysOutOfAFailedProfileRequest() {
+    for (String credential : List.of("acme-access-token", SECRET.expose())) {
+      ExternalAuthException refused =
+          providerError(() ->
+              generic(
+                      new FakeTransport()
+                          .json(200, "{\"access_token\":\"acme-access-token\"}")
+                          .json(403, "no access for " + credential))
+                  .build()
+                  .fetchProfile(input(null)));
+      assertTrue(refused.getMessage().contains("no access for [REDACTED]"), refused.getMessage());
+    }
+  }
+
+  @Test
+  void aTransportFailureThatQuotesACredentialLosesItAndItsCause() {
+    ExternalAuthException profile =
+        providerError(() ->
+            generic(
+                    new FakeTransport()
+                        .json(200, "{\"access_token\":\"acme-access-token\"}")
+                        .fail(new java.io.IOException("bad status line acme-access-token")))
+                .build()
+                .fetchProfile(input(null)));
+    assertTrue(profile.getMessage().contains("bad status line [REDACTED]"), profile.getMessage());
+    assertNull(profile.getCause());
+    ExternalAuthException token =
+        providerError(() ->
+            generic(
+                    new FakeTransport()
+                        .fail(
+                            new java.io.IOException(
+                                "bad reply", new java.io.IOException(SECRET.expose()))))
+                .build()
+                .fetchProfile(input(null)));
+    assertTrue(token.getMessage().contains("(bad reply)"), token.getMessage());
+    assertNull(token.getCause());
   }
 
   @Test

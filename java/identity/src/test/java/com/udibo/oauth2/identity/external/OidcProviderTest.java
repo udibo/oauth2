@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.MemoryDiscoveryCache;
 import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.Secret;
@@ -312,6 +314,60 @@ class OidcProviderTest {
         refused(noIdToken, ExternalAuthErrorCode.PROVIDER_ERROR)
             .getMessage()
             .contains("contained no id_token"));
+  }
+
+  @Test
+  void anEchoedSecretStaysOutOfTheErrorAndItsCause() throws Exception {
+    for (String member :
+        List.of(
+            "\"error_description\":\"no client has acme-secret\"",
+            "\"error_description\":\"" + "x".repeat(190) + "acme-secret\"",
+            "\"error_description\":\"" + "x".repeat(300) + "acme-secret\"",
+            "\"error_description\":\"" + "x".repeat(502) + "acme-secret\"",
+            "\"error_uri\":\"https://idp.example/e?s=acme-secret\"")) {
+      FakeIdp idp = new FakeIdp();
+      idp.tokenStatus = 401;
+      idp.tokenBody = "{\"error\":\"invalid_client\"," + member + "}";
+      OidcProvider acme =
+          OidcProvider.builder(ISSUER, "client")
+              .clientSecret(Secret.of("acme-secret"))
+              .transport(idp)
+              .build();
+      ExternalAuthException error = refused(acme, ExternalAuthErrorCode.PROVIDER_ERROR);
+      assertFalse(error.getMessage().contains("acme-sec"), error.getMessage());
+      assertEquals(null, error.getCause());
+    }
+  }
+
+  @Test
+  void redactsACredentialHoweverTheProviderWritesIt() {
+    SentCredentials sent = new SentCredentials().with("abc~def+ghij/kl");
+    for (String written :
+        List.of(
+            "abc~def+ghij/kl",
+            "abc%7Edef%2Bghij%2Fkl",
+            "abc~def%2Bghij%2Fkl",
+            "abc~def%2bghij%2fkl",
+            "abc~def+ghij\\/kl")) {
+      assertEquals("sent [REDACTED].", sent.redact("sent " + written + "."));
+    }
+  }
+
+  @Test
+  void redactsQuicklyWhenTheCallbackCodeIsVeryLong() {
+    SentCredentials sent = new SentCredentials().with("/".repeat(100_000));
+    assertTimeoutPreemptively(Duration.ofSeconds(2), () -> sent.redact("x".repeat(200)));
+  }
+
+  @Test
+  void refusesAMethodWithoutASecretForAPublicClient() {
+    for (ClientAuthMethod method : ClientAuthMethod.values()) {
+      OidcProvider.Builder builder =
+          OidcProvider.builder(ISSUER, "client").tokenEndpointAuthMethod(method);
+      assertEquals(
+          ExternalAuthErrorCode.CONFIGURATION,
+          assertThrows(ExternalAuthException.class, builder::build).code());
+    }
   }
 
   @Test

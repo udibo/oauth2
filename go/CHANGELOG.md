@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.32.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.32.0) (2027-01-01)
+
+### Features
+
+- choose how sign-in connectors send the client secret in every port (#1968) (8f0f1f82)
+
 ## [v0.31.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.31.1) (2026-12-31)
 
 ### Bug fixes

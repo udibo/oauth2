@@ -17,8 +17,8 @@ with `cargo new check-expiry` and replace its dependencies section.
 
 ```toml
 [dependencies]
-udibo-oauth2 = "0.15"
-udibo-oauth2-testing = "0.15"
+udibo-oauth2 = "0.16"
+udibo-oauth2-testing = "0.16"
 ```
 
 Save this as `src/main.rs` and run `cargo run`. Advance the clock to one

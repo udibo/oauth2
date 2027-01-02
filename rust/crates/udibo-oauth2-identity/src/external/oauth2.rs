@@ -6,13 +6,15 @@ use std::fmt;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
+use udibo_oauth2::basic_auth::encode_basic_auth;
+use udibo_oauth2::client::TokenEndpointAuthMethod;
 use udibo_oauth2::pkce::generate_code_challenge;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::HttpClient;
 
 use super::shared::{
-    assert_authorization_response_issuer, describe, error_body_suffix, get, is_provider_url,
-    read_failed, with_query_params,
+    SentCredentials, assert_authorization_response_issuer, describe, error_body_suffix, get,
+    is_provider_url, read_failed, with_query_params,
 };
 use super::token_exchange::{TokenExchange, run_token_exchange};
 use super::{
@@ -107,13 +109,16 @@ const RESERVED_AUTHORIZATION_PARAMS: [&str; 6] = [
 
 /// A plain OAuth 2.0 connector, for providers
 /// [`OidcProvider`](super::OidcProvider) cannot cover. The client
-/// authenticates with `client_secret` in the form.
+/// authenticates with `client_secret` in the form, or as
+/// [`with_token_endpoint_auth_method`](Self::with_token_endpoint_auth_method)
+/// says.
 pub struct OAuth2Provider {
     id: String,
     display_name: String,
     endpoints: OAuth2Endpoints,
     client_id: String,
     client_secret: SecretString,
+    token_endpoint_auth_method: TokenEndpointAuthMethod,
     map_profile: OAuth2ProfileMapper,
     default_scopes: Vec<String>,
     scope_separator: String,
@@ -152,6 +157,7 @@ impl OAuth2Provider {
             endpoints,
             client_id: client_id.into(),
             client_secret: client_secret.into(),
+            token_endpoint_auth_method: TokenEndpointAuthMethod::ClientSecretPost,
             map_profile,
             default_scopes: Vec::new(),
             scope_separator: " ".to_owned(),
@@ -160,6 +166,15 @@ impl OAuth2Provider {
             issuer: None,
             http,
         }
+    }
+
+    /// How the client secret reaches the token endpoint; in the form unless
+    /// set. Pass [`TokenEndpointAuthMethod::ClientSecretBasic`] for a provider
+    /// that reads it only from an HTTP Basic header.
+    #[must_use]
+    pub fn with_token_endpoint_auth_method(mut self, method: TokenEndpointAuthMethod) -> Self {
+        self.token_endpoint_auth_method = method;
+        self
     }
 
     /// The scopes requested when the caller names none.
@@ -264,9 +279,14 @@ impl OAuth2Provider {
             ("grant_type", "authorization_code"),
             ("code", input.code),
             ("redirect_uri", input.redirect_uri),
-            ("client_id", self.client_id.as_str()),
-            ("client_secret", self.client_secret.expose_secret()),
         ];
+        let authorization = (self.token_endpoint_auth_method
+            == TokenEndpointAuthMethod::ClientSecretBasic)
+            .then(|| encode_basic_auth(&self.client_id, self.client_secret.expose_secret()));
+        if authorization.is_none() {
+            form.push(("client_id", self.client_id.as_str()));
+            form.push(("client_secret", self.client_secret.expose_secret()));
+        }
         if let Some(verifier) = input.code_verifier.filter(|verifier| !verifier.is_empty()) {
             form.push(("code_verifier", verifier));
         }
@@ -281,6 +301,7 @@ impl OAuth2Provider {
                 provider: &self.id,
                 display_name: &self.display_name,
                 endpoint: &self.endpoints.token,
+                authorization: authorization.as_deref(),
                 form,
                 required_field: "access_token",
                 http_error_hint: &hint,
@@ -315,11 +336,14 @@ impl OAuth2Provider {
         .await
         .map_err(|error| read_failed(&self.id, &source, error))?;
         if !response.status().is_success() {
+            let mut sent = SentCredentials::default();
+            sent.add(access_token.expose_secret());
+            sent.add(self.client_secret.expose_secret());
             return Err(fail(format!(
                 "profile endpoint responded with HTTP {}{}. The access token was issued but \
                  lacks profile access — ensure the identity scope is requested.",
                 response.status().as_u16(),
-                error_body_suffix(response.body())
+                error_body_suffix(response.body(), &sent)
             )));
         }
         match serde_json::from_slice::<Value>(response.body()) {

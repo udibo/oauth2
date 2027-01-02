@@ -1,5 +1,11 @@
 # Changes
 
+## [0.12.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.12.0) (2027-01-01)
+
+### Features
+
+- choose how sign-in connectors send the client secret in every port (#1968) (8f0f1f82)
+
 ## [0.11.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.11.0) (2026-12-31)
 
 ### Features

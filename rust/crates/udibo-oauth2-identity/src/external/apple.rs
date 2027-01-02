@@ -209,6 +209,7 @@ impl AppleProvider {
                 provider: APPLE_ID,
                 display_name: "Apple",
                 endpoint: APPLE_TOKEN_URL,
+                authorization: None,
                 form: vec![
                     ("grant_type", "authorization_code"),
                     ("code", input.code),

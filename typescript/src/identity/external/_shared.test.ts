@@ -9,6 +9,7 @@ import {
   type IdTokenClaimsInput,
   PROVIDER_TEXT_MAX_LENGTH,
   readErrorBody,
+  redactSent,
   sanitizeProviderText,
   stripTrailingSlash,
 } from "./_shared.ts";
@@ -335,6 +336,20 @@ describe("sanitizeProviderText", () => {
   it("flattens control characters to spaces", () => {
     expect(sanitizeProviderText("a\r\n\u001b[31mb\u0000c")).toStrictEqual(
       "a [31mb c",
+    );
+  });
+});
+
+describe("redactSent", () => {
+  it.each([
+    "abc~def+ghij/kl",
+    "abc%7Edef%2Bghij%2Fkl",
+    "abc~def%2Bghij%2Fkl",
+    "abc~def%2bghij%2fkl",
+    String.raw`abc~def+ghij\/kl`,
+  ])("replaces a credential written as %s", (written) => {
+    expect(redactSent(`sent ${written}.`, ["abc~def+ghij/kl"])).toBe(
+      "sent [REDACTED].",
     );
   });
 });

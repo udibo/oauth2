@@ -33,14 +33,31 @@ type OAuth2Options struct {
 	AuthorizationEndpoint, TokenEndpoint, UserInfoEndpoint string
 	ClientID                                               string
 	ClientSecret                                           oauth2.Secret
-	DefaultScopes                                          []string
-	ScopeSeparator                                         string
-	UsesPKCE                                               bool
-	AuthorizationParams                                    map[string]string
-	Issuer                                                 string
-	RequireIssuer                                          bool
-	MapProfile                                             ProfileMapper
-	Transport                                              http.RoundTripper
+	// TokenEndpointAuthMethod is how the client secret reaches the token
+	// endpoint: oauth2.AuthClientSecretPost (the default) or
+	// oauth2.AuthClientSecretBasic, for a provider that reads it only from an
+	// HTTP Basic header.
+	TokenEndpointAuthMethod oauth2.ClientAuthMethod
+	DefaultScopes           []string
+	ScopeSeparator          string
+	UsesPKCE                bool
+	AuthorizationParams     map[string]string
+	Issuer                  string
+	RequireIssuer           bool
+	MapProfile              ProfileMapper
+	Transport               http.RoundTripper
+}
+
+// checkAuthMethod refuses a method that sends no secret, or one named without
+// a secret to send.
+func checkAuthMethod(provider string, method oauth2.ClientAuthMethod, secret oauth2.Secret) error {
+	if method != oauth2.AuthClientSecretBasic && method != oauth2.AuthClientSecretPost {
+		return &Error{provider, Configuration, "TokenEndpointAuthMethod must be client_secret_basic or client_secret_post"}
+	}
+	if secret.IsEmpty() {
+		return &Error{provider, Configuration, "TokenEndpointAuthMethod needs a client secret"}
+	}
+	return nil
 }
 
 func providerHTTP(transport http.RoundTripper) *http.Client {
@@ -57,6 +74,12 @@ func NewOAuth2Provider(o OAuth2Options) (Provider, error) {
 	if o.ID == "" || o.ClientID == "" || o.ClientSecret.IsEmpty() || o.MapProfile == nil || !providerURL(o.AuthorizationEndpoint) || !providerURL(o.TokenEndpoint) ||
 		o.UserInfoEndpoint != "" && !providerURL(o.UserInfoEndpoint) || o.Issuer != "" && !providerURL(o.Issuer) || o.RequireIssuer && o.Issuer == "" {
 		return nil, &Error{o.ID, Configuration, "invalid OAuth provider endpoints, credentials, issuer policy or profile mapper"}
+	}
+	if o.TokenEndpointAuthMethod == "" {
+		o.TokenEndpointAuthMethod = oauth2.AuthClientSecretPost
+	}
+	if err := checkAuthMethod(o.ID, o.TokenEndpointAuthMethod, o.ClientSecret); err != nil {
+		return nil, err
 	}
 	u, _ := url.Parse(o.AuthorizationEndpoint)
 	q, err := url.ParseQuery(u.RawQuery)
@@ -156,7 +179,12 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 	if in.Code.IsEmpty() || !callbackURL(in.RedirectURI) || p.o.UsesPKCE && !oauth2.ValidVerifier(in.CodeVerifier.Expose()) {
 		return nil, &Error{p.o.ID, InvalidCallback, "callback lacks authorization code, redirect or required proof key"}
 	}
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code.Expose()}, "redirect_uri": {in.RedirectURI}, "client_id": {p.o.ClientID}, "client_secret": {p.o.ClientSecret.Expose()}}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {in.Code.Expose()}, "redirect_uri": {in.RedirectURI}}
+	basic := p.o.TokenEndpointAuthMethod == oauth2.AuthClientSecretBasic
+	if !basic {
+		form.Set("client_id", p.o.ClientID)
+		form.Set("client_secret", p.o.ClientSecret.Expose())
+	}
 	if !in.CodeVerifier.IsEmpty() {
 		form.Set("code_verifier", in.CodeVerifier.Expose())
 	}
@@ -165,6 +193,9 @@ func (p *oauthProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Pro
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if basic {
+		req.Header.Set("Authorization", oauth2.BasicAuth(p.o.ClientID, p.o.ClientSecret.Expose()))
+	}
 	raw, err := p.request(ctx, req)
 	if err != nil {
 		return nil, err

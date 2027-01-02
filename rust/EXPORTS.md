@@ -497,7 +497,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `GithubProviderOptions` |  |  | Not ported: `GithubProvider::new(client_id, client_secret, http)` with `with_scopes`. |
 | `OAuth2ProfileMapper` | `udibo_oauth2_identity::external::OAuth2ProfileMapper` |  |  |
 | `OAuth2ProfileMapping` | `udibo_oauth2_identity::external::OAuth2ProfileMapping` |  |  |
-| `oauth2Provider` | `udibo_oauth2_identity::external::OAuth2Provider::new` |  | Options are builder methods: `with_scopes`, `with_scope_separator`, `with_pkce`, `with_authorization_param` and `with_issuer`. Endpoints are an `OAuth2Endpoints`. |
+| `oauth2Provider` | `udibo_oauth2_identity::external::OAuth2Provider::new` |  | Options are builder methods: `with_scopes`, `with_scope_separator`, `with_pkce`, `with_authorization_param`, `with_issuer` and `with_token_endpoint_auth_method`. Endpoints are an `OAuth2Endpoints`. |
 | `OAuth2ProviderOptions` |  |  | Not ported: `OAuth2Provider::new` and its builder methods; `with_issuer(issuer, iss_parameter_supported)` makes the iss flag without an issuer unrepresentable. |
 | `OAuth2TokenResult` | `udibo_oauth2_identity::external::OAuth2TokenResult` |  |  |
 | `discordProvider` | `udibo_oauth2_identity::external::discord_provider` |  | Returns an `OAuth2Provider`. |

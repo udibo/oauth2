@@ -62,14 +62,16 @@ internal sealed partial class IdentityControl
             return ExternalProviders.Apple(new() { Clock = clock, ClientId = clientId, ClientSecretAsync = factory.GetAsync, Scopes = ReadScopes(config["scopes"]) ?? Scope.Parse("name email"), HttpClient = http });
         }
         private static AzpPolicy Party(JsonObject config) => (string?)config["azp"] switch { null or "conditional" => AzpPolicy.Conditional, "ignore" => AzpPolicy.Ignore, _ => throw new FormatException() };
+        private static ClientAuthenticationMethod? Method(JsonObject config) => (string?)config["token_endpoint_auth_method"] is { } method ? ClientAuthenticationMethod.Parse(method) : null;
         private OidcProvider OpenId(JsonObject config, HttpClient http)
         {
-            Check(config, "upstream", "issuer", "provider", "client_id", "client_secret", "scopes", "azp", "max_transient_age_ms");
+            Check(config, "upstream", "issuer", "provider", "client_id", "client_secret", "token_endpoint_auth_method", "scopes", "azp", "max_transient_age_ms");
             return new(new()
             {
                 Issuer = Text(config["issuer"]),
                 ClientId = Text(config["client_id"]),
                 ClientSecret = config["client_secret"] is { } secret ? new(Text(secret)) : null,
+                AuthenticationMethod = Method(config),
                 Clock = clock,
                 HttpClient = http,
                 Scopes = ReadScopes(config["scopes"]) ?? Scope.Parse("openid email profile"),
@@ -85,7 +87,7 @@ internal sealed partial class IdentityControl
         }
         private OAuth2Provider Generic(JsonObject config, HttpClient http)
         {
-            Check(config, "upstream", "provider", "client_id", "client_secret", "authorization_endpoint", "token_endpoint", "userinfo_endpoint", "issuer", "require_iss", "uses_pkce", "scopes", "scope_separator", "authorization_params", "max_transient_age_ms");
+            Check(config, "upstream", "provider", "client_id", "client_secret", "token_endpoint_auth_method", "authorization_endpoint", "token_endpoint", "userinfo_endpoint", "issuer", "require_iss", "uses_pkce", "scopes", "scope_separator", "authorization_params", "max_transient_age_ms");
             static string? Field(JsonNode? value) => value is JsonValue node && node.TryGetValue<string>(out var text) ? text : null;
             return new OAuth2Provider(http, new()
             {
@@ -94,6 +96,7 @@ internal sealed partial class IdentityControl
                 Clock = clock,
                 ClientId = Text(config["client_id"]),
                 ClientSecret = new(Text(config["client_secret"])),
+                AuthenticationMethod = Method(config) ?? ClientAuthenticationMethod.ClientSecretPost,
                 AuthorizationEndpoint = Text(config["authorization_endpoint"]),
                 TokenEndpoint = Text(config["token_endpoint"]),
                 UserInfoEndpoint = (string?)config["userinfo_endpoint"],

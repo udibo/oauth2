@@ -32,6 +32,7 @@ fn exchange_with(
             provider: "acme",
             display_name: "Acme",
             endpoint: ENDPOINT,
+            authorization: None,
             form: vec![
                 ("grant_type", "authorization_code"),
                 ("code", "the-code"),
@@ -756,4 +757,21 @@ mod oidc {
         assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
         assert!(error.message().contains("502"));
     }
+}
+
+#[test]
+fn keeps_the_credentials_it_sent_out_of_an_error_that_quotes_a_plain_body() {
+    let error = rejects(|_| {
+        respond(
+            502,
+            Some("text/plain"),
+            "proxy refused code=the-code&client_secret=acme-secret",
+        )
+    });
+    assert!(
+        error
+            .to_string()
+            .contains("proxy refused code=[REDACTED]&client_secret=[REDACTED]"),
+        "{error}"
+    );
 }

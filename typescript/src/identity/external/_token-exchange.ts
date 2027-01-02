@@ -18,7 +18,9 @@ import {
 } from "../../client/_http.ts";
 import { packageDeadlineSignal } from "../../utils/_default-fetch.ts";
 import {
+  causeWithout,
   describeError,
+  describeWithout,
   MAX_PROVIDER_RESPONSE_BYTES,
   PROVIDER_REQUEST_TIMEOUT_MS,
   redactSent,
@@ -87,6 +89,11 @@ export async function runTokenExchange(
   const fail = (message: string, options?: ErrorOptions) =>
     new ExternalAuthError(provider, "provider_error", message, options);
 
+  const sent = [
+    ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
+    ...headerCredentials(input.authorization),
+  ];
+
   let res: Response;
   try {
     res = await input.fetch(input.endpoint, {
@@ -107,8 +114,8 @@ export async function runTokenExchange(
   } catch (error) {
     throw fail(
       `could not reach the ${displayName} token endpoint ` +
-        `(${describeError(error)}). Try again.`,
-      { cause: error },
+        `(${describeWithout(error, sent)}). Try again.`,
+      causeWithout(error, sent),
     );
   }
 
@@ -122,11 +129,7 @@ export async function runTokenExchange(
     );
   }
 
-  const withoutCredentials = (text: string) =>
-    redactSent(text, [
-      ...CREDENTIAL_PARAMS.map((name) => input.body.get(name) ?? undefined),
-      ...headerCredentials(input.authorization),
-    ]);
+  const withoutCredentials = (text: string) => redactSent(text, sent);
 
   let body: BoundedBody = { text: "", oversized: false };
   let readError: unknown;
@@ -145,7 +148,7 @@ export async function runTokenExchange(
       input.onReportedError?.(reported.code, res.status);
       throw fail(
         `token endpoint responded with HTTP ${res.status}: ` +
-          `"${reported.code}"${reported.description}${reported.uri}. ` +
+          `"${reported.shownCode}"${reported.description}${reported.uri}. ` +
           `${input.tokenErrorHint(reported.code)} ${input.httpErrorHint}`,
       );
     }
@@ -159,8 +162,8 @@ export async function runTokenExchange(
   if (readError) {
     throw fail(
       `the ${displayName} token endpoint response could not be read ` +
-        `(${describeError(readError)}).`,
-      { cause: readError },
+        `(${describeWithout(readError, sent)}).`,
+      causeWithout(readError, sent),
     );
   }
   if (body.oversized) {
@@ -177,9 +180,9 @@ export async function runTokenExchange(
   } catch (error) {
     throw fail(
       `the ${displayName} token endpoint returned ` +
-        `${describeMediaType(res)} that was not valid JSON ` +
-        `(${describeError(error)}).`,
-      { cause: error },
+        `${withoutCredentials(describeMediaType(res))} that was not valid JSON ` +
+        `(${describeError(error, withoutCredentials)}).`,
+      causeWithout(error, sent),
     );
   }
   if (!isJsonObject(parsed)) {
@@ -193,7 +196,7 @@ export async function runTokenExchange(
   if (reported) input.onReportedError?.(reported.code, res.status);
   const value = parsed[requiredField];
   if (reported || typeof value !== "string" || value.length === 0) {
-    const code = reported?.code ?? `missing ${requiredField}`;
+    const code = reported?.shownCode ?? `missing ${requiredField}`;
     throw fail(
       `token exchange failed: "${code}"${reported?.description ?? ""}` +
         `${reported?.uri ?? ""}. ${input.tokenErrorHint(reported?.code)}`,
@@ -244,7 +247,9 @@ async function readBoundedBody(res: Response): Promise<BoundedBody> {
 }
 
 interface ReportedOAuth2Error {
+  /** As the provider sent it, to compare and never to quote. */
   code: string;
+  shownCode: string;
   description: string;
   uri: string;
 }
@@ -254,10 +259,10 @@ function reportedOAuth2Error(
   withoutCredentials: (text: string) => string,
 ): ReportedOAuth2Error | null {
   if (!isJsonObject(value)) return null;
-  const code = sanitizeProviderText(
-    withoutCredentials(asString(value.error) ?? ""),
-  );
+  const raw = asString(value.error) ?? "";
+  const code = sanitizeProviderText(raw);
   if (!code) return null;
+  const shownCode = sanitizeProviderText(withoutCredentials(raw));
   const description = sanitizeProviderText(
     withoutCredentials(asString(value.error_description) ?? ""),
   );
@@ -266,6 +271,7 @@ function reportedOAuth2Error(
   );
   return {
     code,
+    shownCode,
     description: description ? ` (${description})` : "",
     uri: uri ? ` [${uri}]` : "",
   };

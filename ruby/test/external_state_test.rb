@@ -60,4 +60,16 @@ class ExternalProviderTest < Minitest::Test
 
     assert_raises(Identity::ExternalError) { Identity::ExternalAuthFlow.new(provider: adapter, client_id: "app") }
   end
+
+  def test_refuses_a_client_secret_method_the_provider_cannot_send
+    { "oidc" => "none", "oauth2" => "private_key_jwt", "google" => "client_secret_post" }.each do |provider, method|
+      error = assert_raises(Identity::ExternalError) do
+        Identity::ExternalAuthFlow.new(provider: provider, client_id: "app", client_secret: OAuth::Secret.new("secret"),
+                                       token_endpoint_auth_method: method, issuer: "https://issuer.example",
+                                       authorization_endpoint: "https://issuer.example/authorize",
+                                       token_endpoint: "https://issuer.example/token", profile_mapper: ->(**) {})
+      end
+      assert_equal "configuration", error.code, provider
+    end
+  end
 end

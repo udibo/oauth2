@@ -139,19 +139,25 @@ mod error_body {
 
     #[test]
     fn returns_the_trimmed_body_as_a_suffix() {
-        assert_eq!(error_body_suffix(b"  bad client  "), ": bad client");
+        assert_eq!(
+            error_body_suffix(b"  bad client  ", &SentCredentials::default()),
+            ": bad client"
+        );
     }
 
     #[test]
     fn returns_an_empty_string_for_an_empty_or_blank_body() {
-        assert_eq!(error_body_suffix(b""), "");
-        assert_eq!(error_body_suffix(b"   \n "), "");
+        assert_eq!(error_body_suffix(b"", &SentCredentials::default()), "");
+        assert_eq!(
+            error_body_suffix(b"   \n ", &SentCredentials::default()),
+            ""
+        );
     }
 
     #[test]
     fn truncates_a_long_body_to_200_characters() {
         assert_eq!(
-            error_body_suffix("x".repeat(500).as_bytes()),
+            error_body_suffix("x".repeat(500).as_bytes(), &SentCredentials::default()),
             format!(": {}", "x".repeat(200))
         );
     }
@@ -504,5 +510,20 @@ fn callback_urls_also_allow_http_on_localhost_subdomains() {
         "not a url",
     ] {
         assert!(!is_callback_url(value), "{value}");
+    }
+}
+
+#[test]
+fn redacts_a_credential_however_the_provider_writes_it() {
+    let mut sent = SentCredentials::default();
+    sent.add("abc~def+ghij/kl");
+    for written in [
+        "abc~def+ghij/kl",
+        "abc%7Edef%2Bghij%2Fkl",
+        "abc~def%2Bghij%2Fkl",
+        "abc~def%2bghij%2fkl",
+        "abc~def+ghij\\/kl",
+    ] {
+        assert_eq!(sent.redact(&format!("sent {written}.")), "sent [REDACTED].");
     }
 }

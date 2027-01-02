@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import timedelta
-from typing import Final
+from typing import Final, Literal
 
 from udibo.oauth2._url import parse_url
+from udibo.oauth2.basic_auth import encode_basic_auth
 from udibo.oauth2.client._id_token import id_tokens_verified_by_caller
 from udibo.oauth2.client.direct_client import DirectClient
 from udibo.oauth2.client.discovery_cache import DiscoveryCache
@@ -21,8 +22,10 @@ from udibo.oauth2.identity.external._shared import (
     AzpPolicy,
     ClosingConnector,
     OwnedTransport,
+    SentCredentials,
     as_text,
     assert_authorization_response_issuer,
+    assert_client_auth_method,
     assert_id_token_claims,
     authorization_params,
     bearer_get,
@@ -187,6 +190,7 @@ class _OidcProvider(ClosingConnector):
         "_azp",
         "_client",
         "_client_id",
+        "_client_secret",
         "_clock",
         "_issuer",
         "_keys",
@@ -216,6 +220,7 @@ class _OidcProvider(ClosingConnector):
         issuer: str,
         client_id: str,
         client_secret: str | Secret | None,
+        token_endpoint_auth_method: Literal["client_secret_basic", "client_secret_post"] | None,
         scopes: Sequence[str],
         azp: AzpPolicy,
         clock_tolerance: timedelta,
@@ -230,6 +235,11 @@ class _OidcProvider(ClosingConnector):
         self.default_scopes = tuple(scopes)
         self._issuer = issuer
         self._client_id = client_id
+        self._client_secret = Secret.of(client_secret) if client_secret else None
+        if token_endpoint_auth_method is not None:
+            assert_client_auth_method(
+                id, token_endpoint_auth_method, has_secret=self._client_secret is not None
+            )
         try:
             self._azp = AzpPolicy(azp)
         except ValueError:
@@ -245,6 +255,7 @@ class _OidcProvider(ClosingConnector):
             self._client = DirectClient(
                 client_id=client_id,
                 client_secret=client_secret,
+                token_endpoint_auth_method=token_endpoint_auth_method,
                 issuer=issuer,
                 transport=self._sender,
                 discovery_cache=discovery_cache,
@@ -331,12 +342,30 @@ class _OidcProvider(ClosingConnector):
                 auth_request_storage=storage,
             )
         except Exception as error:
-            raise ExternalAuthError(
+            sent = self._sent_credentials(callback)
+            failure = ExternalAuthError(
                 self.id,
                 ExternalAuthErrorCode.PROVIDER_ERROR,
-                f"token exchange failed ({describe_error(error)}). {_token_exchange_hint(error)}",
-            ) from error
-        return dict(result.raw)
+                f"token exchange failed ({describe_error(error, sent)}). "
+                f"{_token_exchange_hint(error)}",
+            )
+            if not sent.quoted_in(error):
+                raise failure from error
+        else:
+            return dict(result.raw)
+        # Raised outside the handler, which would chain the error that quotes a credential.
+        raise failure
+
+    def _sent_credentials(self, callback: ExternalProfileInput) -> SentCredentials:
+        secret = self._client_secret
+        verifier = callback.code_verifier
+        return SentCredentials(
+            callback.code.expose(),
+            verifier.expose() if verifier is not None else None,
+            authorization=None
+            if secret is None
+            else encode_basic_auth(self._client_id, secret.expose()),
+        )
 
     async def _id_token_claims(
         self, response: dict[str, object], issuer: str, nonce: str | None
@@ -421,6 +450,7 @@ def oidc_provider(
     issuer: str,
     client_id: str,
     client_secret: str | Secret | None = None,
+    token_endpoint_auth_method: Literal["client_secret_basic", "client_secret_post"] | None = None,
     id: str = "oidc",  # noqa: A002 - the TypeScript option name
     display_name: str = "OpenID Connect",
     scopes: Sequence[str] = ("openid", "email", "profile"),
@@ -471,8 +501,12 @@ def oidc_provider(
         issuer: The issuer URL; https, or http for ``localhost``,
             ``127.0.0.1`` or ``[::1]`` only, as every discovered endpoint must be.
         client_id: The client id registered with the provider.
-        client_secret: The secret of a confidential client, sent with HTTP
-            Basic on the exchange; omit for a public client.
+        client_secret: The secret of a confidential client; omit for a public
+            client.
+        token_endpoint_auth_method: How ``client_secret`` reaches the token
+            endpoint: ``client_secret_basic`` (HTTP Basic, the default) or
+            ``client_secret_post``, for a provider that refuses HTTP Basic;
+            needs ``client_secret``.
         id: The provider id in profiles and error messages.
         display_name: The name for buttons and logs.
         scopes: The scopes requested by default.
@@ -488,7 +522,9 @@ def oidc_provider(
 
     Raises:
         ExternalAuthError: ``CONFIGURATION`` when ``issuer`` is not an
-            absolute https URL, or ``clock_tolerance`` is negative.
+            absolute https URL, ``clock_tolerance`` is negative, or
+            ``token_endpoint_auth_method`` is another value or is given
+            without ``client_secret``.
 
     """
     return _OidcProvider(
@@ -497,6 +533,7 @@ def oidc_provider(
         issuer=issuer,
         client_id=client_id,
         client_secret=client_secret,
+        token_endpoint_auth_method=token_endpoint_auth_method,
         scopes=scopes,
         azp=azp,
         clock_tolerance=clock_tolerance,

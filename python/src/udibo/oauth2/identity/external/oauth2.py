@@ -9,15 +9,18 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Final, Literal
 
 from ada_url import URLSearchParams
 
 from udibo.oauth2._url import parse_url
+from udibo.oauth2.basic_auth import encode_basic_auth
 from udibo.oauth2.identity.external._shared import (
     ClosingConnector,
     OwnedTransport,
+    SentCredentials,
     assert_authorization_response_issuer,
+    assert_client_auth_method,
     authorization_params,
     bearer_get,
     error_body_suffix,
@@ -152,6 +155,7 @@ class _OAuth2Provider(ClosingConnector):
         "_authorization_params",
         "_client_id",
         "_client_secret",
+        "_client_secret_basic",
         "_iss_required",
         "_issuer",
         "_map_profile",
@@ -180,6 +184,7 @@ class _OAuth2Provider(ClosingConnector):
         user_info_endpoint: str | None,
         client_id: str,
         client_secret: str | Secret,
+        token_endpoint_auth_method: Literal["client_secret_basic", "client_secret_post"],
         map_profile: OAuth2ProfileMapper,
         default_scopes: Sequence[str],
         scope_separator: str,
@@ -207,6 +212,7 @@ class _OAuth2Provider(ClosingConnector):
                 "authorization_response_iss_parameter_supported needs an issuer to compare the "
                 'callback\'s "iss" with — set the provider\'s issuer identifier as "issuer".',
             )
+        assert_client_auth_method(id, token_endpoint_auth_method, has_secret=True)
         self.id = id
         self.display_name = display_name
         self.default_scopes = tuple(default_scopes)
@@ -216,6 +222,7 @@ class _OAuth2Provider(ClosingConnector):
         self._user_info_endpoint = user_info_endpoint
         self._client_id = client_id
         self._client_secret = Secret.of(client_secret)
+        self._client_secret_basic = token_endpoint_auth_method == "client_secret_basic"
         self._map_profile = map_profile
         self._scope_separator = scope_separator
         self._authorization_params = dict(authorization_params)
@@ -238,8 +245,12 @@ class _OAuth2Provider(ClosingConnector):
         body.set("grant_type", "authorization_code")
         body.set("code", callback.code.expose())
         body.set("redirect_uri", callback.redirect_uri)
-        body.set("client_id", self._client_id)
-        body.set("client_secret", self._client_secret.expose())
+        authorization = None
+        if self._client_secret_basic:
+            authorization = encode_basic_auth(self._client_id, self._client_secret.expose())
+        else:
+            body.set("client_id", self._client_id)
+            body.set("client_secret", self._client_secret.expose())
         if callback.code_verifier:
             body.set("code_verifier", callback.code_verifier.expose())
         result = await run_token_exchange(
@@ -248,6 +259,7 @@ class _OAuth2Provider(ClosingConnector):
             display_name=self.display_name,
             endpoint=self._token_endpoint,
             body=body,
+            authorization=authorization,
             required_field="access_token",
             http_error_hint=(
                 "Check that client_id/client_secret and the redirect URI match the "
@@ -259,6 +271,7 @@ class _OAuth2Provider(ClosingConnector):
 
     async def _user_info(self, endpoint: str, access_token: Secret) -> dict[str, object]:
         source = f"the {self.display_name} profile endpoint"
+        sent = SentCredentials(access_token.expose(), self._client_secret.expose())
         response = await send_to_provider(
             self._transport.get(),
             bearer_get(
@@ -270,14 +283,15 @@ class _OAuth2Provider(ClosingConnector):
             ),
             provider=self.id,
             source=source,
+            sent=sent,
         )
         if not response.ok:
             raise ExternalAuthError(
                 self.id,
                 ExternalAuthErrorCode.PROVIDER_ERROR,
                 f"profile endpoint responded with HTTP {response.status}"
-                f"{error_body_suffix(response)}. The access token was issued but lacks profile "
-                "access — ensure the identity scope is requested.",
+                f"{error_body_suffix(response, sent)}. The access token was issued but lacks "
+                "profile access — ensure the identity scope is requested.",
             )
         profile = json_object(parse_provider_json(response, provider=self.id, source=source))
         if profile is None:
@@ -343,6 +357,9 @@ def oauth2_provider(
     client_secret: str | Secret,
     map_profile: OAuth2ProfileMapper,
     default_scopes: Sequence[str],
+    token_endpoint_auth_method: Literal[
+        "client_secret_basic", "client_secret_post"
+    ] = "client_secret_post",  # noqa: S107 - a method name, not a secret
     user_info_endpoint: str | None = None,
     scopes: Sequence[str] | None = None,
     scope_separator: str = " ",
@@ -355,7 +372,8 @@ def oauth2_provider(
     """Create a connector for a plain OAuth 2.0 provider from its endpoints and a profile mapper.
 
     The exchange posts ``authorization_code`` to ``token_endpoint`` with the
-    client credentials in the body (``client_secret_post``). The profile is
+    client credentials in the body unless ``token_endpoint_auth_method``
+    says otherwise. The profile is
     read from ``user_info_endpoint`` with the bearer token when set, else
     taken from the token response, and handed to ``map_profile``. With
     ``issuer`` set, the callback's ``iss`` (RFC 9207) is checked before the
@@ -370,9 +388,14 @@ def oauth2_provider(
         authorization_endpoint: Where the browser is sent.
         token_endpoint: Where the code is redeemed.
         client_id: The client id registered with the provider.
-        client_secret: The matching secret, sent as ``client_secret``.
+        client_secret: The matching secret, sent as
+            ``token_endpoint_auth_method`` says.
         map_profile: Turns the raw profile into normalized fields.
         default_scopes: The scopes requested when the caller passes none.
+        token_endpoint_auth_method: ``client_secret_post`` (the default)
+            sends the client credentials in the body; ``client_secret_basic``
+            sends them in an HTTP Basic header alone, for a provider that
+            reads them only there.
         user_info_endpoint: The profile endpoint, read with the bearer token;
             omit when the token response carries the profile.
         scopes: Replaces ``default_scopes`` when given.
@@ -393,7 +416,8 @@ def oauth2_provider(
             fragment, when ``authorization_params`` or the authorization
             endpoint's query sets ``client_secret``, ``code_verifier``,
             ``access_token``, ``code_challenge``, ``code_challenge_method``
-            or ``nonce``, or when
+            or ``nonce``, when ``token_endpoint_auth_method`` is another
+            value, or when
             ``authorization_response_iss_parameter_supported`` is set without
             ``issuer``.
 
@@ -406,6 +430,7 @@ def oauth2_provider(
         user_info_endpoint=user_info_endpoint,
         client_id=client_id,
         client_secret=client_secret,
+        token_endpoint_auth_method=token_endpoint_auth_method,
         map_profile=map_profile,
         default_scopes=default_scopes if scopes is None else scopes,
         scope_separator=scope_separator,

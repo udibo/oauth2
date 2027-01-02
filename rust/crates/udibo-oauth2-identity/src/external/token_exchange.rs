@@ -5,13 +5,14 @@
 //! exchanges through `DirectClient` instead.
 
 use bytes::Bytes;
-use http::header::{ACCEPT, CONTENT_TYPE};
+use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use http::{Method, Request, Response};
 use serde_json::{Map, Value};
 use udibo_oauth2::transport::{HttpClient, HttpError};
 
 use super::shared::{
-    MAX_PROVIDER_RESPONSE_BYTES, describe, error_body_suffix, limits, sanitize_provider_text,
+    MAX_PROVIDER_RESPONSE_BYTES, SentCredentials, describe, error_body_suffix, limits,
+    sanitize_provider_text,
 };
 use super::{ExternalAuthError, ExternalAuthErrorCode};
 
@@ -19,7 +20,10 @@ pub(crate) struct TokenExchange<'a> {
     pub(crate) provider: &'a str,
     pub(crate) display_name: &'a str,
     pub(crate) endpoint: &'a str,
-    /// The form to post; client authentication is already in it.
+    /// The `Authorization` header, for a client that authenticates there
+    /// rather than in `form`.
+    pub(crate) authorization: Option<&'a str>,
+    /// The form to post, with any client authentication it carries.
     pub(crate) form: Vec<(&'a str, &'a str)>,
     /// The field the connector cannot go on without.
     pub(crate) required_field: &'a str,
@@ -39,10 +43,27 @@ struct Reported {
     uri: String,
 }
 
-fn reported_error(value: Option<&Value>) -> Option<Reported> {
+const CREDENTIAL_PARAMS: [&str; 3] = ["client_secret", "code", "code_verifier"];
+
+fn sent_credentials(input: &TokenExchange<'_>) -> SentCredentials {
+    let mut sent = SentCredentials::default();
+    for (name, value) in &input.form {
+        if CREDENTIAL_PARAMS.contains(name) {
+            sent.add(value);
+        }
+    }
+    if let Some(authorization) = input.authorization {
+        sent.add_basic(authorization);
+    }
+    sent
+}
+
+fn reported_error(value: Option<&Value>, sent: &SentCredentials) -> Option<Reported> {
     let object = value?.as_object()?;
     let text = |name: &str| {
-        sanitize_provider_text(object.get(name).and_then(Value::as_str).unwrap_or_default())
+        sanitize_provider_text(
+            &sent.redact(object.get(name).and_then(Value::as_str).unwrap_or_default()),
+        )
     };
     let code = text("error");
     if code.is_empty() {
@@ -110,19 +131,21 @@ pub(crate) async fn run_token_exchange(
     let body = url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs(&input.form)
         .finish();
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(Method::POST)
         .uri(input.endpoint)
         .header(ACCEPT, "application/json")
-        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Bytes::from(body))
-        .map_err(|error| {
-            fail(format!(
-                "the {display_name} token endpoint \"{}\" is not a valid URL ({}).",
-                input.endpoint,
-                describe(&error)
-            ))
-        })?;
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded");
+    if let Some(authorization) = input.authorization {
+        request = request.header(AUTHORIZATION, authorization);
+    }
+    let request = request.body(Bytes::from(body)).map_err(|error| {
+        fail(format!(
+            "the {display_name} token endpoint \"{}\" is not a valid URL ({}).",
+            input.endpoint,
+            describe(&error)
+        ))
+    })?;
     let response = match http.send(request, limits()).await {
         Ok(response) => response,
         Err(error @ HttpError::ResponseTooLarge { .. }) => {
@@ -150,9 +173,10 @@ pub(crate) async fn run_token_exchange(
             status.as_u16()
         )));
     }
+    let sent = sent_credentials(&input);
     let parsed: Option<Value> = serde_json::from_slice(response.body()).ok();
     if !status.is_success() {
-        if let Some(reported) = reported_error(parsed.as_ref()) {
+        if let Some(reported) = reported_error(parsed.as_ref(), &sent) {
             return Err(fail(format!(
                 "token endpoint responded with HTTP {}: \"{}\"{}{}. {} {}",
                 status.as_u16(),
@@ -166,7 +190,7 @@ pub(crate) async fn run_token_exchange(
         return Err(fail(format!(
             "token endpoint responded with HTTP {}{}. {}",
             status.as_u16(),
-            error_body_suffix(response.body()),
+            error_body_suffix(response.body(), &sent),
             input.http_error_hint
         )));
     }
@@ -187,7 +211,7 @@ pub(crate) async fn run_token_exchange(
             describe_json_value(&parsed)
         )));
     };
-    let reported = reported_error(Some(&Value::Object(object.clone())));
+    let reported = reported_error(Some(&Value::Object(object.clone())), &sent);
     let value = object
         .get(input.required_field)
         .and_then(Value::as_str)

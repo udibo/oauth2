@@ -29,7 +29,7 @@ provider defaults without contacting Google. Supply a real client ID,
 secret and a network transport when you wire the provider into your app.
 
 With 64-bit PHP 8.4, install the library and a PSR-7 implementation in
-an empty directory with `composer require udibo/oauth2:^0.11 nyholm/psr7:^1.8`.
+an empty directory with `composer require udibo/oauth2:^0.12 nyholm/psr7:^1.8`.
 Save the code as `provider.php` and run `php -d zend.assertions=1 provider.php`.
 The test exits silently if the Google preset uses PKCE and a nonce and
 includes `openid` in its default scopes.
@@ -192,6 +192,13 @@ against the issuer’s keys. Keep issuer, audience, authorized party, nonce and
 time checks enabled. The default clock tolerance is 120 seconds. Keep the
 `at_hash` check when the claim is present. Require the same `sub` in UserInfo and the
 ID token. Never transfer verification to an address from another source.
+
+**How the client secret is sent.** `OAuth2Provider` puts the client ID and
+secret in the token request body. For a provider that reads them only from an
+HTTP Basic header, set `authentication: ClientAuthentication::Basic`.
+`OidcProvider` starts from Basic and takes the same choice through
+`authentication`, for a provider that accepts only the body. The configuration
+is refused when the method has no secret to send.
 
 ## Resolve the profile to an account
 

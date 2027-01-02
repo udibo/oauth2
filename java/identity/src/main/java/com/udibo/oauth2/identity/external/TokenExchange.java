@@ -25,6 +25,9 @@ import org.jspecify.annotations.Nullable;
  * credentials never reach another host.
  */
 final class TokenExchange {
+  private static final List<String> CREDENTIAL_PARAMS =
+      List.of("client_secret", "code", "code_verifier");
+
   private TokenExchange() {}
 
   /** The value of the required field, non-empty, and the whole token response. */
@@ -32,24 +35,24 @@ final class TokenExchange {
 
   private record Reported(String code, String description, String uri) {}
 
-  private static @Nullable Reported reportedError(@Nullable Object value) {
+  private static @Nullable Reported reportedError(@Nullable Object value, SentCredentials sent) {
     if (!(value instanceof Map<?, ?> object)) {
       return null;
     }
-    String code = text(object, "error");
+    String code = text(object, "error", sent);
     if (code.isEmpty()) {
       return null;
     }
-    String description = text(object, "error_description");
-    String uri = text(object, "error_uri");
+    String description = text(object, "error_description", sent);
+    String uri = text(object, "error_uri", sent);
     return new Reported(
         code,
         description.isEmpty() ? "" : " (" + description + ")",
         uri.isEmpty() ? "" : " [" + uri + "]");
   }
 
-  private static String text(Map<?, ?> object, String name) {
-    return sanitizeProviderText(object.get(name) instanceof String text ? text : "");
+  private static String text(Map<?, ?> object, String name, SentCredentials sent) {
+    return sanitizeProviderText(sent.redact(object.get(name) instanceof String text ? text : ""));
   }
 
   private static String describeJsonValue(@Nullable Object value) {
@@ -85,7 +88,9 @@ final class TokenExchange {
    * @param provider the connector id
    * @param displayName the connector name for messages
    * @param endpoint the token endpoint
-   * @param form the form to post; client authentication is already in it
+   * @param authorization the {@code Authorization} header of a client that authenticates there
+   *     rather than in {@code form}
+   * @param form the form to post, with any client authentication it carries
    * @param requiredField the field the connector cannot go on without
    * @param httpErrorHint the advice after an HTTP error
    * @param tokenErrorHint the advice for a reported error code, or {@code null} for none
@@ -95,6 +100,7 @@ final class TokenExchange {
       String provider,
       String displayName,
       String endpoint,
+      @Nullable String authorization,
       List<Map.Entry<String, String>> form,
       String requiredField,
       String httpErrorHint,
@@ -102,12 +108,15 @@ final class TokenExchange {
       throws ExternalAuthException, InterruptedException {
     HttpRequest request;
     try {
-      request =
+      HttpRequest.Builder builder =
           HttpRequest.builder("POST", URI.create(endpoint))
               .header("accept", "application/json")
               .header("content-type", "application/x-www-form-urlencoded")
-              .body(formEncode(form))
-              .build();
+              .body(formEncode(form));
+      if (authorization != null) {
+        builder.header("authorization", authorization);
+      }
+      request = builder.build();
     } catch (IllegalArgumentException e) {
       throw fail(
           provider,
@@ -119,6 +128,12 @@ final class TokenExchange {
               + describe(e)
               + ").",
           e);
+    }
+    SentCredentials sent = new SentCredentials().withBasic(authorization);
+    for (Map.Entry<String, String> field : form) {
+      if (CREDENTIAL_PARAMS.contains(field.getKey())) {
+        sent.with(field.getValue());
+      }
     }
     HttpResponse response;
     try {
@@ -142,9 +157,9 @@ final class TokenExchange {
           "could not reach the "
               + displayName
               + " token endpoint ("
-              + describe(e)
+              + sanitizeProviderText(sent.redact(describe(e)))
               + "). Try again.",
-          e);
+          sent.quotedIn(e) ? null : e);
     }
     int status = response.status();
     if (status >= 300 && status <= 399) {
@@ -159,7 +174,7 @@ final class TokenExchange {
           null);
     }
     if (!isSuccess(status)) {
-      Reported reported = reportedError(tryParse(response.body()));
+      Reported reported = reportedError(tryParse(response.body()), sent);
       if (reported != null) {
         throw fail(
             provider,
@@ -180,7 +195,7 @@ final class TokenExchange {
           provider,
           "token endpoint responded with HTTP "
               + status
-              + errorBodySuffix(response.body())
+              + errorBodySuffix(response.body(), sent)
               + ". "
               + httpErrorHint,
           null);
@@ -212,7 +227,7 @@ final class TokenExchange {
     }
     @SuppressWarnings("unchecked")
     Map<String, @Nullable Object> object = (Map<String, @Nullable Object>) parsed;
-    Reported reported = reportedError(object);
+    Reported reported = reportedError(object, sent);
     String value = object.get(requiredField) instanceof String text ? text : "";
     if (reported == null && !value.isEmpty()) {
       return new Result(value, object);
