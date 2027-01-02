@@ -283,9 +283,9 @@ export const bff = new HonoBff({
 Save as `app/handlers.js`. It serves the auth routes and passes browser
 requests on to the API with the user's access token.
 
-```jsx
+```js
 import { Hono } from "hono";
-import { bff } from "./bff";
+import { bff } from "./bff.js";
 
 const app = new Hono();
 app.route("/auth", bff.routes());
@@ -302,15 +302,16 @@ is signed in. `readSession` takes a Hono context, so a one-route Hono app
 turns the request's cookies into one. React's `cache` reads the session once
 per request, however many components ask.
 
-```jsx
+```js
 import "server-only";
 import { Hono } from "hono";
 import { headers } from "next/headers";
 import { cache } from "react";
-import { bff } from "./bff";
+import { bff } from "./bff.js";
 
 const reader = new Hono().get("/", async (c) => c.json(await bff.readSession(c)));
 
+/** @type {() => Promise<import("@udibo/oauth2/client").SessionState>} */
 export const getSession = cache(async () => {
   const cookie = (await headers()).get("cookie") ?? "";
   const response = await reader.request("/", { headers: { cookie } });
@@ -320,7 +321,8 @@ export const getSession = cache(async () => {
 
 Save as `app/layout.js`.
 
-```jsx
+```js
+/** @param {{ children: import("react").ReactNode }} props */
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
@@ -332,12 +334,12 @@ export default function RootLayout({ children }) {
 
 Save as `app/page.js`.
 
-```jsx
-import { getSession } from "./session";
+```js
+import { getSession } from "./session.js";
 
 export default async function Home() {
-  const { isAuthenticated } = await getSession();
-  return isAuthenticated ? (
+  const { isAuthenticated, user } = await getSession();
+  return isAuthenticated && user ? (
     <a href="/account">Account</a>
   ) : (
     <a href="/auth/login?return_to=/account">Sign in</a>
@@ -348,17 +350,17 @@ export default async function Home() {
 Save as `app/account/page.js`. The server sends a signed-out visitor away
 before it renders anything.
 
-```jsx
+```js
 import { redirect } from "next/navigation";
-import { getSession } from "../session";
-import { Controls } from "./controls";
+import { getSession } from "../session.js";
+import { Controls } from "./controls.js";
 
 export default async function Account() {
   const { isAuthenticated, user } = await getSession();
-  if (!isAuthenticated) redirect("/");
+  if (!isAuthenticated || !user) redirect("/");
   return (
     <main>
-      <h1>{user.name}</h1>
+      <h1>{typeof user.name === "string" ? user.name : "Account"}</h1>
       <Controls />
       <a href="/auth/logout?return_to=/">Sign out</a>
     </main>
@@ -369,24 +371,28 @@ export default async function Account() {
 Save as `app/account/actions.js`. A Server Action is a public endpoint that
 anyone can call without opening the page, so it checks the session itself.
 
-```jsx
+```js
 "use server";
 import { redirect } from "next/navigation";
-import { getSession } from "../session";
+import { getSession } from "../session.js";
 
+/**
+ * @param {string} _previous
+ * @param {FormData} form
+ */
 export async function saveNote(_previous, form) {
   const { isAuthenticated, user } = await getSession();
-  if (!isAuthenticated) redirect("/");
+  if (!isAuthenticated || typeof user?.sub !== "string") redirect("/");
   return `Saved for ${user.sub}: ${String(form.get("note")).slice(0, 100)}`;
 }
 ```
 
 Save as `app/account/controls.js`. This Client Component never sees a token.
 
-```jsx
+```js
 "use client";
 import { useActionState, useState } from "react";
-import { saveNote } from "./actions";
+import { saveNote } from "./actions.js";
 
 export function Controls() {
   const [orders, setOrders] = useState("");
