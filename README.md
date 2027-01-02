@@ -9,6 +9,8 @@ If you need an issuer,
 
 ## What you can build
 
+- **[Check permissions on a post](examples/check-permissions/README.md).** Run
+  the same allow, deny and outage cases offline in TypeScript, Python or Go.
 - **Protect an API.** Check access tokens and require scopes on each route.
 - **Add sign-in.** Sign users in with OpenID Connect through a
   backend-for-frontend, which keeps tokens out of the browser.

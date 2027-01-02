@@ -21,6 +21,7 @@ jobs:
     outputs:
       typescript: ${{ steps.diff.outputs.typescript }}
       guides: ${{ steps.diff.outputs.guides }}
+      lesson: ${{ steps.diff.outputs.lesson }}
     defaults:
       run:
         working-directory: .
@@ -40,8 +41,11 @@ jobs:
             exit 0
           fi
           git diff --name-only --no-renames "$BASE"...HEAD > "$RUNNER_TEMP/changed-paths"
+          if grep -Eq '^(examples/check-permissions/|(typescript|python|go)/docs/guides/use-udibo\.md$)' "$RUNNER_TEMP/changed-paths"; then
+            echo "lesson=true" >> "$GITHUB_OUTPUT"
+          fi
           # The public suffix test checks every generated copy against the snapshot list.
-          if grep -Eq '^(typescript/|codecov\.yml$|docs/|spec/|conformance/|\.github/|[^/]+/llms\.txt$)' "$RUNNER_TEMP/changed-paths" ||
+          if grep -Eq '^(typescript/|examples/check-permissions/|codecov\.yml$|docs/|spec/|conformance/|\.github/|[^/]+/llms\.txt$)' "$RUNNER_TEMP/changed-paths" ||
              grep -Eq '^(rust/crates/udibo-oauth2/src/public_suffix/rules\.rs$|go/internal/publicsuffix/public-suffix-list\.txt$|csharp/src/Udibo\.OAuth2/public-suffix-list\.txt$|java/core/src/main/resources/com/udibo/oauth2/public-suffix-list\.txt$|php/resources/public-suffix\.json$|python/src/udibo/oauth2/server/_public_suffix_rules\.py$|ruby/udibo-oauth2/lib/udibo/oauth2/public_suffix\.json$)' "$RUNNER_TEMP/changed-paths"; then
             echo "typescript=true" >> "$GITHUB_OUTPUT"
           else
@@ -85,6 +89,19 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
           cache-dependency-path: typescript/pnpm-lock.yaml
+      - name: Set up Go for the permission lesson
+        if: needs.changes.outputs.typescript == 'true' && (matrix.coverage && needs.changes.outputs.lesson == 'true')
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Check permission samples against published clients
+        if: needs.changes.outputs.typescript == 'true' && (matrix.coverage && needs.changes.outputs.lesson == 'true')
+        working-directory: examples/check-permissions
+        run: |
+          node --test check.test.mjs
+          node verify.mjs install "$RUNNER_TEMP/permission-example"
+          node verify.mjs run "$RUNNER_TEMP/permission-example"
       # A port guide can break the shared sample contract. Run it on one
       # required check when the full TypeScript suite is otherwise skipped.
       - name: Check shared guide samples
@@ -92,6 +109,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec vitest run scripts/languages-manifest.test.ts
+          node ../examples/check-permissions/check.mjs
       - name: Check public release references
         if: needs.changes.outputs.typescript == 'true' && (github.event_name == 'pull_request' && matrix.coverage)
         env:

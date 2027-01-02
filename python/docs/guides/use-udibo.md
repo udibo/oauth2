@@ -102,28 +102,68 @@ route, after the token was accepted, without another call to the tenant.
 A token's claims answer for the organization it was issued in, as of when it
 was issued. For anything else, such as another organization, one of your own
 resources, or a decision that must be current, ask the tenant's permission
-check endpoint with the caller's access token:
+check endpoint with the caller's access token.
+
+Ada wants to edit or delete “Field notes” (`post-42`) at Northwind Press
+(`org-2`). Load the post from trusted storage. Its `organizationId` tells
+you where to check both permissions.
 
 <!-- sample: check-permissions -->
 ```python no_run
+from udibo.oauth2 import TemporarilyUnavailableError, transport
 from udibo.oauth2.client import CheckResource, check_permissions
 
 
-async def can_write_posts(access_token: str, organization_id: str) -> bool:
-    answer = await check_permissions(
-        "https://tenant-id.udibo.com/api/check",
-        access_token,
-        ["posts:write"],
-        resource=CheckResource(type="organization", id=organization_id),
-    )
-    return answer.results["posts:write"]
+async def check_post(
+    endpoint: str, access_token: str, post: dict[str, str], client: transport.HttpTransport
+) -> list[str]:
+    """Report access to a post in its owning organization."""
+    post_id = post["id"]
+    permissions = ["posts:write", "posts:delete"]
+    try:
+        answer = await check_permissions(
+            endpoint,
+            access_token,
+            permissions,
+            resource=CheckResource(type="organization", id=post["organizationId"]),
+            transport=client,
+        )
+    except TemporarilyUnavailableError:
+        return [f"{post_id} check: temporarily unavailable"]
+
+    lines: list[str] = []
+    for permission in permissions:
+        action = permission.removeprefix("posts:")
+        decision = "allowed" if answer.results[permission] else "denied"
+        lines.append(f"{post_id} {action}: {decision}")
+    return lines
 ```
 
-The answer covers only the resource you name. An answer that does not match
-the question, such as one about another resource or one that leaves out an
-asked permission, is refused as an error rather than read as a denial. Pass a
-long-lived `transport=AiohttpTransport()` from `udibo.oauth2.transport` when
-you check often, so each call reuses its connections.
+[Download the Python example](https://www.udibo.com/examples/check-permissions/python.tar.gz)
+and unpack it. With Python 3.11 or later, install the dependencies in the
+extracted directory and run the last command offline.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -I -m pip install -r requirements.txt
+.venv/bin/python -I main.py
+```
+
+```text
+post-42 write: allowed
+post-42 delete: denied
+post-42 check: temporarily unavailable
+```
+
+A local transport returns two responses. The first lets Ada edit the post
+and denies deletion. The next check gets HTTP 503. The client raises
+`TemporarilyUnavailableError`, so the app defers the operation until it
+can get a decision.
+
+The answer covers only the named organization. The client raises an error
+if the response names another resource or leaves out a permission. For live
+checks, pass your tenant's check endpoint and reuse an
+`AiohttpTransport` from `udibo.oauth2.transport` across calls.
 
 ## Test the integration
 
