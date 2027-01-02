@@ -46,7 +46,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -81,6 +81,8 @@ export interface Snippet {
   code: string;
   /** Which of the two extractors produced it. */
   origin: SnippetOrigin;
+  /** A module in the Next.js guide, checked alongside its relative imports. */
+  appFile?: string;
 }
 
 /** Checkable blocks found in one file, plus how many opted out with `ignore`. */
@@ -109,14 +111,30 @@ export function extractMarkdownSnippets(
   const snippets: Snippet[] = [];
   let ignored = 0;
   let index = 0;
+  let appFile: string | undefined;
   while (index < lines.length) {
     const opening = FENCE.exec(lines[index]!);
     if (!opening) {
+      if (
+        source === "docs/guides/nextjs.md" &&
+        lines[index]!.startsWith("Save as `app/")
+      ) {
+        appFile = /^Save as `(app\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.js)`/.exec(
+          lines[index]!,
+        )?.[1];
+        if (!appFile)
+          throw new Error(`${source}:${index + 1}: invalid app module path`);
+      }
       index++;
       continue;
     }
     const info = opening[1]!.trim().split(/\s+/);
     const lang = info[0] === "js" ? "js" : langOf(info);
+    if (appFile && (lang !== "js" || info.includes("ignore"))) {
+      throw new Error(
+        `${source}:${index + 1}: expected a checked js block for ${appFile}`,
+      );
+    }
     const start = index + 1;
     let end = start;
     while (end < lines.length && !FENCE.test(lines[end]!)) end++;
@@ -130,9 +148,11 @@ export function extractMarkdownSnippets(
           lang,
           code: lines.slice(start, end).join("\n"),
           origin: "markdown",
+          appFile,
         });
       }
     }
+    appFile = undefined;
     index = end + 1;
   }
   return { snippets, ignored };
@@ -338,7 +358,7 @@ export function snippetTsconfig(
       verbatimModuleSyntax: false,
       paths,
     },
-    include: ["*.js", "*.ts", "*.tsx"],
+    include: ["*.js", "*.ts", "*.tsx", "app/**/*.js"],
   };
 }
 
@@ -359,7 +379,9 @@ export function parseDiagnostics(output: string): Diagnostic[] {
       /^error (TS\d+): (.*)$/.exec(line);
     if (match && match.length === 6) {
       const file =
-        /doc-check[\\/]([\w.-]+\.(?:js|tsx?))$/.exec(match[1]!)?.[1] ?? null;
+        /doc-check\/([\w./-]+\.(?:js|tsx?))$/.exec(
+          match[1]!.replaceAll("\\", "/"),
+        )?.[1] ?? null;
       found.push({ file, text: `${match[4]}: ${match[5]}` });
     } else if (match) {
       found.push({ file: null, text: `${match[1]}: ${match[2]}` });
@@ -371,6 +393,7 @@ export function parseDiagnostics(output: string): Diagnostic[] {
 }
 
 function fileNameFor(snippet: Snippet): string {
+  if (snippet.appFile) return snippet.appFile;
   const slug = snippet.source
     .replace(/\.tsx?$/, "")
     .replace(/\.md$/, "")
@@ -399,6 +422,36 @@ function markdownFiles(root: string): string[] {
 
 function clean(outDir: string): void {
   rmSync(outDir, { recursive: true, force: true });
+}
+
+// Only this app sees these contracts. The browser harness also type-checks the
+// same files against the installed Next.js package in its clean project.
+function writeNextContracts(outDir: string): void {
+  const modules = join(outDir, "app", "node_modules");
+  mkdirSync(join(modules, "next"), { recursive: true });
+  mkdirSync(join(modules, "server-only"), { recursive: true });
+  writeFileSync(
+    join(modules, "next", "package.json"),
+    JSON.stringify({
+      exports: {
+        "./headers": "./headers.d.ts",
+        "./navigation": "./navigation.d.ts",
+      },
+    }),
+  );
+  writeFileSync(
+    join(modules, "server-only", "package.json"),
+    JSON.stringify({ exports: "./index.d.ts" }),
+  );
+  writeFileSync(join(modules, "server-only", "index.d.ts"), "export {};\n");
+  writeFileSync(
+    join(modules, "next", "headers.d.ts"),
+    "export function headers(): Promise<Pick<Headers, 'get'>>;\n",
+  );
+  writeFileSync(
+    join(modules, "next", "navigation.d.ts"),
+    "export function redirect(url: string): never;\n",
+  );
 }
 
 function main(args: string[]): number {
@@ -458,8 +511,12 @@ function main(args: string[]): number {
     JSON.stringify(snippetTsconfig(entrypoints(root)), null, 2),
   );
   const written = new Map<string, Snippet>();
+  if (snippets.some((snippet) => snippet.appFile)) writeNextContracts(outDir);
   for (const snippet of snippets) {
     const name = fileNameFor(snippet);
+    if (written.has(name)) throw new Error(`Duplicate snippet file: ${name}`);
+    if (snippet.appFile)
+      mkdirSync(join(outDir, dirname(name)), { recursive: true });
     const prelude =
       snippet.origin === "jsdoc" ? importPreludeFor(snippet, symbols) : "";
     writeFileSync(

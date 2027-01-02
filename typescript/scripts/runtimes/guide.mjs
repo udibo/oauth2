@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import { installEnv, versions } from "./versions.mjs";
@@ -65,6 +65,34 @@ await project(async (cwd, start) => {
   );
   console.log("Testing", guide, manifest.name, manifest.version);
   for (const [name, source] of saved) await writeFile(join(cwd, name), source);
+  if (next) {
+    // Use the guide's real Next.js and OAuth2 declarations, with the repo's
+    // compiler and React types outside the consumer project.
+    const config = {
+      compilerOptions: {
+        allowJs: true,
+        checkJs: true,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        module: "preserve",
+        jsx: "react-jsx",
+        typeRoots: [resolve("node_modules/@types")],
+        types: ["node", "react", "react-dom"],
+        paths: {
+          react: [resolve("node_modules/@types/react/index.d.ts")],
+          "react/*": [resolve("node_modules/@types/react/*")],
+        },
+      },
+      include: ["app/**/*.js", "node_modules/next/types/global.d.ts"],
+    };
+    await writeFile(join(cwd, "tsconfig.guide.json"), JSON.stringify(config));
+    execFileSync(
+      process.execPath,
+      [resolve("node_modules/typescript/bin/tsc"), "-p", "tsconfig.guide.json"],
+      { cwd, stdio: "inherit" },
+    );
+  }
   if (workers) {
     for (const file of ["index.mjs", "sessions.mjs", "wrangler.json"]) {
       assert(markdown.includes("examples/cloudflare-workers/" + file));

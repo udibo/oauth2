@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -22,6 +23,36 @@ function jsdoc(source: string): ReturnType<typeof extractJsDocExamples> {
 }
 
 describe("extractMarkdownSnippets", () => {
+  it("checks every Next.js app module under the path its neighbors import", () => {
+    const guide = "docs/guides/nextjs.md";
+    const markdown = readFileSync(
+      new URL("../" + guide, import.meta.url),
+      "utf8",
+    );
+    const { snippets } = extractMarkdownSnippets(guide, markdown);
+    const saved = [...markdown.matchAll(/^Save as `(app\/[^`]+)`/gm)];
+    const app = snippets.filter((s) => s.appFile);
+    expect(saved.length).toBeGreaterThan(0);
+    expect(app.map((s) => s.appFile)).toEqual(saved.map((m) => m[1]));
+    expect(app.every((s) => s.lang === "js")).toBe(true);
+  });
+
+  it.each(["jsx", "js ignore"])(
+    "rejects an unchecked Next.js module labelled %s",
+    (lang) => {
+      const block = [
+        "Save as `app/page.js`.",
+        "",
+        "```" + lang,
+        "export default () => <p />;",
+        "```",
+      ];
+      expect(() =>
+        extractMarkdownSnippets("docs/guides/nextjs.md", block.join("\n")),
+      ).toThrow("nextjs.md:3: expected a checked js block for app/page.js");
+    },
+  );
+
   it("returns js, ts and tsx blocks and skips other languages", () => {
     const { snippets } = extractMarkdownSnippets(
       "README.md",
@@ -458,6 +489,13 @@ describe("doc-check's ignore budget", () => {
 });
 
 describe("parseDiagnostics", () => {
+  it("distinguishes the nested account page from the home page", () => {
+    const [error] = parseDiagnostics(
+      "scripts\\doc-check\\app\\account\\page.js(4,2): error TS2304: Cannot find name 'user'.",
+    );
+    expect(error.file).toBe("app/account/page.js");
+  });
+
   it("names the snippet file and keeps the continuation lines of an error", () => {
     const output = [
       "scripts/doc-check/docs-guides-testing-line29.ts(3,10): error TS2345: Argument of type 'A' is not assignable to parameter of type 'B'.",
@@ -515,10 +553,10 @@ describe("snippetTsconfig", () => {
     });
   });
 
-  it("checks plain JavaScript alongside TypeScript", () => {
+  it("checks standalone JavaScript and nested app modules alongside TypeScript", () => {
     expect(config).toMatchObject({
       compilerOptions: { allowJs: true, checkJs: true },
-      include: expect.arrayContaining(["*.js"]),
+      include: expect.arrayContaining(["*.js", "app/**/*.js"]),
     });
   });
 
